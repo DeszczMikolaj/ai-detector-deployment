@@ -1,0 +1,58 @@
+{
+  "extends": ["stylelint-config-standard"],
+  "plugins": ["stylelint-declaration-strict-value"],
+  "rules": {
+    "at-rule-no-unknown": [true, { "ignoreAtRules": ["theme", "source", "apply", "utility", "variant", "custom-variant", "reference"] }],
+    "at-rule-no-deprecated": [true, { "ignoreAtRules": ["apply"] }],
+    "at-rule-prelude-no-invalid": [true, { "ignoreAtRules": ["apply", "source", "import", "utility", "variant", "custom-variant", "reference"] }],
+    "import-notation": "string",
+    "function-no-unknown": [true, { "ignoreFunctions": ["--spacing", "--alpha", "theme"] }],
+    "declaration-property-value-no-unknown": null,
+    "custom-property-pattern": null,
+    "selector-class-pattern": [
+      "^[a-z][a-z0-9]*(-[a-z0-9]+)*(__[a-z0-9]+(-[a-z0-9]+)*)?(--[a-z0-9]+(-[a-z0-9]+)*)?$",
+      { "message": "Use BEM class names: block__element--modifier (kebab-case)" }
+    ],
+
+    "color-no-hex": true,
+    "color-named": "never",
+    "function-disallowed-list": [
+      ["rgb", "rgba", "hsl", "hsla", "hwb", "lab", "lch", "oklab", "oklch", "color"],
+      { "message": "Colours come only from tokens: use var(--color-*) or a Tailwind token utility" }
+    ],
+    "scale-unlimited/declaration-strict-value": [
+      ["/color$/", "fill", "stroke", "background", "font-family", "font-size", "font-weight", "line-height", "letter-spacing"],
+      {
+        "ignoreValues": ["currentcolor", "transparent", "inherit", "initial", "unset", "none", "normal", "0"],
+        "ignoreFunctions": false,
+        "message": "\"${property}\" must use a token: var(--...) or @apply with a token utility"
+      }
+    ],
+    "declaration-property-unit-disallowed-list": [
+      {
+        "/^(padding|margin|gap|row-gap|column-gap|inset|top|right|bottom|left)/": ["px", "rem", "em"],
+        "/^(min-|max-)?(width|height)$/": ["px"],
+        "font-size": ["px", "rem", "em", "pt"],
+        "/^border(-(top|right|bottom|left|block|inline)(-(start|end))?)?-width$/": ["rem", "em"]
+      },
+      { "message": "Sizes come from tokens: use --spacing(n) or a Tailwind spacing utility" }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["src/theme.css"],
+      "rules": {
+        "function-disallowed-list": null,
+        "scale-unlimited/declaration-strict-value": null,
+        "declaration-property-unit-disallowed-list": null,
+        "lightness-notation": null,
+        "hue-degree-notation": null,
+        "value-keyword-case": null,
+        "number-max-precision": null,
+        "length-zero-no-unit": null,
+        "declaration-empty-line-before": null,
+        "custom-property-empty-line-before": null
+      }
+    }
+  ]
+}

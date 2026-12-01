@@ -1,0 +1,13 @@
+/* All components ship in both panels; the CSS budget allows it (see README). */
+@import "./typography.css";
+@import "./button.css";
+@import "./field.css";
+@import "./panel.css";
+@import "./table.css";
+@import "./badge.css";
+@import "./toast.css";
+@import "./dialog.css";
+@import "./progress.css";
+@import "./scale.css";
+@import "./heat.css";
+@import "./htmx.css";

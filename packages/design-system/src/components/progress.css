@@ -1,0 +1,48 @@
+/*
+ * Progress.
+ * - Determinate: native <progress value max> with a visible number next to it ("37 / 100").
+ * - Indeterminate wait line: a thin line with a moving segment, shown only while a real
+ *   request is pending, always with a text status (no fake stages). Reduced motion stops
+ *   the movement; the text stays.
+ */
+@layer components {
+  .progress {
+    @apply block w-full h-2 bg-paper-2 border border-line-3;
+
+    appearance: none;
+  }
+
+  .progress::-webkit-progress-bar {
+    @apply bg-paper-2;
+  }
+
+  .progress::-webkit-progress-value {
+    @apply bg-ink-1;
+  }
+
+  .progress::-moz-progress-bar {
+    @apply bg-ink-1;
+  }
+
+  .wait-line {
+    @apply relative block w-full h-0.5 bg-line-1 overflow-hidden;
+  }
+
+  .wait-line::after {
+    @apply absolute inset-y-0 left-0 bg-ink-1;
+
+    content: "";
+    width: 30%;
+    animation: wait-line 1.2s linear infinite;
+  }
+
+  @keyframes wait-line {
+    from {
+      transform: translateX(-100%);
+    }
+
+    to {
+      transform: translateX(340%);
+    }
+  }
+}

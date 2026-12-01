@@ -1,0 +1,81 @@
+/*
+ * Probability scale 0-1 and chart marks (server-rendered SVG).
+ * Geometry comes from SVG attributes (x, width, cx), colour only from these classes,
+ * so charts work under a CSP without 'unsafe-inline'.
+ * The result marker is ink-1 with a number label (ai-mark on paper-2 is only 2.9:1);
+ * human-mark / ai-mark are used for zones and bars on paper-0 only.
+ */
+@layer components {
+  .scale {
+    @apply block w-full;
+
+    height: auto;
+    overflow: visible;
+  }
+
+  .scale__zone--human {
+    fill: var(--color-human-1);
+  }
+
+  .scale__zone--neutral {
+    fill: var(--color-paper-2);
+  }
+
+  .scale__zone--ai {
+    fill: var(--color-ai-1);
+  }
+
+  .scale__axis,
+  .scale__tick,
+  .chart__axis {
+    stroke: var(--color-ink-3);
+    stroke-width: 1;
+  }
+
+  .scale__tick-label,
+  .chart__label {
+    fill: var(--color-ink-3);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+  }
+
+  .scale__zone-label {
+    fill: var(--color-ink-2);
+    font-family: var(--font-ui);
+    font-size: var(--text-xs);
+    letter-spacing: var(--tracking-label);
+    text-transform: uppercase;
+  }
+
+  .scale__marker {
+    fill: var(--color-ink-1);
+    stroke: var(--color-paper-0);
+    stroke-width: 1;
+  }
+
+  .scale__value {
+    fill: var(--color-ink-1);
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    font-weight: var(--font-weight-medium);
+  }
+
+  .chart__mark--human {
+    fill: var(--color-human-mark);
+  }
+
+  .chart__mark--ai {
+    fill: var(--color-ai-mark);
+  }
+
+  .chart__mark--neutral {
+    fill: var(--color-line-3);
+  }
+
+  /* Data table alternative under each chart. */
+  .chart__data > summary {
+    @apply mt-2 font-ui text-sm text-ink-2;
+
+    cursor: pointer;
+  }
+}
