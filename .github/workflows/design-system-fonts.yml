@@ -1,0 +1,38 @@
+# Odtwarzalność podzbiorów fontów systemu projektowego (P04).
+# Na PR zmieniającym fonty albo skrypt podzbioru: pobranie oficjalnych wydań (SHA-256 z
+# fonts/SOURCES.md), przebudowa na Linuksie i bajtowe porównanie z plikami w repo.
+# Nie łączy się z AWS ani Cloudflare; bez sekretów.
+name: Fonty systemu projektowego
+
+on:
+  pull_request:
+    paths:
+      - packages/design-system/fonts/**
+      - packages/design-system/scripts/subset-fonts.sh
+      - packages/design-system/scripts/requirements-fonts.txt
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: design-system-fonts-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fonts-reproducible:
+    name: Podzbiory fontów (odtwarzalność)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: packages/design-system/scripts/requirements-fonts.txt
+
+      - name: Przebudowa i porównanie z fonts/
+        working-directory: packages/design-system
+        run: bash scripts/subset-fonts.sh --check
