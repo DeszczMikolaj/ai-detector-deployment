@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:tai-detektor:contracts:inference:evaluate-request:v1",
+  "title": "POST /evaluate — żądanie (kontrakt C1, wersja 1.x)",
+  "description": "Ciało żądania do usługi oceny. Producent: Worker web. Konsument: Lambda inference. Nagłówki (poza schematem): X-Request-Id (UUIDv7, korelacja bez tekstu), X-Origin-Verify (sekret Workera; brak lub zła wartość → 403 ORIGIN_NOT_ALLOWED). Limit długości liczony w punktach kodowych Unicode, jak len() w Pythonie (AGENTS.md, zasada 6).",
+  "type": "object",
+  "required": ["text"],
+  "properties": {
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 20000,
+      "description": "Tekst do oceny. Nigdy nie trafia do logów, URL ani pamięci podręcznej (ADR-0006, WN-10)."
+    }
+  },
+  "additionalProperties": false
+}

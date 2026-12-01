@@ -1,0 +1,7 @@
+{
+  "type": "urn:tai-detektor:error:text-too-short",
+  "title": "Tekst jest za krótki",
+  "status": 422,
+  "code": "TEXT_TOO_SHORT",
+  "request_id": "0193f2c4-7b1e-7c3a-9d2e-5f1a2b3c4e07"
+}
