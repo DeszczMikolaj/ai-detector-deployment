@@ -66,8 +66,35 @@ Przedziały przychodzą z usługi oceny (`heat_bin`, `model.thresholds.heat_edge
 | `.heat--h2` | ≤ `human_max` | styl ludzki | `human-3` | kreskowane 3 px `human-mark` |
 | `.heat--h1` | (`human_max`, 0,45) | raczej ludzki | `human-1` | kreskowane 1 px |
 | `.heat--n` | [0,45; 0,55] | brak przewagi | brak | brak |
-| `.heat--a1` | (0,55, `ai_min`) | raczej AI | `ai-1` | ciągłe 1 px `ai-mark` |
-| `.heat--a2` | ≥ `ai_min` | styl AI | `ai-3` | ciągłe 3 px |
+| `.heat--a1` | (0,55, `ai_min`) | raczej AI | `ai-1` | ciągłe 1 px `ai-text` |
+| `.heat--a2` | ≥ `ai_min` | styl AI | `ai-3` | ciągłe 3 px `ai-text` |
+
+## Pary kontrastu (test w P04)
+
+Pary, które występują w interfejsie. Test liczy kontrast z wartości OKLCH (to samo źródło co `theme.css`); progi: tekst ≥ 4,5:1, grafika, obramowania kontrolek i nośniki informacji ≥ 3:1 (WCAG 1.4.3, 1.4.11). Wartości orientacyjne z sRGB.
+
+| Pierwszy plan | Tło | Rola | Próg | Kontrast |
+| --- | --- | --- | --- | --- |
+| `ink-1` | `paper-0`, `paper-1`, `paper-2` | tekst główny | 4,5 | 16,8 / 15,7 / 14,5 |
+| `ink-2` | `paper-0`, `paper-1` | tekst drugorzędny | 4,5 | 8,9 / 8,3 |
+| `ink-3` | `paper-0`, `paper-1` | tekst pomocniczy, podpisy osi, pasek boczny | 4,5 | 5,3 / 4,9 |
+| `paper-0` | `ink-1`, `danger` | tekst przycisków | 4,5 | 16,8 / 6,3 |
+| `human-mark`, `ai-text`, `ok`, `warn-text`, `danger` | `paper-0` | tekst w barwie | 4,5 | 5,7 / 6,1 / 6,0 / 6,4 / 6,3 |
+| `ok`, `danger` | `paper-1` | statusy w tabelach admina | 4,5 | 5,6 / 5,8 |
+| `ink-1` | `human-3`, `human-1`, `ai-3`, `ai-1` | tekst na mapie tekstu | 4,5 | 11,0 / 15,2 / 11,1 / 15,3 |
+| `ink-1` | `warn` | odznaka środowiska DEV | 4,5 | 8,0 |
+| `line-3` | `paper-0`, `paper-1` | obramowanie pól i kontrolek | 3 | 3,5 / 3,3 |
+| `human-mark`, `ai-mark` | `paper-0` | znaczniki i paski na osi | 3 | 5,7 / 3,4 |
+| `human-mark` | `human-3`, `human-1` | podkreślenie mapy tekstu (strona ludzka) | 3 | 3,7 / 5,2 |
+| `ai-text` | `ai-3`, `ai-1` | podkreślenie mapy tekstu (strona AI) | 3 | 4,0 / 5,5 |
+| `ink-1` | `focus` | obrys fokusu na poświacie | 3 | 11,4 |
+
+Ustalenia z weryfikacji 1.12.2026:
+
+- `warn-text` na `warn` ma 3,1:1 — za mało dla tekstu; odznaka DEV używa `ink-1` na `warn`.
+- `ai-mark` na `ai-3` ma 2,2:1 — podkreślenia `.heat--a1` i `.heat--a2` są w `ai-text`.
+- `ai-mark` na `paper-2` ma 2,9:1 — znacznik wyniku na skali prawdopodobieństwa jest rysowany w `ink-1` (z etykietą liczby); barwy `human-mark` i `ai-mark` mają tylko strefy i paski na tle `paper-0`.
+- Wyłączony przycisk (`ink-3` na `paper-2`, 4,5:1) nie podlega progom WCAG, ale je spełnia.
 
 ## Typografia
 
@@ -99,7 +126,7 @@ Wszystkie trzy kroje mają licencję OFL-1.1 i pełne polskie znaki. Fonty serwu
 | Punkty przerwania | 640, 768, 1024, 1280 px |
 | Promienie | 0 (panele, przyciski), 2 px (pola formularzy) |
 | Linie | 1 px `line-1` (podziały), 1 px `line-3` (kontrolki), 2 px `ink-1` (wyróżnienie, aktywna pozycja) |
-| Fokus | Obrys 2 px `ink-1` z odstępem 2 px + poświata 3 px `focus`; tylko `:focus-visible` |
+| Fokus | Obrys 2 px `ink-1` z odstępem 2 px + poświata 3 px `focus` widoczna na zewnątrz obrysu (`box-shadow: 0 0 0 7px`, bo cień liczy się od krawędzi elementu: 2 px odstępu + 2 px obrysu + 3 px poświaty); tylko `:focus-visible` |
 | Ruch | 120 ms, ease-out, tylko przezroczystość przy podmianie fragmentów i linia oczekiwania; `prefers-reduced-motion: reduce` wyłącza wszystko poza zmianą stanu |
 | Cele dotykowe | ≥ 44 × 44 px na ekranach dotykowych (WCAG 2.5.5) |
 
@@ -175,13 +202,13 @@ Wszystkie trzy kroje mają licencję OFL-1.1 i pełne polskie znaki. Fonty serwu
   .btn--secondary { @apply bg-paper-0 text-ink-1 border border-ink-1; }
   .btn--danger { @apply bg-danger text-paper-0; }
   .btn[aria-disabled="true"] { @apply bg-paper-2 text-ink-3 cursor-not-allowed; }
-  :focus-visible { outline: 2px solid var(--color-ink-1); outline-offset: 2px; box-shadow: 0 0 0 5px var(--color-focus); }
+  :focus-visible { outline: 2px solid var(--color-ink-1); outline-offset: 2px; box-shadow: 0 0 0 7px var(--color-focus); }
   .panel { @apply border border-line-1 bg-paper-0 p-6; }
   .panel__label { @apply font-ui text-xs uppercase tracking-label text-ink-3; }
   .heat--h2 { background: var(--color-human-3); text-decoration: underline dashed 3px var(--color-human-mark); }
   .heat--h1 { background: var(--color-human-1); text-decoration: underline dashed 1px var(--color-human-mark); }
-  .heat--a1 { background: var(--color-ai-1);    text-decoration: underline solid 1px var(--color-ai-mark); }
-  .heat--a2 { background: var(--color-ai-3);    text-decoration: underline solid 3px var(--color-ai-mark); }
+  .heat--a1 { background: var(--color-ai-1);    text-decoration: underline solid 1px var(--color-ai-text); }
+  .heat--a2 { background: var(--color-ai-3);    text-decoration: underline solid 3px var(--color-ai-text); }
   .htmx-indicator { display: none; }
   .htmx-request .htmx-indicator, .htmx-request.htmx-indicator { display: block; }
 }
