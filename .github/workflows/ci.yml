@@ -1,4 +1,4 @@
-# CI: testy i statyczne sprawdzenie Terraformu na każdym PR i pushu do main.
+# CI: testy, system projektowy i statyczne sprawdzenie Terraformu na każdym PR i pushu do main.
 # Ten workflow NIE łączy się z AWS — nie potrzebuje żadnych uprawnień ani sekretów.
 # Plan Terraformu na PR i wdrożenie po merge'u: osobne workflowy (OIDC, ADR-0017).
 name: CI
@@ -54,6 +54,55 @@ jobs:
 
       - name: Skrypt wdrożenia
         run: pytest -q scripts/tests
+
+  # System projektowy (P04, ADR-0022): Node tylko tutaj, nie w buildzie usług.
+  # Akcje spoza istniejących jobów przypięte do SHA (komentarz = wersja).
+  design-system:
+    name: System projektowy (CSS)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: packages/design-system
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: packages/design-system/.nvmrc
+          cache: npm
+          cache-dependency-path: packages/design-system/package-lock.json
+
+      # Tailwind standalone CLI: klucz = plik sum SHA-256, więc zmiana wersji unieważnia cache.
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: packages/design-system/.cache/tailwind-*
+          key: tailwind-${{ runner.os }}-${{ hashFiles('packages/design-system/scripts/tailwind.sha256', 'packages/design-system/scripts/tailwind.sh') }}
+
+      - name: Instalacja zależności
+        run: npm ci
+
+      - name: Lint (Stylelint, tylko tokeny)
+        run: npm run lint
+
+      - name: Testy (kontrast, budżet, CSP) z pokryciem
+        run: npm run test:coverage
+
+      - name: Build (Tailwind CLI, weryfikacja SHA-256)
+        run: npm run build
+
+      - name: Budżet CSS (≤ 25 KB gzip na panel)
+        run: npm run check:budget
+
+      - name: Kontrola dist (brak zewnętrznych URL i nieprzetworzonych dyrektyw)
+        run: npm run check:dist
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: design-system-dist
+          path: packages/design-system/dist/
+          if-no-files-found: error
+          retention-days: 14
 
   terraform-checks:
     name: Terraform fmt i validate
