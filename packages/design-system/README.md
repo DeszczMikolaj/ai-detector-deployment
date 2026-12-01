@@ -34,6 +34,7 @@ Przegląd komponentów: po `npm run build` uruchom `python -m http.server 8000 -
 ```
 src/
   theme.css           # @theme: tokeny 1:1 ze specyfikacji (--*: initial)
+  fonts.css           # @font-face dla fonts/*.woff2
   base.css            # domyślne style elementów, fokus, prefers-reduced-motion
   web.css, admin.css  # punkty wejścia: tailwindcss source(none) + theme + komponenty + @source
   components/         # @layer components: przyciski, pola, panel, tabela, odznaki, toast,
@@ -42,12 +43,26 @@ scripts/
   tailwind.sh         # pobiera Tailwind CLI v4.3.5 do .cache/ i weryfikuje SHA-256
   tailwind.sha256     # sumy z oficjalnego sha256sums.txt wydania
   build.mjs           # build obu plików + kopiowanie fontów do dist/fonts/
+  subset-fonts.sh     # podzbiory fontów z oficjalnych wydań (SHA-256), tryb --check
+  requirements-fonts.txt  # fonttools + brotli z hashami
   check-budget.mjs    # budżet gzip
   check-dist.mjs      # kontrola wyniku buildu
   lib/                # logika sprawdzeń (testowana): kolory, budżet, CSP, dist
+fonts/                # podzbiory WOFF2, OFL.txt, SOURCES.md
 test/                 # Vitest
 preview/              # statyczna strona przeglądu (bez stylów inline, bez CDN)
 ```
+
+## Fonty
+
+IBM Plex Sans (400, 600), IBM Plex Mono (400, 500) i Source Serif 4 Text (400, 600) jako podzbiory WOFF2 (latin + latin-ext + symbole interfejsu), razem ok. 162 KB, `font-display: swap`. Źródła, wersje i sumy SHA-256 archiwów oraz wyników: `fonts/SOURCES.md`; licencja: `fonts/OFL.txt`. Panele dodają `<link rel="preload">` tylko dla `fonts/ibm-plex-sans-400.woff2`.
+
+```bash
+bash scripts/subset-fonts.sh           # odtworzenie fonts/ z oficjalnych wydań
+bash scripts/subset-fonts.sh --check   # przebudowa w .cache/ i porównanie z fonts/ (jak w CI)
+```
+
+Skrypt tworzy venv w `.cache/venv-fonts` i instaluje fonttools z `scripts/requirements-fonts.txt` (`pip install --require-hashes`). Wymaga Pythona 3 (`py -3` w Git Bash, `python3` na Linuksie), `curl` i `unzip`. Zmiana wersji fontu: nowy URL w skrypcie, nowa suma archiwum w `SOURCES.md`, uruchomienie skryptu i przepisanie wypisanych sum wyników do `SOURCES.md`.
 
 ## Zasady
 
