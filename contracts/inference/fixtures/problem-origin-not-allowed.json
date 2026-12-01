@@ -1,0 +1,7 @@
+{
+  "type": "urn:tai-detektor:error:origin-not-allowed",
+  "title": "Żądanie spoza dozwolonego źródła",
+  "status": 403,
+  "code": "ORIGIN_NOT_ALLOWED",
+  "request_id": "0193f2c4-7b1e-7c3a-9d2e-5f1a2b3c4e05"
+}

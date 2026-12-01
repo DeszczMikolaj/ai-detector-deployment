@@ -1,0 +1,7 @@
+{
+  "type": "urn:tai-detektor:error:internal",
+  "title": "Nie udało się ocenić tekstu",
+  "status": 500,
+  "code": "INTERNAL",
+  "request_id": "0193f2c4-7b1e-7c3a-9d2e-5f1a2b3c4e06"
+}

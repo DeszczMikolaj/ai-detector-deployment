@@ -1,0 +1,78 @@
+{
+  "schema_version": "2.0",
+  "request_id": "0193f2c4-7b1e-7c3a-9d2e-5f1a2b3c4d02",
+  "model": {
+    "version": "v1.1",
+    "feature_schema_version": "2",
+    "spacy_model": "pl_core_news_md-3.8.0",
+    "calibration": {
+      "calibrated": true,
+      "method": "platt"
+    },
+    "thresholds": {
+      "human_max": 0.35,
+      "ai_min": 0.78,
+      "policy": "ai_min: najmniejszy próg z FPR <= 0.04 na zbiorze walidacyjnym (split_bucket 0-9); human_max: największy próg z FNR <= 0.05 na tym samym zbiorze; wartości ilustracyjne — docelowe z artefaktu v1.1"
+    },
+    "ood_min_features": 3,
+    "card": {
+      "test_set": "test-2026-11",
+      "roc_auc": 0.874,
+      "fpr_at_ai_min": 0.041,
+      "tpr_at_ai_min": 0.712
+    }
+  },
+  "document": {
+    "mode": "whole",
+    "token_count": 618,
+    "char_count": 4211,
+    "sentence_count": 29,
+    "logit": 2.35,
+    "ai_probability": 0.8891,
+    "category": "ai_style",
+    "out_of_distribution": false,
+    "ood_features": []
+  },
+  "explanation": {
+    "method": "shap_exact",
+    "scale": "log_odds",
+    "base_value": -0.18,
+    "top_features": [
+      {
+        "name": "MSE_Entropy_Variance",
+        "value": 0.0061,
+        "shap": 0.71,
+        "percentile": 4
+      },
+      {
+        "name": "Var_Sent_Len",
+        "value": 18.7,
+        "shap": 0.55,
+        "percentile": 9
+      },
+      {
+        "name": "RQA_Determinism",
+        "value": 0.83,
+        "shap": 0.42,
+        "percentile": 95
+      },
+      {
+        "name": "Noun_Ratio",
+        "value": 0.33,
+        "shap": 0.24,
+        "percentile": 88
+      },
+      {
+        "name": "Comma_Ratio",
+        "value": 0.071,
+        "shap": -0.12,
+        "percentile": 35
+      }
+    ],
+    "rest_shap_sum": 0.73
+  },
+  "timing": {
+    "processing_ms": 3624.0,
+    "cold_start": true
+  }
+}
