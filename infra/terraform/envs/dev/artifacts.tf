@@ -1,10 +1,11 @@
 # Bucket na artefakty ML: modele (ADR-0012), zbiory danych, lustro wag LLM (ADR-0014), backupy (ADR-0005).
 #
-# Układ prefiksów (konwencja, nie wymuszana przez S3):
-#   models/<wersja>/      model.ubj, feature_profile.json, metadata.json, checksums.json — niezmienne po wysłaniu
-#   datasets/<nazwa>/<wersja>/  data.tsv, labels.tsv, manifest.json — niezmienne po wysłaniu
-#   llm/<rodzina>/<wersja>/     wagi lokalnych LLM (ADR-0014)
+# Układ prefiksów:
+#   models/<wersja>/      model.ubj, feature_profile.json, metadata.json, checksums.json — bez usuwania i nadpisywania
+#   datasets/<nazwa>/<wersja>/  data.tsv, labels.tsv, manifest.json — bez usuwania
+#   llm/<rodzina>/<wersja>/     wagi lokalnych LLM (ADR-0014) — bez usuwania
 #   backups/                    pg_dump bazy (ADR-0005)
+# Niezmienność wymusza polityka bucketa (ADR-0023, U-22) — patrz data.aws_iam_policy_document.artifacts.
 
 locals {
   artifacts_bucket_name = "${var.project}-artifacts-${data.aws_caller_identity.current.account_id}-${var.region}"
@@ -97,6 +98,47 @@ data "aws_iam_policy_document" "artifacts" {
       test     = "Bool"
       variable = "aws:SecureTransport"
       values   = ["false"]
+    }
+  }
+
+  # Rollback i powtarzalne ewaluacje wymagają, żeby modele, zbiory i wagi poprzednich wersji istniały
+  # (ADR-0023, U-22). Deny obowiązuje każdego, także administratorów i rolę CI. Wyjątek awaryjny:
+  # var.artifacts_allow_delete = true (świadomy PR + apply), potem powrót do false.
+  # Reguły cyklu życia S3 (wygasanie wersji nieaktualnych) nie podlegają polityce bucketa.
+  dynamic "statement" {
+    for_each = var.artifacts_allow_delete ? [] : [1]
+    content {
+      sid     = "DenyDeleteReleaseArtifacts"
+      effect  = "Deny"
+      actions = ["s3:DeleteObject", "s3:DeleteObjectVersion"]
+
+      resources = [for prefix in ["models", "datasets", "llm"] : "${aws_s3_bucket.artifacts.arn}/${prefix}/*"]
+
+      principals {
+        type        = "*"
+        identifiers = ["*"]
+      }
+    }
+  }
+
+  # Model to połowa niezmiennej wersji Lambdy (obraz + MODEL_URI): nadpisanie pliku w models/ zmieniłoby
+  # po cichu wyniki istniejącej wersji. Zapis tylko jako „utwórz, jeśli nie istnieje” (If-None-Match: *);
+  # bez nagłówka → AccessDenied, na istniejący klucz → 412 Precondition Failed.
+  statement {
+    sid       = "DenyOverwriteModels"
+    effect    = "Deny"
+    actions   = ["s3:PutObject"]
+    resources = ["${aws_s3_bucket.artifacts.arn}/models/*"]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+
+    condition {
+      test     = "Null"
+      variable = "s3:if-none-match"
+      values   = ["true"]
     }
   }
 }

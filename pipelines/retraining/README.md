@@ -32,12 +32,17 @@ Katalog `artifacts/` jest w `.gitignore` (AGENTS.md, zasada 3).
 
 ## Wysłanie artefaktu do S3
 Każda wersja trafia do nowego prefiksu `models/<wersja>/` i nie jest później nadpisywana (ADR-0012). `features.csv` zostaje lokalnie.
+
+Polityka bucketa (ADR-0023, U-22) **wymusza** to w `models/`: zapis przechodzi tylko z nagłówkiem `If-None-Match: *` („utwórz, jeśli nie istnieje”), a usuwanie jest zabronione. `aws s3 cp` nie wysyła tego nagłówka, więc pliki wysyłamy pojedynczo przez `s3api` (AWS CLI v2):
 ```powershell
 $bucket = terraform -chdir=infra\terraform\envs\dev output -raw artifacts_bucket_name
-aws s3 ls "s3://$bucket/models/v1/"     # musi być pusto — nie nadpisujemy wersji
-aws s3 cp artifacts\model-v1 "s3://$bucket/models/v1/" --recursive --exclude features.csv
-aws s3 ls "s3://$bucket/models/v1/"     # oczekiwane 4 pliki
+$version = "v2"
+foreach ($f in "model.ubj", "feature_profile.json", "metadata.json", "checksums.json") {
+  aws s3api put-object --bucket $bucket --key "models/$version/$f" --body "artifacts\model-$version\$f" --if-none-match "*"
+}
+aws s3 ls "s3://$bucket/models/$version/"     # oczekiwane 4 pliki
 ```
+Błąd `PreconditionFailed` (412) = plik pod tym kluczem już istnieje — wersji nie nadpisujemy, użyj nowej. `AccessDenied` = brak nagłówka `--if-none-match`. Kod zapisujący do `models/` (worker treningu) ustawia ten sam nagłówek: `IfNoneMatch="*"` w boto3; ponowienie po przerwaniu (Spot) traktuje 412 jako sukces tylko wtedy, gdy suma SHA-256 istniejącego pliku się zgadza.
 
 ## Metryki
 Stratyfikowany podział 80/20 (`--test-size`, `--seed`), metryki na holdout: accuracy, F1 macro, MCC, ROC-AUC — zapisane w `metadata.json`. Protokół porównania champion vs challenger (stały zbiór testowy, próg promocji) — do ustalenia w briefie retrainingu (pytania 18–22).

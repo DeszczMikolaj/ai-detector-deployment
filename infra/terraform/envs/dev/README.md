@@ -100,16 +100,18 @@ aws logs tail /aws/lambda/ai-text-detector-inference --since 15m --format short 
 ## Bucket artefaktów
 Nazwa: `terraform output -raw artifacts_bucket_name` (`ai-text-detector-artifacts-<konto>-eu-north-1`).
 
-Konwencja prefiksów (nie wymuszana przez S3):
+Konwencja prefiksów:
 
 | Prefiks | Zawartość | Zasada |
 |---|---|---|
-| `models/<wersja>/` | `model.ubj`, `feature_profile.json`, `metadata.json`, `checksums.json` | zapis raz, bez nadpisywania |
-| `datasets/<nazwa>/<wersja>/` | `data.tsv`, `labels.tsv`, `manifest.json` | zapis raz; najpierw sprawdzić licencję zbioru |
-| `llm/<rodzina>/<wersja>/` | wagi lokalnych LLM (ADR-0014) | zapis raz |
+| `models/<wersja>/` | `model.ubj`, `feature_profile.json`, `metadata.json`, `checksums.json` | zapis tylko z `If-None-Match: *`, bez usuwania — **wymuszane polityką** |
+| `datasets/<nazwa>/<wersja>/` | `data.tsv`, `labels.tsv`, `manifest.json` | zapis raz; bez usuwania (polityka); najpierw sprawdzić licencję zbioru |
+| `llm/<rodzina>/<wersja>/` | wagi lokalnych LLM (ADR-0014) | zapis raz; bez usuwania (polityka) |
 | `backups/` | `pg_dump` bazy (ADR-0005) | — |
 
 Zabezpieczenia: brak dostępu publicznego, wersjonowanie (poprzednie wersje znikają po 90 dniach — `artifacts_noncurrent_retention_days`), szyfrowanie SSE-S3, tylko HTTPS, `prevent_destroy`.
+
+Niezmienność (ADR-0023, U-22): polityka bucketa zabrania usuwania obiektów w `models/`, `datasets/`, `llm/` — każdemu, także administratorom i CI — oraz zapisu w `models/` bez `If-None-Match: *` (procedura wysyłki: `pipelines/retraining/README.md`). Integralność `datasets/` i `llm/` chronią ich `manifest.json` i SHA-256 w katalogu wag (ADR-0014). **Wyjątek awaryjny:** `-var artifacts_allow_delete=true` zdejmuje zakaz usuwania na czas jednej świadomej operacji; potem apply z domyślnym `false`.
 
 ## AWS Batch (ścieżka administracyjna)
 `batch.tf` (ADR-0003, ADR-0010): workery generacji próbek AI, treningu i ewaluacji. Nie dotyczy oceny tekstu przez klienta (Lambda).
