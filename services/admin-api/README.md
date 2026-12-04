@@ -7,13 +7,14 @@ Stan: **szkielet (M01)**. Bez Spring Security (M08), klientów AWS (M02) i widok
 
 ## Uruchomienie
 
-Wymagania: JDK 21, Maven 3.9+, Docker (Testcontainers i Compose).
+Wymagania: JDK 21 i Docker (Testcontainers i Compose). Mavena nie trzeba instalować: `./mvnw` pobiera wersję
+przypiętą w `.mvn/wrapper/maven-wrapper.properties` (na Windowsie `.\mvnw.cmd`).
 
 | Cel | Polecenie (z katalogu `services/admin-api`) |
 |---|---|
-| Testy + pokrycie (bramka 80 % linii) | `mvn verify` → raport w `target/site/jacoco/index.html` |
-| Aplikacja z bazą w kontenerze (bez instalowania Postgresa) | `mvn spring-boot:test-run` → http://localhost:8080 |
-| Jak wyżej, z odświeżaniem szablonów bez restartu | `mvn spring-boot:test-run -Dspring-boot.run.profiles=local` |
+| Testy + pokrycie (bramka 80 % linii) | `./mvnw verify` → raport w `target/site/jacoco/index.html` |
+| Aplikacja z bazą w kontenerze (bez instalowania Postgresa) | `./mvnw spring-boot:test-run` → http://localhost:8080 |
+| Jak wyżej, z odświeżaniem szablonów bez restartu | `./mvnw spring-boot:test-run -Dspring-boot.run.profiles=local` |
 | Pełny stos jak na EC2 (bez Caddy) | `cp .env.example .env && docker compose up --build` |
 
 Health check: `GET /actuator/health` (oraz `/actuator/health/liveness`, `/readiness`).
@@ -30,7 +31,7 @@ Bazowy pakiet `detector.admin`. Zależności tylko w kierunku `web → applicati
 | `detector.admin.aws` | klienci AWS SDK, procedura wydania (ADR-0023) | M. Deszcz (M02) |
 | `detector.admin.security` | Spring Security (M08) | M. Deszcz |
 
-Szablony: `src/main/jte/`, prekompilowane w buildzie (`jte-maven-plugin`), więc błąd w szablonie przerywa `mvn verify`.
+Szablony: `src/main/jte/`, prekompilowane w buildzie (`jte-maven-plugin`), więc błąd w szablonie przerywa `./mvnw verify`.
 
 ## Migracje
 

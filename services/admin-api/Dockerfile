@@ -1,11 +1,13 @@
 # Obraz admin-api (ADR-0011, ADR-0024). Build z katalogu services/admin-api:
 #   docker build -t admin-api .
-FROM maven:3.9-eclipse-temurin-21 AS build
+FROM eclipse-temurin:21-jdk AS build
 WORKDIR /src
-COPY pom.xml .
-RUN mvn -B -ntp dependency:go-offline
+# Maven w wersji przypiętej przez wrapper (.mvn/wrapper/maven-wrapper.properties), tak jak lokalnie i w CI.
+COPY mvnw pom.xml ./
+COPY .mvn ./.mvn
+RUN ./mvnw -B -ntp dependency:go-offline
 COPY src ./src
-RUN mvn -B -ntp -DskipTests package \
+RUN ./mvnw -B -ntp -DskipTests package \
  && java -Djarmode=tools -jar target/admin-api-*.jar extract --layers --launcher --destination /app
 
 FROM eclipse-temurin:21-jre

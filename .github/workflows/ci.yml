@@ -74,7 +74,7 @@ jobs:
 
       # Testy (Testcontainers z postgres:16 — Docker jest na runnerze) + bramka pokrycia JaCoCo ≥ 80 % linii.
       - name: Build, testy i pokrycie
-        run: mvn -B -ntp verify
+        run: ./mvnw -B -ntp verify
 
       - name: Raport pokrycia
         if: always()
