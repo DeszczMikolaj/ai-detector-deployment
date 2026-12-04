@@ -8,6 +8,7 @@ import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.batch.BatchClient;
+import software.amazon.awssdk.services.ecr.EcrClient;
 import software.amazon.awssdk.services.lambda.LambdaClient;
 import software.amazon.awssdk.services.s3.S3Client;
 
@@ -41,9 +42,19 @@ public class AwsConfiguration {
                     .build();
         }
 
+        /** Odczyt gniazda do {@code invokeTimeout}: test dymny czeka na zimny start nowej wersji. */
         @Bean
         LambdaClient lambdaClient(AwsProperties properties) {
             return LambdaClient.builder()
+                    .region(Region.of(properties.region()))
+                    .httpClientBuilder(UrlConnectionHttpClient.builder().socketTimeout(properties.invokeTimeout()))
+                    .overrideConfiguration(overrides(properties))
+                    .build();
+        }
+
+        @Bean
+        EcrClient ecrClient(AwsProperties properties) {
+            return EcrClient.builder()
                     .region(Region.of(properties.region()))
                     .httpClientBuilder(UrlConnectionHttpClient.builder())
                     .overrideConfiguration(overrides(properties))
@@ -63,6 +74,13 @@ public class AwsConfiguration {
         @Bean
         LambdaChampionAliasAdapter championAliasAdapter(LambdaClient lambdaClient, AwsProperties properties) {
             return new LambdaChampionAliasAdapter(lambdaClient, properties);
+        }
+
+        @Bean
+        LambdaReleaseClient inferenceReleaseClient(LambdaClient lambdaClient, EcrClient ecrClient,
+                                                   AwsProperties properties) {
+            return new LambdaReleaseClient(lambdaClient, new LambdaSmokeTest(lambdaClient, properties),
+                    new EcrChampionTagger(ecrClient), properties);
         }
 
         private static ClientOverrideConfiguration overrides(AwsProperties properties) {

@@ -3,7 +3,7 @@
 Panel administratora i backend ścieżki administracyjnej: Spring Boot 4.1, Java 21, Maven, szablony JTE (SSR) z htmx,
 PostgreSQL 16 z migracjami Flyway (ADR-0011, ADR-0022, ADR-0024).
 
-Stan: szkielet (M01) + klienci AWS i uzgadnianie aliasu championa (#38). Bez Spring Security (M08), procedury wydania (#36) i widoków panelu (P05–P10).
+Stan: szkielet (M01) + klienci AWS i uzgadnianie aliasu championa (#38) + procedura wydania usługi oceny (#36). Bez Spring Security (M08) i widoków panelu (P05–P10).
 
 ## Uruchomienie
 
@@ -43,10 +43,20 @@ Porty w `detector.admin.application.port`, adaptery w `detector.admin.aws`:
 | `ArtifactStorePort` | `S3ArtifactStoreAdapter` | zapis tylko do `runs/` i `datasets/` (w `datasets/` z `If-None-Match`), odczyt artefaktów |
 | `ChampionAliasPort` | `LambdaChampionAliasAdapter` | para championa (wersja, obraz, `MODEL_URI`, `MODEL_SHA256`) z aliasu `champion` |
 | `ChampionStatePort` | `InMemoryChampionState` (do R02) | champion zapisany w rejestrze modeli |
+| `InferenceReleasePort` | `LambdaReleaseClient` | procedura wydania: `promote`, `rollback` (ADR-0023, ADR-0025) |
 
 **`detector.aws.enabled`** (zmienna `DETECTOR_AWS_ENABLED`), domyślnie `false`: zamiast klientów AWS działa `AwsDisabledAdapter` — aplikacja startuje bez poświadczeń, a każda operacja AWS kończy się `AwsDisabledException`. `true`: klienci SDK z domyślnym łańcuchem poświadczeń (EC2 — rola instancji; lokalnie — poświadczenia z `aws login` lub zmiennych `AWS_*`). Pozostałe ustawienia (bucket, funkcja, alias, kolejki, limit czasu wywołań) — `application.yaml`.
 
 **Uzgadnianie aliasu (zasada P7).** Po starcie `ChampionAliasReconciler` porównuje alias `champion` z rejestrem modeli. Wynik: komponent `championAlias` w `GET /actuator/health` — `UP` (zgodne), `OUT_OF_SYNC` (rozjazd; HTTP nadal 200 — wymaga decyzji człowieka, nie restartu) albo `UNKNOWN` (AWS wyłączony/niedostępny, pusty rejestr). Rozjazd daje też zdarzenie `event=champion_alias_mismatch` w logu JSON. Aliasu nic tu nie zmienia.
+
+**Procedura wydania (`LambdaReleaseClient`, ADR-0023, ADR-0025)** — jedyna implementacja; `scripts/deploy_inference.py` jest przejściowy (#57).
+
+| Rodzaj | Obraz | Model | Kroki |
+|---|---|---|---|
+| `promote(PromoteRequest)` | championa | challengera | alias + `RevisionId` → `$LATEST`: obraz championa (jeśli inny) i `MODEL_URI`/`MODEL_SHA256`, pozostałe zmienne bez zmian → `PublishVersion` (`CodeSha256`, `RevisionId`) → rozgrzanie i test dymny na wersji → `UpdateAlias` z `RevisionId` → tag `champion-N` w ECR |
+| `rollback(N)` | wersji N | wersji N | test dymny na wersji N → `UpdateAlias` z `RevisionId` → tag `champion-N` |
+
+Konflikt `RevisionId` (ktoś zmienił funkcję lub alias w trakcie) → `ReleaseConflictException`; nieudany test dymny → `SmokeTestFailedException`; w obu przypadkach alias bez zmian. Test dymny = te same sprawdzenia co skrypt (3 oceny tekstu kontrolnego, pusty tekst → 400). Wywołanie trwa do kilku minut (zimny start) — uruchamiać poza wątkiem żądania HTTP. Wynik zapisuje w rejestrze wywołujący (pipeline, R02).
 
 Logi: JSON (ECS), w profilu `local` zwykły tekst. Uprawnienia IAM: `infra/terraform/envs/dev/admin_api.tf`.
 
