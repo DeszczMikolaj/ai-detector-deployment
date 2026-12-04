@@ -26,8 +26,9 @@ Format: decyzja → uzasadnienie → konsekwencje / trade-offy. Przyjętych ADR 
 | [0020](0020-zamrozony-zbior-testowy.md) | Zamrożony zbiór testowy — wersjonowany, z rezerwą z nowych próbek | przyjęta |
 | [0021](0021-protokol-ewaluacji-i-promocji.md) | Protokół ewaluacji i reguła promocji | przyjęta |
 | [0022](0022-renderowanie-hybrydowe-paneli.md) | Renderowanie hybrydowe — panel klienta w Cloudflare Workers, panel administratora jako SSR w admin-api | przyjęta |
-| [0023](0023-procedura-wydania-uslugi-oceny.md) | Jedna procedura wydania usługi oceny (CI i admin-api); Terraform nie publikuje wersji Lambdy | przyjęta (częściowo zastępuje konsekwencję 0012) |
+| [0023](0023-procedura-wydania-uslugi-oceny.md) | Jedna procedura wydania usługi oceny (CI i admin-api); Terraform nie publikuje wersji Lambdy | przyjęta (częściowo zastępuje konsekwencję 0012; pkt 5 „dwie implementacje” zastąpiony przez 0025) |
 | [0024](0024-ec2-panelu-na-zadanie.md) | EC2 panelu administratora (t3.medium) uruchamiane na żądanie | przyjęta (częściowo zastępuje 0005: typ i tryb instancji) |
+| [0025](0025-procedura-wydania-jedna-implementacja.md) | Procedura wydania usługi oceny — jedna implementacja w admin-api | przyjęta (częściowo zastępuje 0023: pkt 5) |
 
 Lustro do przeglądania: Confluence, przestrzeń TAI-DETEKTOR → Architektura → Decyzje architektoniczne (ADR). **Źródłem prawdy jest to repozytorium.**
 
@@ -37,7 +38,7 @@ Lustro do przeglądania: Confluence, przestrzeń TAI-DETEKTOR → Architektura �
 ## Backlog (must have)
 - ~~Przenieść pipeline cech do `packages/features/` i podłączyć model XGBoost z S3 w Lambdzie~~ — gotowe (PR #9, #11).
 - ~~Zmierzyć cold start z pełnym pipeline'em cech~~ — 3,6 s po bezczynności, timeout tylko przy pierwszym starcie nowego obrazu (spike, pomiar 2).
-- ~~Wdrożenie nowej wersji Lambdy bez przełączania aliasu → rozgrzanie i test dymny → przełączenie `champion`~~ — gotowe (`scripts/deploy_inference.py`, `ignore_changes` na aliasie). Zostaje: ten sam przepływ w CI i w admin-api przy promocji modelu (ADR-0012).
+- ~~Wdrożenie nowej wersji Lambdy bez przełączania aliasu → rozgrzanie i test dymny → przełączenie `champion`~~ — gotowe (`scripts/deploy_inference.py`, `ignore_changes` na aliasie). Zostaje: procedura wydania w admin-api (#36, ADR-0025); do tego czasu skrypt wydaje obrazy z CI (#51).
 - ~~Timeout Lambdy z powrotem do 30 s~~ — zmienione na 60 s domyślnie: dłuższy timeout pozwala dokończyć powtórzony init po timeoucie fazy init (~34 s), klient i tak czeka maks. 29 s (API Gateway).
 - Słownik 38 cech po polsku (krótki opis każdej cechy) do prezentacji wyjaśnień w UI (ADR-0016). Koszt SHAP w Lambdzie zweryfikowany: ~29 ms (`services/inference/README.md`).
 - Członkowie zespołu: zaproszenia e-mailem w AWS Settings (IAM Identity Center niedostępne w new AWS experience) (ADR-0008).
