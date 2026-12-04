@@ -3,7 +3,7 @@
 Instrukcje dla agentów AI (Codex, Claude Code, Cursor) i dla ludzi pracujących w tym repo.
 
 ## Kontekst — przeczytaj przed pracą
-- `docs/kontekst-projektu.md` — założenia projektu (**źródło prawdy**).
+- `docs/kontekst-projektu.md` — wyjściowe założenia projektu. Przy sprzecznych dokumentach **pierwszeństwo ma najświeższa udokumentowana decyzja** (ADR, dokument etapu), szczegóły w `docs/agents/domain.md`.
 - `docs/adr/` — decyzje architektoniczne (ADR). Indeks, odstępstwa i backlog: `docs/adr/README.md`.
 - `docs/architecture/` — diagramy architektury (Mermaid).
 - `docs/spikes/` — wyniki eksperymentów technicznych (pomiary, wnioski).
@@ -69,7 +69,7 @@ Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-
 
 ### Domain docs
 
-Single-context: `docs/kontekst-projektu.md` (source of truth), `CONTEXT.md` at the root (glossary, created lazily), `docs/adr/` and the milestone PDFs in `docs/etapy/` (etap IV = prototype design/spec, etap V = task plan). See `docs/agents/domain.md`.
+Single-context: `docs/kontekst-projektu.md` (original assumptions; the most recent documented decision wins on conflicts), `CONTEXT.md` at the root (glossary, created lazily), `docs/adr/` and the milestone PDFs in `docs/etapy/` (etap IV = prototype design/spec, etap V = task plan). See `docs/agents/domain.md`.
 
 <!-- BEGIN AWS Agent Toolkit rules -->
 # AWS Guidance for the new AWS experience

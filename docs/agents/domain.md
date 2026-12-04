@@ -6,7 +6,7 @@ Layout: **single-context** (one `CONTEXT.md` + `docs/adr/` at the repo root).
 
 ## Before exploring, read these
 
-- **`docs/kontekst-projektu.md`**: project assumptions, the **source of truth** (see `AGENTS.md`). It wins over any other doc.
+- **`docs/kontekst-projektu.md`**: the original project assumptions (goals, functions, non-functional requirements). Later decisions refine it; see the precedence rule below.
 - **`CONTEXT.md`** at the repo root: the domain glossary (created lazily, may not exist yet).
 - **`docs/adr/`**: read ADRs that touch the area you're about to work in. Start from `docs/adr/README.md`: it indexes every ADR and records which ones are superseded or refined by later ones.
 - **`docs/etapy/`**: the final milestone documents (PDF, Polish). Read the pages that touch your task with the Read tool's `pages` parameter (page numbers below are physical PDF pages, which match the printed ones). Start from `docs/etapy/README.md`.
@@ -16,12 +16,11 @@ Layout: **single-context** (one `CONTEXT.md` + `docs/adr/` at the repo root).
 
 ### Precedence when docs disagree
 
-1. `docs/kontekst-projektu.md`: goals and assumptions.
-2. Accepted ADRs in `docs/adr/`, as indexed in `docs/adr/README.md`.
-3. Etap IV design (newer than ADR-0001…0017; ch. 8.1 lists deliberate changes vs stage III). Where it refines an ADR without superseding it, follow etap IV and flag the gap so an ADR can be added.
-4. Older working docs, kept as history: `docs/architecture/` (container diagram as of 2026-10-31), `docs/design/retraining-pipeline-brief.md` (questions etap IV ch. 7 answers), `docs/spikes/` (measurements). Use them for background, not as current design.
+**The most recent documented decision wins**, whichever document it is in. Judge recency by the decision's date (ADR date, milestone document date, `Stan na` / `Data` lines), not by the file's last commit.
 
-If any of these files don't exist, **proceed silently**. Don't flag their absence; don't suggest creating them upfront. The `/domain-modeling` skill (reached via `/grill-with-docs` and `/improve-codebase-architecture`) creates them lazily when terms or decisions actually get resolved.
+- Current order of recency, oldest first: `docs/kontekst-projektu.md` (assumptions) → ADR-0001…0017 (Oct–Nov 2026; superseding ones listed in `docs/adr/README.md`) → etap IV design (24.11.2026; ch. 8.1 lists deliberate changes vs stage III) → etap V plan (29.11.2026). A new ADR or document version dated later wins over all of these.
+- Older working docs (`docs/architecture/` as of 2026-10-31, `docs/design/retraining-pipeline-brief.md` of 2026-11-02, `docs/spikes/`) lose to anything newer that covers the same point; use them for background.
+- When you follow a newer decision over an older doc, say so in your output (e.g. "etap IV supersedes ADR-0005 here") so the older doc can be updated or an ADR added.
 
 ## Repo conventions for these docs
 
