@@ -20,7 +20,7 @@ Layout: **single-context** (one `CONTEXT.md` + `docs/adr/` at the repo root).
 
 - Current order of recency, oldest first: `docs/kontekst-projektu.md` (assumptions) → ADR-0001…0017 (Oct–Nov 2026; superseding ones listed in `docs/adr/README.md`) → etap IV design (24.11.2026; ch. 8.1 lists deliberate changes vs stage III) → etap V plan (29.11.2026). A new ADR or document version dated later wins over all of these.
 - Older working docs (`docs/architecture/` as of 2026-10-31, `docs/design/retraining-pipeline-brief.md` of 2026-11-02, `docs/spikes/`) lose to anything newer that covers the same point; use them for background.
-- When you follow a newer decision over an older doc, say so in your output (e.g. "etap IV supersedes ADR-0005 here") so the older doc can be updated or an ADR added.
+- Following a newer decision over an older doc is a conflict: report it as below.
 
 ## Repo conventions for these docs
 
@@ -61,8 +61,16 @@ When your output names a domain concept (in an issue title, a refactor proposal,
 
 If the concept you need isn't in the glossary yet, that's a signal: either you're inventing language the project doesn't use (reconsider) or there's a real gap (note it for `/domain-modeling`).
 
-## Flag ADR conflicts
+## Highlight every conflict
 
-If your output contradicts an existing ADR or `docs/kontekst-projektu.md`, stop and surface it explicitly rather than silently overriding:
+Every contradiction you find, between two docs or between your work and a doc, must be highlighted in **all three** places, never resolved silently:
 
-> _Contradicts ADR-0007 (event-sourced orders), but worth reopening because…_
+1. **Your reply** to the user: a separate `Sprzeczności` paragraph before anything else.
+2. **The commit message**: a `Conflicts:` block in the body, one line per conflict.
+3. **The PR description**: a `## Sprzeczności w dokumentacji` section (write `Brak.` when there are none).
+
+Each entry names both sources and dates, which one you followed and why, and what should be updated:
+
+> _ADR-0005 (FastAPI, 2026-10) vs ADR-0011 (Spring Boot, 2026-11): followed ADR-0011 (newer). ADR-0005 index row already marks it superseded._
+
+If the task itself contradicts the most recent documented decision, stop and ask before doing it.
