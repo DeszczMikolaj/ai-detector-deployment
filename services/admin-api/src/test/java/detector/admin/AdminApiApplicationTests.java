@@ -52,9 +52,13 @@ class AdminApiApplicationTests {
     }
 
     @Test
-    void healthEndpointIsUp() throws Exception {
+    void healthEndpointIsUpWithAwsDisabled() throws Exception {
+        // Domyślnie detector.aws.enabled=false: aplikacja działa bez AWS, a status aliasu championa jest nieznany.
         mockMvc.perform(get("/actuator/health"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("UP"));
+                .andExpect(jsonPath("$.status").value("UP"))
+                .andExpect(jsonPath("$.components.championAlias.status").value("UNKNOWN"))
+                .andExpect(jsonPath("$.components.championAlias.details.detail")
+                        .value(org.hamcrest.Matchers.containsString("detector.aws.enabled=false")));
     }
 }

@@ -107,6 +107,7 @@ Konwencja prefiksów:
 | `models/<wersja>/` | `model.ubj`, `feature_profile.json`, `metadata.json`, `checksums.json` | zapis tylko z `If-None-Match: *`, bez usuwania — **wymuszane polityką** |
 | `datasets/<nazwa>/<wersja>/` | `data.tsv`, `labels.tsv`, `manifest.json` | zapis raz; bez usuwania (polityka); najpierw sprawdzić licencję zbioru |
 | `llm/<rodzina>/<wersja>/` | wagi lokalnych LLM (ADR-0014) | zapis raz; bez usuwania (polityka) |
+| `runs/<id>/` | dane robocze przebiegów douczania (eksport, wyniki etapów) — zapisuje admin-api i workery | nadpisywalne |
 | `backups/` | `pg_dump` bazy (ADR-0005) | — |
 
 Zabezpieczenia: brak dostępu publicznego, wersjonowanie (poprzednie wersje znikają po 90 dniach — `artifacts_noncurrent_retention_days`), szyfrowanie SSE-S3, tylko HTTPS, `prevent_destroy`.

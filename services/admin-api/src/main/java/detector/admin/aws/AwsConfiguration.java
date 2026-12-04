@@ -1,0 +1,82 @@
+package detector.admin.aws;
+
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
+import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.batch.BatchClient;
+import software.amazon.awssdk.services.lambda.LambdaClient;
+import software.amazon.awssdk.services.s3.S3Client;
+
+/**
+ * Wybór adapterów portów AWS. {@code detector.aws.enabled=true}: klienci SDK z domyślnym łańcuchem poświadczeń
+ * (na EC2 — rola instancji, lokalnie — {@code aws login}). W przeciwnym razie {@link AwsDisabledAdapter}.
+ */
+@Configuration(proxyBeanMethods = false)
+@EnableConfigurationProperties(AwsProperties.class)
+public class AwsConfiguration {
+
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnProperty(prefix = "detector.aws", name = "enabled", havingValue = "true")
+    static class Enabled {
+
+        @Bean
+        BatchClient batchClient(AwsProperties properties) {
+            return BatchClient.builder()
+                    .region(Region.of(properties.region()))
+                    .httpClientBuilder(UrlConnectionHttpClient.builder())
+                    .overrideConfiguration(overrides(properties))
+                    .build();
+        }
+
+        @Bean
+        S3Client s3Client(AwsProperties properties) {
+            return S3Client.builder()
+                    .region(Region.of(properties.region()))
+                    .httpClientBuilder(UrlConnectionHttpClient.builder())
+                    .overrideConfiguration(overrides(properties))
+                    .build();
+        }
+
+        @Bean
+        LambdaClient lambdaClient(AwsProperties properties) {
+            return LambdaClient.builder()
+                    .region(Region.of(properties.region()))
+                    .httpClientBuilder(UrlConnectionHttpClient.builder())
+                    .overrideConfiguration(overrides(properties))
+                    .build();
+        }
+
+        @Bean
+        AwsBatchJobAdapter batchJobAdapter(BatchClient batchClient, AwsProperties properties) {
+            return new AwsBatchJobAdapter(batchClient, properties);
+        }
+
+        @Bean
+        S3ArtifactStoreAdapter artifactStoreAdapter(S3Client s3Client, AwsProperties properties) {
+            return new S3ArtifactStoreAdapter(s3Client, properties);
+        }
+
+        @Bean
+        LambdaChampionAliasAdapter championAliasAdapter(LambdaClient lambdaClient, AwsProperties properties) {
+            return new LambdaChampionAliasAdapter(lambdaClient, properties);
+        }
+
+        private static ClientOverrideConfiguration overrides(AwsProperties properties) {
+            return ClientOverrideConfiguration.builder().apiCallTimeout(properties.apiCallTimeout()).build();
+        }
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnProperty(prefix = "detector.aws", name = "enabled", havingValue = "false", matchIfMissing = true)
+    static class Disabled {
+
+        @Bean
+        AwsDisabledAdapter awsDisabledAdapter() {
+            return new AwsDisabledAdapter();
+        }
+    }
+}

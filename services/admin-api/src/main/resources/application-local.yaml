@@ -4,3 +4,7 @@ gg:
     use-precompiled-templates: false
     development-mode: true
     template-location: src/main/jte
+logging:
+  structured:
+    format:
+      console: ""
