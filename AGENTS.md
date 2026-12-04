@@ -3,13 +3,14 @@
 Instrukcje dla agentów AI (Codex, Claude Code, Cursor) i dla ludzi pracujących w tym repo.
 
 ## Kontekst — przeczytaj przed pracą
-- `docs/kontekst-projektu.md` — założenia projektu (**źródło prawdy**).
+- `docs/kontekst-projektu.md` — wyjściowe założenia projektu. Przy sprzecznych dokumentach **pierwszeństwo ma najświeższa udokumentowana decyzja** (ADR, dokument etapu), szczegóły w `docs/agents/domain.md`.
 - `docs/adr/` — decyzje architektoniczne (ADR). Indeks, odstępstwa i backlog: `docs/adr/README.md`.
 - `docs/architecture/` — diagramy architektury (Mermaid).
 - `docs/spikes/` — wyniki eksperymentów technicznych (pomiary, wnioski).
 - `docs/design/` — briefy projektowe dla części w trakcie projektowania (np. pipeline retrainingu).
 - `docs/etapy/` — ostateczne dokumenty kamieni milowych oddane prowadzącemu (PDF, niezmienne), np. projekt prototypu (etap IV) i harmonogram realizacji prototypu (etap V).
-- Jeśli zadanie jest sprzeczne z `kontekst-projektu.md` lub z przyjętym ADR — **zatrzymaj się i zgłoś konflikt**, nie rozwiązuj go po cichu.
+- Jeśli zadanie jest sprzeczne z najświeższą udokumentowaną decyzją — **zatrzymaj się i zgłoś konflikt**, nie rozwiązuj go po cichu.
+- **Każdą sprzeczność** (między dokumentami albo między zmianą a dokumentem) podkreśl w trzech miejscach: w odpowiedzi modelu, w treści commita (blok `Conflicts:`) i w opisie PR (sekcja `## Sprzeczności w dokumentacji`). Format: `docs/agents/domain.md`.
 
 ## O projekcie (skrót)
 Projekt wdrożeniowy (studencki, ale ze standardami produkcyjnymi):
@@ -69,7 +70,7 @@ Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-
 
 ### Domain docs
 
-Single-context: `docs/kontekst-projektu.md` (source of truth), `CONTEXT.md` at the root (glossary, created lazily) and `docs/adr/`. See `docs/agents/domain.md`.
+Single-context: `docs/kontekst-projektu.md` (original assumptions; the most recent documented decision wins on conflicts), `CONTEXT.md` at the root (glossary, created lazily), `docs/adr/` and the milestone PDFs in `docs/etapy/` (etap IV = prototype design/spec, etap V = task plan). See `docs/agents/domain.md`.
 
 <!-- BEGIN AWS Agent Toolkit rules -->
 # AWS Guidance for the new AWS experience
