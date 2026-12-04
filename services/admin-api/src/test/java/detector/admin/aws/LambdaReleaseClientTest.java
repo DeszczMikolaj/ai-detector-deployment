@@ -35,6 +35,7 @@ import software.amazon.awssdk.services.lambda.model.FunctionConfiguration;
 import software.amazon.awssdk.services.lambda.model.GetAliasRequest;
 import software.amazon.awssdk.services.lambda.model.GetAliasResponse;
 import software.amazon.awssdk.services.lambda.model.GetFunctionConfigurationRequest;
+import software.amazon.awssdk.services.lambda.model.GetFunctionConfigurationResponse;
 import software.amazon.awssdk.services.lambda.model.GetFunctionRequest;
 import software.amazon.awssdk.services.lambda.model.GetFunctionResponse;
 import software.amazon.awssdk.services.lambda.model.LastUpdateStatus;
@@ -73,7 +74,7 @@ class LambdaReleaseClientTest {
         when(lambda.getFunctionConfiguration(argThat((GetFunctionConfigurationRequest r) -> r != null && r.qualifier() == null)))
                 .thenReturn(updated(LastUpdateStatus.SUCCESSFUL));
         when(lambda.getFunctionConfiguration(argThat((GetFunctionConfigurationRequest r) -> r != null && "9".equals(r.qualifier()))))
-                .thenReturn(FunctionConfiguration.builder().state(State.ACTIVE).build());
+                .thenReturn(GetFunctionConfigurationResponse.builder().state(State.ACTIVE).build());
         when(lambda.publishVersion(any(PublishVersionRequest.class)))
                 .thenReturn(PublishVersionResponse.builder().version("9").build());
     }
@@ -165,8 +166,8 @@ class LambdaReleaseClientTest {
         when(lambda.getFunctionConfiguration(argThat((GetFunctionConfigurationRequest r) -> r != null && r.qualifier() == null)))
                 .thenReturn(updated(LastUpdateStatus.IN_PROGRESS), updated(LastUpdateStatus.SUCCESSFUL));
         when(lambda.getFunctionConfiguration(argThat((GetFunctionConfigurationRequest r) -> r != null && "9".equals(r.qualifier()))))
-                .thenReturn(FunctionConfiguration.builder().state(State.PENDING).build(),
-                        FunctionConfiguration.builder().state(State.ACTIVE).build());
+                .thenReturn(GetFunctionConfigurationResponse.builder().state(State.PENDING).build(),
+                        GetFunctionConfigurationResponse.builder().state(State.ACTIVE).build());
 
         assertThat(client.promote(new PromoteRequest("s3://b/models/v2/", "x")).version()).isEqualTo("9");
         verify(sleeper, times(2)).sleep(Duration.ofMillis(1));
@@ -196,7 +197,7 @@ class LambdaReleaseClientTest {
     @Test
     void failedVersionAbortsRelease() {
         when(lambda.getFunctionConfiguration(argThat((GetFunctionConfigurationRequest r) -> r != null && "9".equals(r.qualifier()))))
-                .thenReturn(FunctionConfiguration.builder().state(State.FAILED).stateReason("init").build());
+                .thenReturn(GetFunctionConfigurationResponse.builder().state(State.FAILED).stateReason("init").build());
 
         assertThatThrownBy(() -> client.promote(new PromoteRequest("s3://b/models/v2/", "x")))
                 .isInstanceOf(ExternalServiceException.class)
@@ -307,8 +308,8 @@ class LambdaReleaseClientTest {
         return alias.getValue();
     }
 
-    private static FunctionConfiguration updated(LastUpdateStatus status) {
-        return FunctionConfiguration.builder().lastUpdateStatus(status).lastUpdateStatusReason("reason")
+    private static GetFunctionConfigurationResponse updated(LastUpdateStatus status) {
+        return GetFunctionConfigurationResponse.builder().lastUpdateStatus(status).lastUpdateStatusReason("reason")
                 .revisionId("rev-2").codeSha256("code-sha").build();
     }
 

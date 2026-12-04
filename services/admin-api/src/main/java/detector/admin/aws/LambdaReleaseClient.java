@@ -19,6 +19,7 @@ import software.amazon.awssdk.services.lambda.model.FunctionConfiguration;
 import software.amazon.awssdk.services.lambda.model.GetAliasRequest;
 import software.amazon.awssdk.services.lambda.model.GetAliasResponse;
 import software.amazon.awssdk.services.lambda.model.GetFunctionConfigurationRequest;
+import software.amazon.awssdk.services.lambda.model.GetFunctionConfigurationResponse;
 import software.amazon.awssdk.services.lambda.model.GetFunctionRequest;
 import software.amazon.awssdk.services.lambda.model.GetFunctionResponse;
 import software.amazon.awssdk.services.lambda.model.LastUpdateStatus;
@@ -167,7 +168,7 @@ public class LambdaReleaseClient implements InferenceReleasePort {
                 .environment(Environment.builder().variables(variables).build())
                 .revisionId(configRevision)
                 .build()));
-        FunctionConfiguration updated = awaitUpdated();
+        GetFunctionConfigurationResponse updated = awaitUpdated();
 
         String version = guarded(() -> lambda.publishVersion(PublishVersionRequest.builder()
                 .functionName(function)
@@ -206,9 +207,9 @@ public class LambdaReleaseClient implements InferenceReleasePort {
                 () -> lambda.getAlias(GetAliasRequest.builder().functionName(function).name(alias).build()));
     }
 
-    private FunctionConfiguration awaitUpdated() {
+    private GetFunctionConfigurationResponse awaitUpdated() {
         for (int attempt = 1; attempt <= pollAttempts; attempt++) {
-            FunctionConfiguration config = call("odczyt stanu $LATEST", () -> lambda.getFunctionConfiguration(
+            GetFunctionConfigurationResponse config = call("odczyt stanu $LATEST", () -> lambda.getFunctionConfiguration(
                     GetFunctionConfigurationRequest.builder().functionName(function).build()));
             LastUpdateStatus status = config.lastUpdateStatus();
             if (status == null || status == LastUpdateStatus.SUCCESSFUL) {
@@ -224,7 +225,7 @@ public class LambdaReleaseClient implements InferenceReleasePort {
 
     private void awaitActive(String version) {
         for (int attempt = 1; attempt <= pollAttempts; attempt++) {
-            FunctionConfiguration config = call("odczyt stanu wersji " + version, () -> lambda.getFunctionConfiguration(
+            GetFunctionConfigurationResponse config = call("odczyt stanu wersji " + version, () -> lambda.getFunctionConfiguration(
                     GetFunctionConfigurationRequest.builder().functionName(function).qualifier(version).build()));
             if (config.state() == State.ACTIVE) {
                 return;
