@@ -16,6 +16,8 @@ variable "inference_image_tag" {
   description = <<-EOT
     Tag obrazu Lambdy w ECR (np. krótki SHA commita). Dopóki null, Lambda i API Gateway
     nie są tworzone — najpierw powstaje samo repozytorium ECR, do którego wypychamy obraz.
+    Obraz ustawiany tylko przy tworzeniu funkcji; później zmienia go procedura wydania (ADR-0023).
+    Zmienna musi być podana przy każdym planie — null oznaczałby usunięcie Lambdy.
   EOT
   type        = string
   default     = null
@@ -24,7 +26,7 @@ variable "inference_image_tag" {
 variable "inference_model_version" {
   description = <<-EOT
     Wersja modelu championa w buckecie artefaktów (prefiks models/<wersja>/) — ADR-0012.
-    Zmiana = nowa wersja Lambdy z nowym MODEL_URI. Docelowo promocję wykonuje admin-api.
+    Używana tylko przy tworzeniu funkcji; później model zmienia promocja w admin-api (ADR-0023).
   EOT
   type        = string
   default     = "v1"

@@ -54,30 +54,35 @@ docker images "${repo}"             # rozmiar obrazu
 `--provenance=false` jest wymagane — Lambda nie przyjmuje indeksów obrazów z atestacjami budowanymi domyślnie przez buildx.
 Kontekst budowania to katalog główny repo (obraz potrzebuje `packages/features`); co do niego trafia, określa `services/inference/Dockerfile.dockerignore`.
 
-### 3. Lambda + API Gateway (nowa wersja)
+### 3. Lambda + API Gateway (konfiguracja)
 Model championa musi już leżeć w S3 pod `models/<inference_model_version>/` (domyślnie `v1`; wysyłka: `pipelines/retraining/README.md`).
 ```powershell
 cd infra\terraform\envs\dev
 terraform plan -var "inference_image_tag=$tag" -out dev.tfplan
 terraform apply dev.tfplan
-terraform output inference_version          # wersja, którą widzą klienci (alias champion)
-terraform output inference_latest_version   # nowa wersja — jeszcze bez ruchu
 ```
-**`apply` nie przełącza klientów na nową wersję.** Każda zmiana Lambdy publikuje nową, niezmienną wersję, ale alias `champion` ma w Terraformie `ignore_changes` — przy pierwszym utworzeniu wskazuje najnowszą wersję, później przełącza go wyłącznie krok 4 (docelowo także admin-api przy promocji modelu, ADR-0012). Źródłem prawdy o wersji championa jest AWS.
+**Terraform nie wydaje wersji (ADR-0023).** Obraz (`image_uri`) i model (`MODEL_URI`, `MODEL_SHA256`) ustawia tylko przy tworzeniu funkcji — potem są w `ignore_changes`; wersji nie publikuje (`publish = false`), a aliasu `champion` nie przełącza. `apply` zmienia jedynie konfigurację `$LATEST` (pamięć, timeout, pozostałe zmienne), której klienci nie widzą, dopóki krok 4 nie opublikuje z niej wersji.
 
-### 4. Rozgrzanie, test dymny i przełączenie aliasu
-Pierwsze uruchomienia świeżo wdrożonego obrazu doczytują go z ECR i mogą przekroczyć limit fazy init (10 s) — gdyby trafili na nie klienci, dostaliby **503** (spike `docs/spikes/2026-11-03-inference-lambda-cold-start.md`, pomiar 2). Dlatego nową wersję wywołujemy najpierw bezpośrednio, z pominięciem API Gateway:
+`-var inference_image_tag` trzeba podawać przy każdym planie (bez niego plan chce usunąć Lambdę); nowy tag nie daje diffu. Źródłem prawdy o obrazie, modelu i wersji championa jest AWS:
+```powershell
+aws lambda get-alias --function-name ai-text-detector-inference --name champion --query FunctionVersion
+aws lambda get-function --function-name ai-text-detector-inference --qualifier champion --query Code.ImageUri
+```
+
+### 4. Wydanie: publikacja wersji, test dymny, alias
+Procedurę wydania docelowo wykonuje admin-api (#36); do tego czasu — przejściowo — skrypt (w CI robi to `deploy.yml`):
 ```powershell
 cd ..\..\..\..
 uv pip install "boto3[crt]"   # jednorazowo; [crt] jest potrzebne do logowania przez `aws login`
-python scripts/deploy_inference.py --expect-model-version v1
+python scripts/deploy_inference.py --image-tag $tag
 ```
 Skrypt:
-1. rozgrzewa najnowszą wersję (do 6 prób, aż odpowie `200`),
-2. robi test dymny — 3 oceny tekstu (etykieta, prawdopodobieństwo, 5 cech w `explanation`, wersja modelu) i odrzucenie pustego tekstu (`400`),
-3. przełącza alias `champion` (z `RevisionId` — nie nadpisze równoległej zmiany).
+1. ustawia obraz w `$LATEST` (`UpdateFunctionCode` z `RevisionId`) i publikuje z niego wersję (`PublishVersion` z `CodeSha256` i `RevisionId`); ten sam tag co champion = wydanie samej konfiguracji zmienionej w kroku 3,
+2. rozgrzewa nową wersję bezpośrednio, z pominięciem API Gateway (do 6 prób, aż odpowie `200`) — pierwsze uruchomienia świeżego obrazu mogą przekroczyć limit init 10 s i dać klientom **503** (spike `docs/spikes/2026-11-03-inference-lambda-cold-start.md`, pomiar 2),
+3. robi test dymny — 3 oceny tekstu (etykieta, prawdopodobieństwo, 5 cech w `explanation`, wersja modelu z `MODEL_URI` tej wersji) i odrzucenie pustego tekstu (`400`),
+4. przełącza alias `champion` (z `RevisionId` — nie nadpisze równoległej zmiany).
 
-Przy błędzie alias zostaje bez zmian. Opcje: `--version N` (konkretna wersja, także **rollback**: skrypt na końcu wypisuje komendę powrotu), `--no-switch` (tylko test).
+Przy błędzie alias zostaje bez zmian. **Rollback:** `python scripts/deploy_inference.py --version N` (skrypt na końcu każdego wydania wypisuje komendę powrotu). `--no-switch` — tylko test.
 
 ### 5. Sprawdzenie przez API
 ```powershell

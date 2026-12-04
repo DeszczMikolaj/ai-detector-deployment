@@ -1,7 +1,8 @@
 # Wdrożenie envs/dev po merge'u do main (albo ręcznie: Actions → Deploy → Run workflow).
 #   1. build i push obrazu inference (tylko gdy zmienił się jego kod; tag = SHA commita),
-#   2. terraform plan → bezpiecznik (nic nie może być usuwane) → apply,
-#   3. tylko gdy powstała nowa wersja Lambdy: scripts/deploy_inference.py (rozgrzanie, test dymny, alias champion),
+#   2. terraform plan → bezpiecznik (nic nie może być usuwane) → apply (Terraform nie publikuje wersji — ADR-0023),
+#   3. wydanie, gdy obraz jest nowy albo apply zmienił konfigurację funkcji: scripts/deploy_inference.py --image-tag
+#      (publikacja wersji, rozgrzanie, test dymny, alias champion) — przejściowo, docelowo admin-api (#36),
 #   4. zawsze: test publicznego POST /evaluate (ścieżka klienta przez API Gateway).
 # Job działa w GitHub Environment `dev`: tylko z main i dopiero po zatwierdzeniu (ADR-0017).
 name: Deploy
@@ -84,13 +85,14 @@ jobs:
         env:
           BUILD: ${{ steps.decide.outputs.build }}
         run: |
+          # Obraz obecnego championa. ImageUri zwraca `get-function` (sekcja Code), nie `get-function-configuration`.
+          uri=$(aws lambda get-function --function-name "$LAMBDA_FUNCTION" --qualifier champion \
+                  --query Code.ImageUri --output text)
+          champion_tag="${uri##*:}"
           if [ "$BUILD" = "true" ]; then
             tag="${GITHUB_SHA::7}"
           else
-            # ImageUri zwraca `get-function` (sekcja Code), nie `get-function-configuration`.
-            uri=$(aws lambda get-function --function-name "$LAMBDA_FUNCTION" --qualifier champion \
-                    --query Code.ImageUri --output text)
-            tag="${uri##*:}"
+            tag="$champion_tag"
           fi
           if [ -z "$tag" ] || [ "$tag" = "None" ]; then
             echo "::error::Nie udało się ustalić tagu obrazu."
@@ -107,6 +109,7 @@ jobs:
             exit 1
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "champion_tag=$champion_tag" >> "$GITHUB_OUTPUT"
           echo "push=$([ "$BUILD" = "true" ] && [ "$exists" != "true" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "Tag: $tag (w ECR: $exists)"
 
@@ -136,6 +139,8 @@ jobs:
           terraform_version: "~1.16.0"
           terraform_wrapper: false
 
+      # Tag obrazu jest potrzebny tylko dlatego, że od niego zależy istnienie funkcji (count) — obrazu
+      # Terraform już nie zmienia (ignore_changes, ADR-0023), więc nowy tag nie daje diffu.
       - name: terraform plan
         id: plan
         run: |
@@ -145,6 +150,11 @@ jobs:
             -var "inference_image_tag=${{ steps.image.outputs.tag }}" -out tfplan | tee plan.log
           summary=$(grep -E '^(Plan:|No changes\.)' plan.log | tail -1 || true)
           echo "summary=${summary:-tylko outputy}" >> "$GITHUB_OUTPUT"
+          # Czy apply zmieni konfigurację $LATEST (pamięć, timeout, zmienne)? Wtedy trzeba wydać nową wersję.
+          fn_actions=$(terraform -chdir="$TF_DIR" show -json tfplan \
+            | jq -r '[.resource_changes[]? | select(.address == "aws_lambda_function.inference[0]") | .change.actions[]] | join(",")')
+          echo "function_changed=$([ -n "$fn_actions" ] && [ "$fn_actions" != "no-op" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "Zmiana funkcji w planie: ${fn_actions:-brak}"
 
       # Bezpiecznik: automat nigdy nie usuwa zasobów. Usunięcie = świadomy, ręczny apply.
       - name: Bezpiecznik — brak usuwania
@@ -157,31 +167,47 @@ jobs:
       - name: terraform apply
         run: terraform -chdir="$TF_DIR" apply -input=false -no-color -lock-timeout=120s tfplan
 
-      - name: Czy jest nowa wersja Lambdy?
+      - name: Czy wydać nową wersję?
         id: versions
+        env:
+          TAG: ${{ steps.image.outputs.tag }}
+          CHAMPION_TAG: ${{ steps.image.outputs.champion_tag }}
+          FUNCTION_CHANGED: ${{ steps.plan.outputs.function_changed }}
         run: |
-          model_uri=$(terraform -chdir="$TF_DIR" output -raw inference_model_uri)
-          before=$(terraform -chdir="$TF_DIR" output -raw inference_version)
-          latest=$(terraform -chdir="$TF_DIR" output -raw inference_latest_version)
-          echo "model=$(basename "$model_uri")" >> "$GITHUB_OUTPUT"
+          # Wersja „przed” z aliasu — źródło prawdy to AWS, nie stan Terraformu (ADR-0023).
+          before=$(aws lambda get-alias --function-name "$LAMBDA_FUNCTION" --name champion \
+                     --query FunctionVersion --output text)
+          release=false
+          if [ "$TAG" != "$CHAMPION_TAG" ] || [ "$FUNCTION_CHANGED" = "true" ]; then release=true; fi
           echo "before=$before" >> "$GITHUB_OUTPUT"
-          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
           echo "url=$(terraform -chdir="$TF_DIR" output -raw evaluate_url)" >> "$GITHUB_OUTPUT"
-          echo "Alias champion: $before, najnowsza wersja: $latest"
+          echo "Alias champion: $before; obraz $TAG (champion: $CHAMPION_TAG); zmiana funkcji: $FUNCTION_CHANGED → wydanie: $release"
 
-      # Tylko gdy apply opublikował nową wersję: bez tego klienci trafiliby na nierozgrzaną wersję.
       - uses: actions/setup-python@v5
-        if: steps.versions.outputs.latest != steps.versions.outputs.before
+        if: steps.versions.outputs.release == 'true'
         with:
           python-version: "3.12"
 
-      - name: Rozgrzanie, test dymny i przełączenie aliasu
+      # Publikacja wersji z obrazu (ten sam tag co champion = wydanie samej konfiguracji), rozgrzanie,
+      # test dymny bezpośrednio na wersji i dopiero potem alias champion.
+      - name: Wydanie — publikacja, test dymny, alias
         id: promote
-        if: steps.versions.outputs.latest != steps.versions.outputs.before
+        if: steps.versions.outputs.release == 'true'
         run: |
           pip install --quiet boto3
-          python scripts/deploy_inference.py --version "${{ steps.versions.outputs.latest }}" \
-            --expect-model-version "${{ steps.versions.outputs.model }}"
+          python scripts/deploy_inference.py --image-tag "${{ steps.image.outputs.tag }}"
+
+      - name: Alias po wdrożeniu
+        id: after
+        if: always() && steps.versions.outcome == 'success'
+        run: |
+          after=$(aws lambda get-alias --function-name "$LAMBDA_FUNCTION" --name champion \
+                    --query FunctionVersion --output text)
+          model_uri=$(aws lambda get-function-configuration --function-name "$LAMBDA_FUNCTION" --qualifier champion \
+                        --query Environment.Variables.MODEL_URI --output text)
+          echo "after=$after" >> "$GITHUB_OUTPUT"
+          echo "model=$(basename "$model_uri")" >> "$GITHUB_OUTPUT"
 
       # Zawsze: ścieżka klienta (API Gateway → alias champion). Wykrywa też zmiany, które psują inference
       # bez nowej wersji Lambdy (IAM do S3, throttling, integracja API Gateway).
@@ -189,7 +215,7 @@ jobs:
         id: endpoint
         env:
           URL: ${{ steps.versions.outputs.url }}
-          MODEL: ${{ steps.versions.outputs.model }}
+          MODEL: ${{ steps.after.outputs.model }}
         run: |
           text='Wczoraj wieczorem poszedłem do kina. Film był długi, ale bardzo ciekawy i dobrze zagrany. Po seansie rozmawialiśmy o nim jeszcze przez godzinę.'
           body=$(jq -cn --arg t "$text" '{text: $t}')
@@ -219,14 +245,6 @@ jobs:
           fi
           echo "Endpoint OK: $(jq -c '{label, ai_probability, model_version, timing}' response.json)"
 
-      - name: Alias po wdrożeniu
-        id: after
-        if: always() && steps.versions.outcome == 'success'
-        run: |
-          after=$(aws lambda get-alias --function-name "$LAMBDA_FUNCTION" --name champion \
-                    --query FunctionVersion --output text)
-          echo "after=$after" >> "$GITHUB_OUTPUT"
-
       - name: Podsumowanie
         if: always()
         env:
@@ -235,7 +253,7 @@ jobs:
           SUMMARY: ${{ steps.plan.outputs.summary }}
           BEFORE: ${{ steps.versions.outputs.before }}
           AFTER: ${{ steps.after.outputs.after }}
-          MODEL: ${{ steps.versions.outputs.model }}
+          MODEL: ${{ steps.after.outputs.model }}
           PROMOTE: ${{ steps.promote.outcome }}
           ENDPOINT: ${{ steps.endpoint.outcome }}
           LABEL: ${{ steps.endpoint.outputs.label }}
@@ -248,7 +266,7 @@ jobs:
             echo "| Obraz | \`$TAG\` $([ "$PUSHED" = "true" ] && echo '(nowy)' || echo '(istniejący)') |"
             echo "| Terraform | ${SUMMARY:-—} |"
             echo "| Model | ${MODEL:-—} |"
-            echo "| Alias \`champion\` | ${BEFORE:-?} → ${AFTER:-?} $([ "$PROMOTE" = "skipped" ] && echo '(bez nowej wersji — skrypt pominięty)') |"
+            echo "| Alias \`champion\` | ${BEFORE:-?} → ${AFTER:-?} $([ "$PROMOTE" = "skipped" ] && echo '(bez wydania)') |"
             echo "| Test \`POST /evaluate\` | ${ENDPOINT:-—} ${LABEL:+($LABEL, ${PROCESSING_MS} ms)} |"
             if [ -n "$BEFORE" ] && [ "$BEFORE" != "$AFTER" ]; then
               echo ""
