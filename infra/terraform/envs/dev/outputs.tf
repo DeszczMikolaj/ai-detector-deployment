@@ -8,13 +8,8 @@ output "inference_function_name" {
 }
 
 output "inference_version" {
-  description = "Wersja Lambdy, na którą wskazuje alias champion (przełącza ją scripts/deploy_inference.py)."
+  description = "Wersja Lambdy przy utworzeniu aliasu champion. Bieżącą wersję podaje `aws lambda get-alias` (ADR-0023)."
   value       = local.inference_enabled ? aws_lambda_alias.champion[0].function_version : null
-}
-
-output "inference_latest_version" {
-  description = "Najnowsza opublikowana wersja Lambdy — kandydat do przełączenia aliasu."
-  value       = local.inference_enabled ? aws_lambda_function.inference[0].version : null
 }
 
 output "evaluate_url" {
@@ -28,7 +23,7 @@ output "artifacts_bucket_name" {
 }
 
 output "inference_model_uri" {
-  description = "Prefiks S3 modelu, który serwuje Lambda."
+  description = "Prefiks S3 modelu z konfiguracji początkowej funkcji. Bieżący model: MODEL_URI wersji wskazywanej przez alias champion."
   value       = local.inference_enabled ? local.inference_model_uri : null
 }
 
