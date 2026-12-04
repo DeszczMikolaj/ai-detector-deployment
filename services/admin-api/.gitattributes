@@ -1,0 +1,3 @@
+# mvnw musi mieć LF (inaczej "/usr/bin/env: sh\r" w CI i Dockerze), mvnw.cmd — CRLF dla Windows.
+mvnw text eol=lf
+*.cmd text eol=crlf
