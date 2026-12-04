@@ -20,6 +20,24 @@ gg:
     # Szablony skompilowane w buildzie (jte-maven-plugin); tryb deweloperski: profil local.
     use-precompiled-templates: true
 
+detector:
+  aws:
+    # false: adaptery „AWS wyłączone” — start bez poświadczeń (testy, praca lokalna). Na EC2: DETECTOR_AWS_ENABLED=true.
+    enabled: false
+    region: eu-north-1
+    artifacts-bucket: ai-text-detector-artifacts-366366122547-eu-north-1
+    inference-function: ai-text-detector-inference
+    inference-alias: champion
+    spot-queue: ai-text-detector-spot
+    ondemand-queue: ai-text-detector-ondemand
+    api-call-timeout: 30s
+
+logging:
+  structured:
+    format:
+      # Logi JSON (ECS) z polami zdarzeń, np. event=champion_alias_mismatch. Lokalnie zwykły tekst: profil local.
+      console: ecs
+
 management:
   endpoints:
     web:
@@ -29,6 +47,14 @@ management:
     health:
       probes:
         enabled: true
+      # Szczegóły komponentów (m.in. championAlias). Do M08 (Spring Security) panel nie jest wystawiany publicznie;
+      # potem: when-authorized.
+      show-details: always
+      status:
+        # OUT_OF_SYNC (rozjazd aliasu z rejestrem, P7) jest poważniejszy niż UP, ale nie restartuje kontenera.
+        order: DOWN, OUT_OF_SERVICE, OUT_OF_SYNC, UP, UNKNOWN
+        http-mapping:
+          OUT_OF_SYNC: 200
 
 server:
   shutdown: graceful
