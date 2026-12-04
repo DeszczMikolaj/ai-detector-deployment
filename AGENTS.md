@@ -3,13 +3,14 @@
 Instrukcje dla agentów AI (Codex, Claude Code, Cursor) i dla ludzi pracujących w tym repo.
 
 ## Kontekst — przeczytaj przed pracą
-- `docs/kontekst-projektu.md` — założenia projektu (**źródło prawdy**).
+- `docs/kontekst-projektu.md` — wyjściowe założenia projektu. Przy sprzecznych dokumentach **pierwszeństwo ma najświeższa udokumentowana decyzja** (ADR, dokument etapu), szczegóły w `docs/agents/domain.md`.
 - `docs/adr/` — decyzje architektoniczne (ADR). Indeks, odstępstwa i backlog: `docs/adr/README.md`.
 - `docs/architecture/` — diagramy architektury (Mermaid).
 - `docs/spikes/` — wyniki eksperymentów technicznych (pomiary, wnioski).
 - `docs/design/` — briefy projektowe dla części w trakcie projektowania (np. pipeline retrainingu).
-- `docs/etapy/` — ostateczne dokumenty kamieni milowych oddane prowadzącemu (PDF, niezmienne), np. projekt prototypu (etap IV).
-- Jeśli zadanie jest sprzeczne z `kontekst-projektu.md` lub z przyjętym ADR — **zatrzymaj się i zgłoś konflikt**, nie rozwiązuj go po cichu.
+- `docs/etapy/` — ostateczne dokumenty kamieni milowych oddane prowadzącemu (PDF, niezmienne), np. projekt prototypu (etap IV) i harmonogram realizacji prototypu (etap V).
+- Jeśli zadanie jest sprzeczne z najświeższą udokumentowaną decyzją — **zatrzymaj się i zgłoś konflikt**, nie rozwiązuj go po cichu.
+- **Każdą sprzeczność** (między dokumentami albo między zmianą a dokumentem) podkreśl w trzech miejscach: w odpowiedzi modelu, w treści commita (blok `Conflicts:`) i w opisie PR (sekcja `## Sprzeczności w dokumentacji`). Format: `docs/agents/domain.md`.
 
 ## O projekcie (skrót)
 Projekt wdrożeniowy (studencki, ale ze standardami produkcyjnymi):
@@ -50,11 +51,26 @@ infra/terraform/          # IaC
 - **Trening + artefakt modelu:** `pip install -r pipelines/retraining/requirements.txt`, potem `python pipelines/retraining/train.py --data ... --labels ... --out artifacts/<nazwa>` (szczegóły: `pipelines/retraining/README.md`).
 - **Inference:** testy `cd services/inference && pytest -q`; obraz z katalogu głównego repo: `docker build --platform linux/amd64 --provenance=false -f services/inference/Dockerfile -t <ecr>:<tag> .` (szczegóły: `services/inference/README.md`, `infra/terraform/envs/dev/README.md`).
 - **Wdrożenie Lambdy:** `terraform apply` publikuje nową wersję bez ruchu; klientów przełącza `python scripts/deploy_inference.py` (rozgrzanie → test dymny → alias `champion`). Testy: `pytest -q scripts/tests`.
-- **CI (GitHub Actions, `.github/workflows/ci.yml`):** na każdym PR i pushu do `main` — testy trzech pakietów Pythona oraz `terraform fmt -check` i `validate`. Przed pushem: `terraform fmt -recursive infra/terraform`.
+- **admin-api (Java 21, Maven):** `cd services/admin-api && ./mvnw verify` (testy na Testcontainers — wymaga Dockera; bramka JaCoCo ≥ 80 % linii). Lokalnie z bazą w kontenerze: `./mvnw spring-boot:test-run`. Migracje Flyway w `src/main/resources/db/migration/` (szczegóły: `services/admin-api/README.md`).
+- **CI (GitHub Actions, `.github/workflows/ci.yml`):** na każdym PR i pushu do `main` — testy trzech pakietów Pythona, `./mvnw verify` i build obrazu admin-api oraz `terraform fmt -check` i `validate`. Przed pushem: `terraform fmt -recursive infra/terraform`.
 - **Plan na PR (`.github/workflows/terraform-plan.yml`):** PR zmieniający `infra/terraform/envs/**` dostaje komentarz z `terraform plan` dla `envs/dev` (rola tylko do odczytu, ADR-0017). Komentarz jest aktualizowany przy każdym pushu.
 - **Wdrożenie (`.github/workflows/deploy.yml`):** po merge'u do `main` (zmiany w obrazie inference lub `infra/terraform/envs/**`) albo ręcznie; czeka na zatwierdzenie w Environment `dev`; build → plan → bezpiecznik „0 to destroy” → apply → `scripts/deploy_inference.py`.
 - **Role CI w AWS (`infra/terraform/ci/`, ADR-0017):** stosuje wyłącznie człowiek, nigdy CI. Role IAM i profile instancji tworzone w `envs/*` muszą mieć prefiks `ai-text-detector-` — inaczej rola wdrożeniowa CI nie może nimi zarządzać.
 - **Infrastruktura:** `terraform plan` → review → `terraform apply` w `infra/terraform/...` (zasada 4).
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in this repo's GitHub Issues (`gh` CLI). See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `docs/kontekst-projektu.md` (original assumptions; the most recent documented decision wins on conflicts), `CONTEXT.md` at the root (glossary, created lazily), `docs/adr/` and the milestone PDFs in `docs/etapy/` (etap IV = prototype design/spec, etap V = task plan). See `docs/agents/domain.md`.
 
 <!-- BEGIN AWS Agent Toolkit rules -->
 # AWS Guidance for the new AWS experience

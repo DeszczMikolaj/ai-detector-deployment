@@ -55,6 +55,40 @@ jobs:
       - name: Skrypt wdrożenia
         run: pytest -q scripts/tests
 
+  admin-api:
+    name: admin-api (Java)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: services/admin-api
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: services/admin-api/pom.xml
+
+      # Testy (Testcontainers z postgres:16 — Docker jest na runnerze) + bramka pokrycia JaCoCo ≥ 80 % linii.
+      - name: Build, testy i pokrycie
+        run: ./mvnw -B -ntp verify
+
+      - name: Raport pokrycia
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: admin-api-jacoco
+          path: services/admin-api/target/site/jacoco/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # Tylko sprawdzenie, że obraz się buduje; push do ECR dopiero w M06/Z01.
+      - name: Obraz Dockera
+        run: docker build -t admin-api:ci .
+
   terraform-checks:
     name: Terraform fmt i validate
     runs-on: ubuntu-latest
