@@ -9,7 +9,7 @@ Poziomy według modelu [C4](https://c4model.com/):
 
 ## Diagram kontenerów
 
-Stan na 2026-10-31. Region AWS: eu-north-1 (ADR-0008).
+Stan na 2026-12-01 (renderowanie hybrydowe — ADR-0022, EC2 na żądanie — ADR-0024). Region AWS: eu-north-1 (ADR-0008).
 
 ```mermaid
 flowchart LR
@@ -19,24 +19,24 @@ flowchart LR
 
     %% ===== Cloudflare =====
     subgraph CF["Cloudflare"]
-        fe["<b>Frontend</b><br/>Cloudflare Pages<br/><i>UI klienta + panel admina</i>"]
-        proxy["<b>Proxy / DNS / TLS</b>"]
+        web["<b>Worker web</b><br/>Cloudflare Workers + static assets<br/>SSR (Hono, JSX, htmx)<br/><i>panel klienta · ADR-0022</i><br/><i>limit 10 ocen / 60 s / IP</i>"]
+        proxy["<b>Proxy / DNS / TLS</b><br/>admin.&lt;domena&gt;<br/><i>strona błędu: link do startu EC2</i>"]
     end
 
     %% ===== AWS =====
     subgraph AWS["AWS · eu-north-1"]
         subgraph INF["Ścieżka inference · ADR-0004"]
-            apigw["<b>API Gateway</b><br/><i>throttling = rate limit</i>"]
-            lambda["<b>Lambda: inference</b><br/>container image<br/>spaCy + packages/features<br/>model XGBoost z S3 · ADR-0012<br/><i>alias: champion</i>"]
+            apigw["<b>API Gateway</b><br/><i>5 żądań/s, burst 10 · bez CORS</i>"]
+            lambda["<b>Lambda: inference</b><br/>container image<br/>spaCy + packages/features<br/>model XGBoost z S3 · ADR-0012<br/><i>alias: champion · X-Origin-Verify</i>"]
         end
 
         sqs[["<b>SQS</b><br/>logi zapytań<br/><i>bez surowego tekstu · ADR-0006</i>"]]
         eb["<b>EventBridge</b><br/>zdarzenia stanu jobów Batch"]
         sqsjobs[["<b>SQS job-events</b><br/>stany i postęp jobów<br/><i>ADR-0013</i>"]]
 
-        subgraph EC2["EC2 t3.small · Docker Compose · ADR-0005"]
-            caddy["<b>Caddy</b><br/>TLS, reverse proxy :443"]
-            adminapi["<b>admin-api</b><br/>Spring Boot + Spring Security<br/>+ consumer SQS · ADR-0011"]
+        subgraph EC2["EC2 t3.medium na żądanie · Docker Compose · ADR-0005 / ADR-0024"]
+            caddy["<b>Caddy</b><br/>TLS (Origin CA), reverse proxy :443"]
+            adminapi["<b>admin-api</b><br/>Spring Boot + Spring Security<br/>panel admina SSR (JTE, htmx) · ADR-0022<br/>consumer SQS · procedura wydania · ADR-0023"]
             pg[("<b>Postgres</b><br/>próbki, joby,<br/>rejestr modeli, logi")]
         end
 
@@ -53,17 +53,16 @@ flowchart LR
 
     %% ===== Zewnętrzne =====
     hf["<b>Hugging Face</b><br/>źródło wag lokalnych LLM"]
-    gh["<b>GitHub Actions</b><br/>CI/CD · OIDC"]
+    gh["<b>GitHub Actions</b><br/>CI/CD · OIDC<br/><i>admin-start.yml</i>"]
 
     %% ===== Przepływ: klient =====
-    client -->|"HTTPS"| fe
-    fe -->|"POST /evaluate"| apigw
+    client -->|"HTTPS"| web
+    web -->|"POST /evaluate<br/>X-Origin-Verify"| apigw
     apigw --> lambda
     lambda -.->|"wpis logu"| sqs
 
     %% ===== Przepływ: admin =====
-    admin -->|"HTTPS"| fe
-    fe -->|"API admina"| proxy
+    admin -->|"HTTPS"| proxy
     proxy --> caddy
     caddy --> adminapi
     adminapi --> pg
@@ -79,13 +78,16 @@ flowchart LR
     eb -.-> sqsjobs
     workers -.->|"postęp"| sqsjobs
     sqsjobs -.->|"odbiór"| adminapi
-    adminapi -->|"promocja:<br/>przełączenie aliasu"| lambda
+    adminapi -->|"procedura wydania:<br/>wersja + alias champion"| lambda
 
     %% ===== Artefakty i infrastruktura =====
     lambda -.->|"model championa"| s3
     adminapi -.->|"pg_dump"| s3
     hf -.->|"jednorazowa kopia<br/>(przypięta wersja)"| s3
     gh -->|"push obrazów"| ecr
+    gh -->|"wrangler deploy"| web
+    gh -.->|"start instancji"| EC2
+    eb -.->|"02:00 zatrzymanie<br/>(bezpiecznik kosztu)"| EC2
 
     %% ===== Style =====
     classDef actor fill:#E3FCEF,stroke:#36B37E,color:#172B4D
@@ -94,7 +96,8 @@ flowchart LR
     classDef compute fill:#DEEBFF,stroke:#4C9AFF,color:#172B4D
     classDef queue fill:#EAE6FF,stroke:#6554C0,color:#172B4D
     class client,admin actor
-    class hf,gh,fe,proxy ext
+    class hf,gh,proxy ext
+    class web compute
     class s3,ecr,pg store
     class apigw,lambda,caddy,adminapi,workers,cw compute
     class sqs,sqsjobs,qspot,qod queue
@@ -105,6 +108,7 @@ flowchart LR
 
 ### Kluczowe granice
 - **Inference jest odcięte od ciężkiej pracy.** Lambda nie dotyka Postgresa ani Batcha — tylko zwraca wynik i wrzuca log do SQS.
+- **Ścieżka klienta nie zależy od EC2.** Worker → API Gateway → Lambda działa przy zatrzymanej instancji panelu (ADR-0022, ADR-0024). Przeglądarka klienta nie łączy się z API Gateway.
 - **Publiczne API nie tworzy instancji.** admin-api jedynie zleca joby do kolejek Batch; cyklem życia instancji zarządza Batch.
 - **Granica języków.** Java (admin-api) i Python (Lambda, workery) nie wołają się bezpośrednio — tylko przez Batch, SQS, S3 i aliasy Lambdy (ADR-0011).
 - **Jedno źródło cech.** Lambda i workery używają tego samego `packages/features/` (ADR-0002).
