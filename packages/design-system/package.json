@@ -1,0 +1,27 @@
+{
+  "name": "@tai-detektor/design-system",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Shared design tokens and CSS components for the client (web) and admin panels (ADR-0022).",
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "lint": "stylelint \"src/**/*.css\" \"preview/*.css\"",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "check:budget": "node scripts/check-budget.mjs dist/web.css dist/admin.css",
+    "check:dist": "node scripts/check-dist.mjs dist",
+    "check": "npm run lint && npm run test:coverage && npm run build && npm run check:budget && npm run check:dist"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "5.1.2",
+    "stylelint": "18.1.0",
+    "stylelint-config-standard": "41.1.0",
+    "stylelint-declaration-strict-value": "1.13.0",
+    "vitest": "5.1.2"
+  }
+}

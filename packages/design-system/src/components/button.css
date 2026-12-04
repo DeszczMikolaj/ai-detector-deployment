@@ -1,0 +1,40 @@
+/*
+ * Buttons: radius 0, ink for interaction, colour only for danger.
+ * Every variant has a 1 px border so all variants share the same height.
+ * Disabled state: prefer aria-disabled="true" (stays focusable, can explain why).
+ */
+@layer components {
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2 font-ui text-sm font-semibold;
+    @apply bg-ink-1 text-paper-0 border border-ink-1;
+
+    cursor: pointer;
+    text-decoration: none;
+  }
+
+  .btn:hover:not([aria-disabled="true"], :disabled) {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  .btn--secondary {
+    @apply bg-paper-0 text-ink-1 border-ink-1;
+  }
+
+  .btn--danger {
+    @apply bg-danger text-paper-0 border-danger;
+  }
+
+  .btn[aria-disabled="true"],
+  .btn:disabled {
+    @apply bg-paper-2 text-ink-3 border-paper-2 cursor-not-allowed;
+  }
+
+  /* WCAG 2.5.5: targets >= 44 x 44 px on touch screens. */
+  @media (pointer: coarse) {
+    .btn {
+      min-width: --spacing(11);
+      min-height: --spacing(11);
+    }
+  }
+}

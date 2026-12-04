@@ -1,0 +1,39 @@
+/*
+ * Text map. Bins come from the inference service (`heat_bin`, `model.thresholds.heat_edges`);
+ * the frontend only maps a bin to a class - no thresholds here.
+ * Underline style is the colour-independent carrier: dashed = human side, solid = AI side,
+ * 3 px = strong, 1 px = weak. `.heat--n` (no preference) has no styling on purpose.
+ */
+@layer components {
+  .heat {
+    text-underline-offset: 0.25em;
+    text-decoration-skip-ink: none;
+    box-decoration-break: clone;
+  }
+
+  .heat--h2 {
+    background: var(--color-human-3);
+    text-decoration: underline dashed 3px var(--color-human-mark);
+  }
+
+  .heat--h1 {
+    background: var(--color-human-1);
+    text-decoration: underline dashed 1px var(--color-human-mark);
+  }
+
+  .heat--a1 {
+    background: var(--color-ai-1);
+    text-decoration: underline solid 1px var(--color-ai-text);
+  }
+
+  .heat--a2 {
+    background: var(--color-ai-3);
+    text-decoration: underline solid 3px var(--color-ai-text);
+  }
+
+  .heat-legend {
+    @apply flex flex-wrap gap-4 m-0 p-0 font-ui text-sm text-ink-2;
+
+    list-style: none;
+  }
+}

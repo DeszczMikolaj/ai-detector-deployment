@@ -29,6 +29,12 @@ __pycache__/
 .venv/
 venv/
 
+# Node / system projektowy (packages/design-system): zależności, pobrane narzędzia
+# (Tailwind CLI, venv fonttools), wynik buildu - CI publikuje dist/ jako artefakt
+node_modules/
+packages/design-system/.cache/
+packages/design-system/dist/
+
 # Java / Gradle / Maven
 target/
 build/

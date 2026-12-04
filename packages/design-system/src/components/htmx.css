@@ -1,0 +1,24 @@
+/*
+ * htmx hooks. The indicator is shown only during a real request.
+ * Fragment swap: 120 ms ease-out, opacity only (use with hx-swap="… settle:120ms").
+ */
+@layer components {
+  .htmx-indicator {
+    display: none;
+  }
+
+  .htmx-request .htmx-indicator,
+  .htmx-request.htmx-indicator {
+    display: block;
+  }
+
+  .swap-fade {
+    opacity: 1;
+    transition: opacity 120ms ease-out;
+  }
+
+  .swap-fade.htmx-added,
+  .swap-fade.htmx-swapping {
+    opacity: 0;
+  }
+}

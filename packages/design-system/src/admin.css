@@ -1,0 +1,11 @@
+/*
+ * Admin panel (SSR in admin-api, JTE templates, ADR-0022). Output: dist/admin.css.
+ * source(none) turns off Tailwind's automatic scanning; utilities are generated only
+ * from the admin templates listed below.
+ */
+@import "tailwindcss" source(none);
+@import "./theme.css";
+@import "./base.css";
+@import "./components/index.css";
+
+@source "../../../services/admin-api/src/main/jte";

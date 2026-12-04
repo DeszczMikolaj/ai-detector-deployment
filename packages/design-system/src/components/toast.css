@@ -1,0 +1,48 @@
+/*
+ * Toast (htmx out-of-band message). The region is a live region in markup:
+ *   <div class="toast-region" role="status" aria-live="polite">…</div>
+ * Each toast starts with a symbol (✓ / ✗ / ⚠) and says what happened + what to do.
+ */
+@layer components {
+  .toast-region {
+    @apply grid gap-2;
+
+    position: fixed;
+    inset-block-end: --spacing(4);
+    inset-inline-end: --spacing(4);
+    z-index: 10;
+    max-width: min(28rem, calc(100vw - --spacing(8)));
+  }
+
+  .toast {
+    @apply flex items-start gap-2 px-4 py-3 bg-paper-0 font-ui text-sm text-ink-1 border border-ink-1;
+
+    animation: toast-in 120ms ease-out;
+  }
+
+  .toast__symbol {
+    @apply font-semibold;
+  }
+
+  .toast--ok .toast__symbol {
+    @apply text-ok;
+  }
+
+  .toast--danger .toast__symbol {
+    @apply text-danger;
+  }
+
+  .toast--warn .toast__symbol {
+    @apply text-warn-text;
+  }
+
+  @keyframes toast-in {
+    from {
+      opacity: 0;
+    }
+
+    to {
+      opacity: 1;
+    }
+  }
+}
