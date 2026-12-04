@@ -91,6 +91,16 @@ variable "artifacts_noncurrent_retention_days" {
   default     = 90
 }
 
+variable "artifacts_allow_delete" {
+  description = <<-EOT
+    Wyjątek awaryjny (break-glass): true zdejmuje z polityki bucketa artefaktów zakaz usuwania w models/,
+    datasets/ i llm/ (np. usunięcie modelu wgranego przez pomyłkę). Tylko przez świadomy PR i apply;
+    po operacji wrócić do false. Zakazu nadpisywania models/ nie zdejmuje.
+  EOT
+  type        = bool
+  default     = false
+}
+
 # --- AWS Batch: ścieżka administracyjna (ADR-0010) ---
 
 variable "batch_max_vcpus" {
