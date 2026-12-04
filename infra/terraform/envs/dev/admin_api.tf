@@ -1,6 +1,5 @@
-# Uprawnienia admin-api (etap IV, podrozdz. 6.3; issue #38). Na razie sam dokument polityki — bez zasobów w AWS.
-# Rolę instancji EC2 i podpięcie tej polityki dodaje M06 (#45). Kolejne uprawnienia dochodzą z zadaniami:
-# odczyt/usuwanie wiadomości SQS (M03, M07), operacje procedury wydania i odczyt ECR (#36).
+# Uprawnienia admin-api (etap IV, podrozdz. 6.3; issues #38, #36). Na razie sam dokument polityki — bez zasobów
+# w AWS. Rolę instancji EC2 i podpięcie tej polityki dodaje M06 (#45). Odczyt/usuwanie wiadomości SQS — M03, M07.
 
 locals {
   account_id         = data.aws_caller_identity.current.account_id
@@ -51,5 +50,27 @@ data "aws_iam_policy_document" "admin_api" {
     sid       = "ReadInferenceChampion"
     actions   = ["lambda:GetAlias", "lambda:GetFunction", "lambda:GetFunctionConfiguration"]
     resources = [local.inference_fn_arn, "${local.inference_fn_arn}:*"]
+  }
+
+  # Procedura wydania (ADR-0023, ADR-0025): $LATEST → nowa wersja → test dymny na wersji → alias.
+  statement {
+    sid = "ReleaseInference"
+
+    actions = [
+      "lambda:UpdateFunctionCode",
+      "lambda:UpdateFunctionConfiguration",
+      "lambda:PublishVersion",
+      "lambda:InvokeFunction",
+      "lambda:UpdateAlias",
+    ]
+
+    resources = [local.inference_fn_arn, "${local.inference_fn_arn}:*"]
+  }
+
+  # UpdateFunctionCode wymaga od wywołującego odczytu obrazu; tag champion-N to PutImage z tym samym manifestem.
+  statement {
+    sid       = "InferenceImages"
+    actions   = ["ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer", "ecr:PutImage"]
+    resources = [aws_ecr_repository.inference.arn]
   }
 }

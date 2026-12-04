@@ -15,6 +15,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param spotQueue         kolejka Batch na Spot (domyślna, ADR-0010)
  * @param ondemandQueue     kolejka Batch On-Demand (tryb awaryjny)
  * @param apiCallTimeout    limit czasu jednego wywołania API AWS (z ponowieniami)
+ * @param invokeTimeout     limit czasu wywołania wersji Lambdy w teście dymnym — pierwszy start nowego obrazu
+ *                          z powtórzonym initem trwa do ~35 s
  */
 @ConfigurationProperties("detector.aws")
 public record AwsProperties(
@@ -25,5 +27,6 @@ public record AwsProperties(
         String inferenceAlias,
         String spotQueue,
         String ondemandQueue,
-        Duration apiCallTimeout) {
+        Duration apiCallTimeout,
+        Duration invokeTimeout) {
 }

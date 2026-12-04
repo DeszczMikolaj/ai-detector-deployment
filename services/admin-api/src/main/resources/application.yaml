@@ -31,6 +31,7 @@ detector:
     spot-queue: ai-text-detector-spot
     ondemand-queue: ai-text-detector-ondemand
     api-call-timeout: 30s
+    invoke-timeout: 150s
 
 logging:
   structured:
