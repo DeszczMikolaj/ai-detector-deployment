@@ -80,7 +80,8 @@ Skrypt:
 1. ustawia obraz w `$LATEST` (`UpdateFunctionCode` z `RevisionId`) i publikuje z niego wersję (`PublishVersion` z `CodeSha256` i `RevisionId`); ten sam tag co champion = wydanie samej konfiguracji zmienionej w kroku 3,
 2. rozgrzewa nową wersję bezpośrednio, z pominięciem API Gateway (do 6 prób, aż odpowie `200`) — pierwsze uruchomienia świeżego obrazu mogą przekroczyć limit init 10 s i dać klientom **503** (spike `docs/spikes/2026-11-03-inference-lambda-cold-start.md`, pomiar 2),
 3. robi test dymny — 3 oceny tekstu (etykieta, prawdopodobieństwo, 5 cech w `explanation`, wersja modelu z `MODEL_URI` tej wersji) i odrzucenie pustego tekstu (`400`),
-4. przełącza alias `champion` (z `RevisionId` — nie nadpisze równoległej zmiany).
+4. przełącza alias `champion` (z `RevisionId` — nie nadpisze równoległej zmiany),
+5. nadaje obrazowi wersji tag `champion-N` w ECR. Reguła cyklu życia o najwyższym priorytecie zachowuje 10 ostatnich obrazów `champion-*`, a pozostałe reguły („10 ostatnich obrazów”, „nieotagowane po 1 dniu”) ich nie usuwają — rollback do jednej z 10 ostatnich wersji championa zawsze ma obraz (ADR-0023, U-22). Jeśli tagowanie się nie uda, skrypt kończy się kodem 2 (alias już przełączony) — wtedy powtórz go z `--version N`.
 
 Przy błędzie alias zostaje bez zmian. **Rollback:** `python scripts/deploy_inference.py --version N` (skrypt na końcu każdego wydania wypisuje komendę powrotu). `--no-switch` — tylko test.
 

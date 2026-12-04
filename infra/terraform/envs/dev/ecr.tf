@@ -18,10 +18,24 @@ resource "aws_ecr_repository" "inference" {
 resource "aws_ecr_lifecycle_policy" "inference" {
   repository = aws_ecr_repository.inference.name
 
+  # Kolejność ma znaczenie: obrazu dopasowanego przez regułę o wyższym priorytecie (niższy numer) nie usuwa
+  # żadna reguła o niższym. Obrazy championów (tag champion-N nadaje procedura wydania) podlegają więc tylko
+  # regule 1 — dzięki temu rollback do jednej z 10 ostatnich wersji championa zawsze ma obraz (ADR-0023, U-22).
   policy = jsonencode({
     rules = [
       {
         rulePriority = 1
+        description  = "Zachowuj 10 ostatnich obrazów championów (champion-N)"
+        selection = {
+          tagStatus     = "tagged"
+          tagPrefixList = ["champion-"]
+          countType     = "imageCountMoreThan"
+          countNumber   = 10
+        }
+        action = { type = "expire" }
+      },
+      {
+        rulePriority = 2
         description  = "Usuwaj nieotagowane warstwy po 1 dniu"
         selection = {
           tagStatus   = "untagged"
@@ -32,7 +46,7 @@ resource "aws_ecr_lifecycle_policy" "inference" {
         action = { type = "expire" }
       },
       {
-        rulePriority = 2
+        rulePriority = 3
         description  = "Trzymaj 10 ostatnich obrazów"
         selection = {
           tagStatus   = "any"
