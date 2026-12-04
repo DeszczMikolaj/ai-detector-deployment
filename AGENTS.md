@@ -69,7 +69,7 @@ Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-
 
 ### Domain docs
 
-Single-context: `docs/kontekst-projektu.md` (source of truth), `CONTEXT.md` at the root (glossary, created lazily) and `docs/adr/`. See `docs/agents/domain.md`.
+Single-context: `docs/kontekst-projektu.md` (source of truth), `CONTEXT.md` at the root (glossary, created lazily), `docs/adr/` and the milestone PDFs in `docs/etapy/` (etap IV = prototype design/spec, etap V = task plan). See `docs/agents/domain.md`.
 
 <!-- BEGIN AWS Agent Toolkit rules -->
 # AWS Guidance for the new AWS experience
