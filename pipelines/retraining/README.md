@@ -42,7 +42,7 @@ foreach ($f in "model.ubj", "feature_profile.json", "metadata.json", "checksums.
 }
 aws s3 ls "s3://$bucket/models/$version/"     # oczekiwane 4 pliki
 ```
-Błąd `PreconditionFailed` (412) = plik pod tym kluczem już istnieje — wersji nie nadpisujemy, użyj nowej. `AccessDenied` = brak nagłówka `--if-none-match`. Kod zapisujący do `models/` (worker treningu) ustawia ten sam nagłówek: `IfNoneMatch="*"` w boto3; ponowienie po przerwaniu (Spot) traktuje 412 jako sukces tylko wtedy, gdy suma SHA-256 istniejącego pliku się zgadza.
+Błąd `PreconditionFailed` (412) = plik pod tym kluczem już istnieje — wersji nie nadpisujemy, użyj nowej. `AccessDenied` = brak nagłówka `--if-none-match`. Kod zapisujący do `models/` (worker treningu) ustawia ten sam nagłówek: `IfNoneMatch="*"` w boto3; ponowienie po przerwaniu (Spot) traktuje 412 jako sukces tylko wtedy, gdy suma SHA-256 istniejącego pliku się zgadza. Wysyłka w częściach (multipart) jest dziś w `models/` zablokowana: `CreateMultipartUpload` i `UploadPart` nie przyjmują nagłówków warunkowych, więc reguła polityki odrzuca je jako zapis bez `If-None-Match`. Pliki modelu są małe i idą jednym `PutObject`; gdyby worker treningu wysyłał w częściach, polityka potrzebuje wyjątku dla tych operacji (klucz warunku `s3:ObjectCreationOperation`, dokumentacja S3 „Enforce conditional writes”). Z tego samego powodu w `models/` nie działa `CopyObject` bez nagłówka.
 
 ## Metryki
 Stratyfikowany podział 80/20 (`--test-size`, `--seed`), metryki na holdout: accuracy, F1 macro, MCC, ROC-AUC — zapisane w `metadata.json`. Protokół porównania champion vs challenger (stały zbiór testowy, próg promocji) — do ustalenia w briefie retrainingu (pytania 18–22).
