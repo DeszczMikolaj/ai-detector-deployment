@@ -153,7 +153,7 @@ Ponowienie tylko po przerwaniu instancji Spot (`Host EC2*`); błąd kodu kończy
 - **DLQ `ai-text-detector-job-events-dlq`**: po 5 nieudanych przetworzeniach albo gdy EventBridge nie dostarczy zdarzenia.
 - **Alarmy** (bez powiadomień — stan w konsoli CloudWatch → Alarms):
   - `ai-text-detector-job-events-dlq-not-empty` — wiadomości w DLQ,
-  - `ai-text-detector-batch-job-stuck` — job anulowany po 15 min w `RUNNABLE` (przyczyna `CAPACITY:…`/`MISCONFIGURATION:…`); szczegóły w logu `/aws/events/ai-text-detector-batch-job-stuck`.
+  - `ai-text-detector-batch-job-stuck` — job anulowany po 15 min w `RUNNABLE` (`statusReason` zaczyna się od `Canceled by JobStateTimeLimit action`, powód `CAPACITY:…`/`MISCONFIGURATION:…`); szczegóły w logu `/aws/events/ai-text-detector-batch-job-stuck`.
 
 Podgląd zdarzeń (bez usuwania — wiadomość wraca do kolejki po 60 s):
 ```powershell
@@ -165,6 +165,26 @@ Sprawdzenie po wdrożeniu (oba środowiska `VALID`, kolejki `ENABLED`, zero inst
 ```powershell
 aws batch describe-compute-environments --query "computeEnvironments[].[computeEnvironmentName,status,state,computeResources.desiredvCpus]" --output table
 aws batch describe-job-queues --query "jobQueues[].[jobQueueName,status,state]" --output table
+```
+
+## Panel administratora (`admin_ec2.tf`, #45)
+EC2 `t3.medium` na żądanie (ADR-0024) z Docker Compose: `api` (admin-api z ECR `ai-text-detector/admin-api`), `db` (PostgreSQL `16.16`, bez publikowanego portu), `caddy` (`:80` → `api:8080`). Pliki Compose i Caddy: `services/admin-api/deploy/` → S3 `deploy/admin/` (Terraform).
+
+- **Dane bazy** na osobnym wolumenie EBS (`ai-text-detector-admin-data`, gp3, szyfrowany, `prevent_destroy`), zamontowanym w `/data`. Przetrwa wymianę instancji.
+- **Parametry SSM** `/ai-text-detector/admin/`: `api-image` (obraz), `db-password` (SecureString). Hasło generuje Terraform jako wartość *write-only* — nie trafia do stanu.
+- **Rola instancji:** polityka `admin_api` (`admin_api.tf`) + odczyt parametrów panelu, pobieranie obrazów admin-api, `AmazonSSMManagedInstanceCore`. IMDSv2, limit przeskoków 2 (kontener w sieci bridge pobiera poświadczenia roli).
+- **Sieć:** security group bez ruchu przychodzącego, Elastic IP pod rekord w Cloudflare (#46).
+- **Usługa systemd `admin`:** przy starcie i przeładowaniu pobiera Compose i Caddyfile z S3, obraz i hasło z SSM, loguje się do ECR i uruchamia `docker compose up -d`. Bootstrap (`templates/admin-user-data.sh.tftpl`) działa tylko przy pierwszym starcie; nowe AMI i zmiany bootstrapu nie wymieniają instancji same (`ignore_changes`).
+
+**Wdrożenie dwuetapowe:** pierwszy apply tworzy repozytorium ECR. Potem Actions → Deploy → Run workflow z `build_admin_api=true` — build, push, instancja, wolumen, parametry. Kolejne zmiany w `services/admin-api` budują obraz automatycznie; deploy zmienia parametr `api-image` i robi `systemctl reload admin` przez SSM Run Command (baza działa dalej), potem sprawdza `/actuator/health`.
+
+**Dostęp** (wymaga [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html)):
+```powershell
+$id = aws ec2 describe-instances --filters "Name=tag:Name,Values=ai-text-detector-admin" "Name=instance-state-name,Values=running" --query "Reservations[0].Instances[0].InstanceId" --output text
+# panel pod http://localhost:8080
+aws ssm start-session --target $id --document-name AWS-StartPortForwardingSession --parameters "portNumber=80,localPortNumber=8080"
+# powłoka na instancji (np. sudo docker compose -f /opt/admin/docker-compose.yml ps)
+aws ssm start-session --target $id
 ```
 
 ## Sprzątanie

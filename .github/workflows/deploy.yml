@@ -3,7 +3,9 @@
 #   2. terraform plan → bezpiecznik (nic nie może być usuwane) → apply (Terraform nie publikuje wersji — ADR-0023),
 #   3. wydanie, gdy obraz jest nowy albo apply zmienił konfigurację funkcji: scripts/deploy_inference.py --image-tag
 #      (publikacja wersji, rozgrzanie, test dymny, alias champion) — przejściowo, docelowo admin-api (#36),
-#   4. zawsze: test publicznego POST /evaluate (ścieżka klienta przez API Gateway).
+#   4. panel administratora (#45): przy nowym obrazie admin-api albo zmianie plików Compose — `systemctl reload
+#      admin` na instancji przez SSM Run Command i sprawdzenie /actuator/health,
+#   5. zawsze: test publicznego POST /evaluate (ścieżka klienta przez API Gateway).
 # Job działa w GitHub Environment `dev`: tylko z main i dopiero po zatwierdzeniu (ADR-0017).
 name: Deploy
 
@@ -14,6 +16,7 @@ on:
       - "services/inference/**"
       - "services/worker/**"
       - "services/generator/**"
+      - "services/admin-api/**"
       - "packages/features/**"
       - "infra/terraform/envs/**"
       - "scripts/deploy_inference.py"
@@ -30,6 +33,10 @@ on:
         default: false
       build_generator:
         description: "Zbuduj obraz GENERATE (llama.cpp) z bieżącego commita"
+        type: boolean
+        default: false
+      build_admin_api:
+        description: "Zbuduj obraz admin-api z bieżącego commita (pierwszy build tworzy instancję panelu)"
         type: boolean
         default: false
 
@@ -49,6 +56,8 @@ env:
   ECR_REPOSITORY: ai-text-detector/inference
   WORKER_ECR_REPOSITORY: ai-text-detector/worker
   GENERATOR_ECR_REPOSITORY: ai-text-detector/generator
+  ADMIN_ECR_REPOSITORY: ai-text-detector/admin-api
+  ADMIN_IMAGE_PARAM: /ai-text-detector/admin/api-image
 
 jobs:
   deploy:
@@ -259,6 +268,62 @@ jobs:
           cache-from: type=gha,scope=generator
           cache-to: type=gha,mode=max,scope=generator
 
+      # Obraz admin-api (#45): bieżący tag z parametru SSM, nowy przy zmianie kodu admin-api. Wdrożenie dwuetapowe:
+      # pierwszy apply tworzy repozytorium ECR, pierwszy build (build_admin_api=true) — instancję panelu.
+      - name: Obraz admin-api — tag
+        id: admin
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          BUILD_INPUT: ${{ inputs.build_admin_api }}
+        run: |
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            build="$BUILD_INPUT"
+          elif git diff --quiet "$BEFORE" "$GITHUB_SHA" -- services/admin-api ':!services/admin-api/deploy'; then
+            build=false
+          else
+            build=true
+          fi
+          uri=$(aws ssm get-parameter --name "$ADMIN_IMAGE_PARAM" --query Parameter.Value --output text 2>/dev/null || true)
+          current=""
+          case "$uri" in */ai-text-detector/admin-api:*) current="${uri##*:}";; esac
+          if [ "$build" = "true" ] && ! aws ecr describe-repositories --repository-names "$ADMIN_ECR_REPOSITORY" >/dev/null 2>&1; then
+            echo "::notice::Repozytorium $ADMIN_ECR_REPOSITORY powstanie w tym apply — uruchom wdrożenie ponownie z build_admin_api=true."
+            build=false
+          fi
+          tag="$current"
+          push=false
+          if [ "$build" = "true" ]; then
+            tag="${GITHUB_SHA::7}"
+            if ! aws ecr describe-images --repository-name "$ADMIN_ECR_REPOSITORY" --image-ids imageTag="$tag" >/dev/null 2>&1; then
+              push=true
+            fi
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "push=$push" >> "$GITHUB_OUTPUT"
+          echo "Obraz admin-api: ${tag:-brak (instancja panelu nie powstanie)}, push: $push"
+
+      - name: Logowanie do ECR (admin-api)
+        if: steps.admin.outputs.push == 'true'
+        id: ecr-admin
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - uses: docker/setup-buildx-action@v3
+        if: steps.admin.outputs.push == 'true'
+
+      - name: Build i push obrazu admin-api
+        if: steps.admin.outputs.push == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: services/admin-api
+          file: services/admin-api/Dockerfile
+          platforms: linux/amd64
+          provenance: false
+          push: true
+          tags: ${{ steps.ecr-admin.outputs.registry }}/${{ env.ADMIN_ECR_REPOSITORY }}:${{ steps.admin.outputs.tag }}
+          cache-from: type=gha,scope=admin-api
+          cache-to: type=gha,mode=max,scope=admin-api
+
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: "~1.16.0"
@@ -271,13 +336,15 @@ jobs:
         env:
           WORKER_TAG: ${{ steps.worker.outputs.tag }}
           GENERATOR_TAG: ${{ steps.generator.outputs.tag }}
+          ADMIN_TAG: ${{ steps.admin.outputs.tag }}
         run: |
           set -o pipefail
           terraform -chdir="$TF_DIR" init -input=false
           terraform -chdir="$TF_DIR" plan -input=false -no-color -lock-timeout=120s \
             -var "inference_image_tag=${{ steps.image.outputs.tag }}" \
             ${WORKER_TAG:+-var "worker_image_tag=$WORKER_TAG"} \
-            ${GENERATOR_TAG:+-var "generator_image_tag=$GENERATOR_TAG"} -out tfplan | tee plan.log
+            ${GENERATOR_TAG:+-var "generator_image_tag=$GENERATOR_TAG"} \
+            ${ADMIN_TAG:+-var "admin_api_image_tag=$ADMIN_TAG"} -out tfplan | tee plan.log
           summary=$(grep -E '^(Plan:|No changes\.)' plan.log | tail -1 || true)
           echo "summary=${summary:-tylko outputy}" >> "$GITHUB_OUTPUT"
           # Czy apply zmieni konfigurację $LATEST (pamięć, timeout, zmienne)? Wtedy trzeba wydać nową wersję.
@@ -295,6 +362,7 @@ jobs:
           fi
 
       - name: terraform apply
+        id: apply
         run: terraform -chdir="$TF_DIR" apply -input=false -no-color -lock-timeout=120s tfplan
 
       - name: Czy wydać nową wersję?
@@ -375,6 +443,47 @@ jobs:
           fi
           echo "Endpoint OK: $(jq -c '{label, ai_probability, model_version, timing}' response.json)"
 
+      # Panel (#45): nowy obraz albo nowe pliki Compose/Caddy → przeładowanie na działającej instancji. Świeżo
+      # utworzoną instancję uruchamia cloud-init; zatrzymana pobierze nową konfigurację przy najbliższym starcie.
+      - name: Panel administratora — przeładowanie
+        id: admin_reload
+        if: always() && steps.apply.outcome == 'success'
+        run: |
+          instance=$(terraform -chdir="$TF_DIR" output -raw admin_instance_id 2>/dev/null || true)
+          if [ -z "$instance" ] || [ "$instance" = "null" ]; then
+            echo "Brak instancji panelu — pomijam."; exit 0
+          fi
+          terraform -chdir="$TF_DIR" show -json tfplan > plan.json
+          created=$(jq -r '[.resource_changes[]? | select(.address == "aws_instance.admin[0]") | .change.actions[]] | index("create") != null' plan.json)
+          changed=$(jq -r '[.resource_changes[]?
+                             | select(.address == "aws_ssm_parameter.admin_api_image[0]" or (.address | startswith("aws_s3_object.admin_deploy")))
+                             | select(.change.actions != ["no-op"])] | length' plan.json)
+          if [ "$created" = "true" ] || [ "$changed" = "0" ]; then
+            echo "Bez przeładowania (nowa instancja: $created, zmienione elementy panelu: $changed)."; exit 0
+          fi
+          state=$(aws ec2 describe-instances --instance-ids "$instance" --query 'Reservations[0].Instances[0].State.Name' --output text)
+          if [ "$state" != "running" ]; then
+            echo "::notice::Instancja panelu w stanie $state — nowa wersja wejdzie przy najbliższym starcie."; exit 0
+          fi
+          jq -n '{commands: [
+            "systemctl reload admin",
+            "for i in $(seq 1 36); do curl -fsS --max-time 5 http://localhost/actuator/health && exit 0; sleep 5; done; exit 1"
+          ]}' > admin-cmd.json
+          cmd=$(aws ssm send-command --instance-ids "$instance" --document-name AWS-RunShellScript \
+                  --comment "deploy ${GITHUB_SHA::7}" --timeout-seconds 900 --parameters file://admin-cmd.json \
+                  --query Command.CommandId --output text)
+          for _ in $(seq 1 120); do
+            status=$(aws ssm get-command-invocation --command-id "$cmd" --instance-id "$instance" \
+                       --query Status --output text 2>/dev/null || echo Pending)
+            case "$status" in Pending|InProgress|Delayed) sleep 5;; *) break;; esac
+          done
+          aws ssm get-command-invocation --command-id "$cmd" --instance-id "$instance" \
+            --query '[StandardOutputContent, StandardErrorContent]' --output text | tail -c 4000
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          if [ "$status" != "Success" ]; then
+            echo "::error::Przeładowanie panelu: $status"; exit 1
+          fi
+
       - name: Podsumowanie
         if: always()
         env:
@@ -384,6 +493,9 @@ jobs:
           WORKER_PUSHED: ${{ steps.worker.outputs.push }}
           GENERATOR_TAG: ${{ steps.generator.outputs.tag }}
           GENERATOR_PUSHED: ${{ steps.generator.outputs.push }}
+          ADMIN_TAG: ${{ steps.admin.outputs.tag }}
+          ADMIN_PUSHED: ${{ steps.admin.outputs.push }}
+          ADMIN_RELOAD: ${{ steps.admin_reload.outputs.status }}
           SUMMARY: ${{ steps.plan.outputs.summary }}
           BEFORE: ${{ steps.versions.outputs.before }}
           AFTER: ${{ steps.after.outputs.after }}
@@ -400,6 +512,7 @@ jobs:
             echo "| Obraz | \`$TAG\` $([ "$PUSHED" = "true" ] && echo '(nowy)' || echo '(istniejący)') |"
             echo "| Obraz workera | \`${WORKER_TAG:-—}\` $([ "$WORKER_PUSHED" = "true" ] && echo '(nowy)') |"
             echo "| Obraz generatora | \`${GENERATOR_TAG:-—}\` $([ "$GENERATOR_PUSHED" = "true" ] && echo '(nowy)') |"
+            echo "| Obraz admin-api | \`${ADMIN_TAG:-—}\` $([ "$ADMIN_PUSHED" = "true" ] && echo '(nowy)') ${ADMIN_RELOAD:+— przeładowanie: $ADMIN_RELOAD} |"
             echo "| Terraform | ${SUMMARY:-—} |"
             echo "| Model | ${MODEL:-—} |"
             echo "| Alias \`champion\` | ${BEFORE:-?} → ${AFTER:-?} $([ "$PROMOTE" = "skipped" ] && echo '(bez wydania)') |"

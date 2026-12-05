@@ -7,6 +7,7 @@ on:
   pull_request:
     paths:
       - "infra/terraform/envs/**"
+      - "services/admin-api/deploy/**" # pliki Compose i Caddy trafiają do S3 przez Terraform (#45)
       - ".github/workflows/terraform-plan.yml"
 
 permissions:
@@ -90,6 +91,17 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "Obraz generatora: ${tag:-brak (generate na obrazie workera)}"
 
+      # Obraz admin-api (#45) z parametru SSM; pusty = instancji panelu jeszcze nie ma (wdrożenie dwuetapowe).
+      - name: Tag obrazu admin-api
+        id: admin
+        run: |
+          uri=$(aws ssm get-parameter --name /ai-text-detector/admin/api-image \
+                  --query Parameter.Value --output text 2>/dev/null || true)
+          tag=""
+          case "$uri" in */ai-text-detector/admin-api:*) tag="${uri##*:}";; esac
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Obraz admin-api: ${tag:-brak (instancja panelu nie powstanie)}"
+
       - name: terraform init
         run: terraform -chdir="$TF_DIR" init -input=false
 
@@ -98,12 +110,14 @@ jobs:
         env:
           WORKER_TAG: ${{ steps.worker.outputs.tag }}
           GENERATOR_TAG: ${{ steps.generator.outputs.tag }}
+          ADMIN_TAG: ${{ steps.admin.outputs.tag }}
         run: |
           set -o pipefail
           terraform -chdir="$TF_DIR" plan -input=false -no-color -lock-timeout=60s \
             -var "inference_image_tag=${{ steps.image.outputs.tag }}" \
             ${WORKER_TAG:+-var "worker_image_tag=$WORKER_TAG"} \
-            ${GENERATOR_TAG:+-var "generator_image_tag=$GENERATOR_TAG"} -out tfplan | tee plan.log
+            ${GENERATOR_TAG:+-var "generator_image_tag=$GENERATOR_TAG"} \
+            ${ADMIN_TAG:+-var "admin_api_image_tag=$ADMIN_TAG"} -out tfplan | tee plan.log
           terraform -chdir="$TF_DIR" show -no-color tfplan > plan.txt
           # Gdy zmieniają się tylko outputy, Terraform nie wypisuje ani "Plan:", ani "No changes.".
           summary=$(grep -E '^(Plan:|No changes\.)' plan.log | tail -1 || true)

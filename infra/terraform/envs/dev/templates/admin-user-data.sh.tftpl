@@ -1,0 +1,87 @@
+#!/bin/bash
+# Bootstrap EC2 panelu administratora (#45, ADR-0024). Działa raz, przy pierwszym starcie (cloud-init).
+# Kolejne starty: wolumen z /etc/fstab i usługa systemd `admin`, która pobiera z S3 plik Compose i Caddyfile,
+# a z SSM obraz i hasło bazy. Zmiana tego pliku nie dotyczy działającej instancji (ignore_changes) — wymaga
+# świadomej wymiany instancji; dane bazy są na osobnym wolumenie i ją przetrwają.
+set -euxo pipefail
+
+DATA_DEVICE="/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_${volume_id}"
+COMPOSE_URL="https://github.com/docker/compose/releases/download/${compose_version}/docker-compose-linux-x86_64"
+
+# Docker z rotacją logów kontenerów (domyślny json-file bez limitu zapełniłby dysk).
+dnf install -y docker
+mkdir -p /etc/docker
+cat > /etc/docker/daemon.json <<'JSON'
+{ "log-driver": "json-file", "log-opts": { "max-size": "10m", "max-file": "5" } }
+JSON
+systemctl enable --now docker
+
+# Docker Compose v2 jako wtyczka CLI (AL2023 nie ma pakietu); suma kontrolna z tego samego wydania.
+mkdir -p /usr/local/lib/docker/cli-plugins
+cd /tmp
+curl -fsSLo docker-compose "$COMPOSE_URL"
+curl -fsSLo docker-compose.sha256 "$COMPOSE_URL.sha256"
+echo "$(cut -d' ' -f1 docker-compose.sha256)  docker-compose" | sha256sum -c -
+install -m 0755 docker-compose /usr/local/lib/docker/cli-plugins/docker-compose
+
+# Wolumen danych: podpięcie (aws_volume_attachment) kończy się po starcie instancji. Formatujemy tylko pusty.
+for _ in $(seq 1 60); do [ -e "$DATA_DEVICE" ] && break; sleep 5; done
+[ -e "$DATA_DEVICE" ] || { echo "Brak wolumenu danych $DATA_DEVICE"; exit 1; }
+blkid "$DATA_DEVICE" || mkfs.ext4 -L admin-data "$DATA_DEVICE"
+mkdir -p /data
+uuid=$(blkid -s UUID -o value "$DATA_DEVICE")
+grep -q "$uuid" /etc/fstab || echo "UUID=$uuid /data ext4 defaults,nofail 0 2" >> /etc/fstab
+mount -a
+mkdir -p /data/postgres
+
+mkdir -p /opt/admin/bin
+cat > /opt/admin/host.env <<ENV
+REGION=${region}
+BUCKET=${bucket}
+PARAM_PREFIX=${param_prefix}
+ENV
+
+# Przed każdym startem i przeładowaniem: konfiguracja z S3, obraz i hasło z SSM, logowanie do ECR, pull.
+cat > /opt/admin/bin/prepare.sh <<'SH'
+#!/bin/bash
+set -euo pipefail
+. /opt/admin/host.env
+cd /opt/admin
+aws s3 cp "s3://$BUCKET/deploy/admin/docker-compose.yml" docker-compose.yml --region "$REGION" --only-show-errors
+aws s3 cp "s3://$BUCKET/deploy/admin/Caddyfile" Caddyfile --region "$REGION" --only-show-errors
+image=$(aws ssm get-parameter --region "$REGION" --name "$PARAM_PREFIX/api-image" --query Parameter.Value --output text)
+password=$(aws ssm get-parameter --region "$REGION" --name "$PARAM_PREFIX/db-password" --with-decryption \
+             --query Parameter.Value --output text)
+umask 077
+printf 'API_IMAGE=%s\nDB_USER=detector_app\nDB_PASSWORD=%s\n' "$image" "$password" > .env
+aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "$${image%%/*}"
+docker compose pull --quiet
+SH
+chmod 0700 /opt/admin/bin/prepare.sh
+
+cat > /etc/systemd/system/admin.service <<'UNIT'
+[Unit]
+Description=Panel administratora (admin-api, PostgreSQL, Caddy)
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+RequiresMountsFor=/data
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/admin
+ExecStartPre=/opt/admin/bin/prepare.sh
+ExecStart=/usr/bin/docker compose up -d --remove-orphans
+# Wdrożenie nowej wersji (deploy.yml): podmienia tylko zmienione kontenery, baza działa dalej.
+ExecReload=/opt/admin/bin/prepare.sh
+ExecReload=/usr/bin/docker compose up -d --remove-orphans
+ExecStop=/usr/bin/docker compose down
+TimeoutStartSec=900
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+systemctl daemon-reload
+systemctl enable --now admin.service

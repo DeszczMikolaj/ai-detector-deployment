@@ -1,5 +1,5 @@
-# Uprawnienia admin-api (etap IV, podrozdz. 6.3; issues #38, #36). Na razie sam dokument polityki — bez zasobów
-# w AWS. Rolę instancji EC2 i podpięcie tej polityki dodaje M06 (#45). Kolejka inference-log — M07.
+# Uprawnienia admin-api (etap IV, podrozdz. 6.3; issues #38, #36). Polityka roli instancji panelu (admin_ec2.tf,
+# #45). Kolejka inference-log — M07.
 
 locals {
   account_id         = data.aws_caller_identity.current.account_id
