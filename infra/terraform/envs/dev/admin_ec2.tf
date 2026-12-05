@@ -2,12 +2,17 @@
 # etap IV, podrozdz. 6.3 i 7.9). Wdrożenie dwuetapowe jak przy workerze: pierwszy apply tworzy repozytorium
 # ECR; instancja, wolumen danych i parametry powstają dopiero przy admin_api_image_tag.
 #
-# Konfiguracja na instancji: Compose i Caddyfile z S3 (deploy/admin/), obraz i hasło bazy z SSM. Nowa wersja
-# obrazu = nowa wartość parametru + `systemctl reload admin` (deploy.yml), bez wymiany instancji.
+# Konfiguracja na instancji: Compose i Caddyfile z S3 (deploy/admin/), pliki hosta (skrypty, jednostki systemd)
+# z S3 (deploy/admin/host/), obraz i hasło bazy z SSM. Nowa wersja obrazu albo plików = `sync-host.sh` +
+# `systemctl reload admin` (deploy.yml), bez wymiany instancji.
+#
+# Zatrzymanie (U-29, #47): o 20:00 admin-api, gdy nic nie trwa (co 30 min do 01:30); o 02:00 bezwarunkowo
+# EventBridge Scheduler. Kopie bazy: admin-backup.timer → backups/db/ (wygasanie: artifacts.tf, U-28).
 
 locals {
   admin_enabled      = var.admin_api_image_tag != null
   admin_param_prefix = "/${var.project}/admin"
+  admin_host_dir     = "${path.module}/../../../../services/admin-api/deploy/host"
   admin_deploy_files = {
     "docker-compose.yml" = "${path.module}/../../../../services/admin-api/deploy/docker-compose.ec2.yml"
     "Caddyfile"          = "${path.module}/../../../../services/admin-api/deploy/Caddyfile"
@@ -41,6 +46,16 @@ resource "aws_s3_object" "admin_deploy" {
   key          = "deploy/admin/${each.key}"
   source       = each.value
   etag         = filemd5(each.value)
+  content_type = "text/plain"
+}
+
+resource "aws_s3_object" "admin_host" {
+  for_each = fileset(local.admin_host_dir, "**")
+
+  bucket       = aws_s3_bucket.artifacts.id
+  key          = "deploy/admin/host/${each.value}"
+  source       = "${local.admin_host_dir}/${each.value}"
+  etag         = filemd5("${local.admin_host_dir}/${each.value}")
   content_type = "text/plain"
 }
 
@@ -99,6 +114,13 @@ data "aws_iam_policy_document" "admin_host" {
     sid       = "ReadAdminParameters"
     actions   = ["ssm:GetParameter"]
     resources = ["arn:aws:ssm:${var.region}:${local.account_id}:parameter${local.admin_param_prefix}/*"]
+  }
+
+  # Kopie bazy (admin-backup.timer). Bez usuwania — wygasanie robi reguła cyklu życia bucketa.
+  statement {
+    sid       = "WriteDbBackups"
+    actions   = ["s3:PutObject"]
+    resources = ["${aws_s3_bucket.artifacts.arn}/backups/*"]
   }
 
   statement {
@@ -217,7 +239,12 @@ resource "aws_instance" "admin" {
     ignore_changes = [ami, user_data]
   }
 
-  depends_on = [aws_s3_object.admin_deploy, aws_ssm_parameter.admin_api_image, aws_ssm_parameter.admin_db_password]
+  depends_on = [
+    aws_s3_object.admin_deploy,
+    aws_s3_object.admin_host,
+    aws_ssm_parameter.admin_api_image,
+    aws_ssm_parameter.admin_db_password,
+  ]
 }
 
 resource "aws_volume_attachment" "admin_data" {
@@ -240,3 +267,81 @@ resource "aws_eip" "admin" {
     Name = "${var.project}-admin"
   }
 }
+
+# --- Zatrzymywanie (U-29, #47) ---
+
+# admin-api zatrzymuje własną instancję (NightlyStopService) — tylko tę jedną.
+data "aws_iam_policy_document" "admin_self_stop" {
+  count = local.admin_enabled ? 1 : 0
+
+  statement {
+    sid       = "StopOwnInstance"
+    actions   = ["ec2:StopInstances"]
+    resources = [aws_instance.admin[0].arn]
+  }
+}
+
+resource "aws_iam_role_policy" "admin_self_stop" {
+  count = local.admin_enabled ? 1 : 0
+
+  name   = "admin-self-stop"
+  role   = aws_iam_role.admin.id
+  policy = data.aws_iam_policy_document.admin_self_stop[0].json
+}
+
+# Bezpiecznik kosztu o 02:00: działa poza instancją, niezależnie od admin-api. Strefa Europe/Warsaw — zmiana czasu
+# nie przesuwa godziny. Wywołanie EC2 API bezpośrednio (uniwersalny cel Schedulera), bez Lambdy.
+data "aws_iam_policy_document" "admin_scheduler_assume" {
+  statement {
+    actions = ["sts:AssumeRole"]
+
+    principals {
+      type        = "Service"
+      identifiers = ["scheduler.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceAccount"
+      values   = [local.account_id]
+    }
+  }
+}
+
+resource "aws_iam_role" "admin_scheduler" {
+  name               = "${var.project}-admin-stop-scheduler"
+  assume_role_policy = data.aws_iam_policy_document.admin_scheduler_assume.json
+}
+
+resource "aws_iam_role_policy" "admin_scheduler" {
+  count = local.admin_enabled ? 1 : 0
+
+  name   = "stop-admin-instance"
+  role   = aws_iam_role.admin_scheduler.id
+  policy = data.aws_iam_policy_document.admin_self_stop[0].json
+}
+
+resource "aws_scheduler_schedule" "admin_stop" {
+  count = local.admin_enabled ? 1 : 0
+
+  name                         = "${var.project}-admin-stop"
+  description                  = "Bezwarunkowe zatrzymanie EC2 panelu o 02:00 (U-29, bezpiecznik kosztu)"
+  schedule_expression          = "cron(0 2 * * ? *)"
+  schedule_expression_timezone = "Europe/Warsaw"
+
+  flexible_time_window {
+    mode = "OFF"
+  }
+
+  target {
+    arn      = "arn:aws:scheduler:::aws-sdk:ec2:stopInstances"
+    role_arn = aws_iam_role.admin_scheduler.arn
+    input    = jsonencode({ InstanceIds = [aws_instance.admin[0].id] })
+
+    retry_policy {
+      maximum_retry_attempts       = 3
+      maximum_event_age_in_seconds = 3600
+    }
+  }
+}
+

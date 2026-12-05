@@ -1,6 +1,6 @@
 # Panel administratora na EC2 (#45, ADR-0005, ADR-0024; etap IV, podrozdz. 7.9). Plik trafia do S3 (Terraform,
 # deploy/admin/) i pobiera go usługa systemd `admin` przy każdym starcie i przeładowaniu. Zmienne API_IMAGE,
-# DB_USER i DB_PASSWORD zapisuje w .env skrypt prepare.sh z parametrów SSM — nie ma ich w repozytorium.
+# DB_USER, DB_PASSWORD i INSTANCE_ID zapisuje w .env skrypt host/bin/prepare.sh (SSM, IMDS) — nie ma ich w repo.
 #
 # Pamięć t3.medium (4 GB): db 1 GB, api 1,8 GB (JVM: MaxRAMPercentage=60 z Dockerfile), caddy 128 MB, reszta
 # dla systemu i Dockera. Pomiar: docs/spikes/ (#45).
@@ -56,6 +56,9 @@ services:
       # Klienci AWS z roli instancji (IMDSv2, limit przeskoków 2 — kontener w sieci bridge).
       DETECTOR_AWS_ENABLED: "true"
       AWS_REGION: eu-north-1
+      # Wieczorne zatrzymanie instancji (U-29, #47): identyfikator z IMDS zapisuje prepare.sh.
+      DETECTOR_AWS_INSTANCE_ID: ${INSTANCE_ID:-}
+      DETECTOR_MAINTENANCE_NIGHTLY_STOP_ENABLED: "true"
     mem_limit: 1800m
     stop_grace_period: 60s
     restart: unless-stopped

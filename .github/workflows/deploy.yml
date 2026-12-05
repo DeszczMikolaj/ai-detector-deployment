@@ -3,8 +3,8 @@
 #   2. terraform plan → bezpiecznik (nic nie może być usuwane) → apply (Terraform nie publikuje wersji — ADR-0023),
 #   3. wydanie, gdy obraz jest nowy albo apply zmienił konfigurację funkcji: scripts/deploy_inference.py --image-tag
 #      (publikacja wersji, rozgrzanie, test dymny, alias champion) — przejściowo, docelowo admin-api (#36),
-#   4. panel administratora (#45): przy nowym obrazie admin-api albo zmianie plików Compose — `systemctl reload
-#      admin` na instancji przez SSM Run Command i sprawdzenie /actuator/health,
+#   4. panel administratora (#45, #47): przy nowym obrazie admin-api albo zmianie plików w deploy/ — pliki hosta
+#      z S3 i `systemctl reload admin` na instancji przez SSM Run Command, potem sprawdzenie /actuator/health,
 #   5. zawsze: test publicznego POST /evaluate (ścieżka klienta przez API Gateway).
 # Job działa w GitHub Environment `dev`: tylko z main i dopiero po zatwierdzeniu (ADR-0017).
 name: Deploy
@@ -456,7 +456,7 @@ jobs:
           terraform -chdir="$TF_DIR" show -json tfplan > plan.json
           created=$(jq -r '[.resource_changes[]? | select(.address == "aws_instance.admin[0]") | .change.actions[]] | index("create") != null' plan.json)
           changed=$(jq -r '[.resource_changes[]?
-                             | select(.address == "aws_ssm_parameter.admin_api_image[0]" or (.address | startswith("aws_s3_object.admin_deploy")))
+                             | select(.address == "aws_ssm_parameter.admin_api_image[0]" or (.address | startswith("aws_s3_object.admin_")))
                              | select(.change.actions != ["no-op"])] | length' plan.json)
           if [ "$created" = "true" ] || [ "$changed" = "0" ]; then
             echo "Bez przeładowania (nowa instancja: $created, zmienione elementy panelu: $changed)."; exit 0
@@ -465,7 +465,9 @@ jobs:
           if [ "$state" != "running" ]; then
             echo "::notice::Instancja panelu w stanie $state — nowa wersja wejdzie przy najbliższym starcie."; exit 0
           fi
+          # sync-host.sh: skrypty i jednostki systemd z S3 (#47); instancje sprzed #47 go nie mają.
           jq -n '{commands: [
+            "if [ -x /opt/admin/bin/sync-host.sh ]; then /opt/admin/bin/sync-host.sh; fi",
             "systemctl reload admin",
             "for i in $(seq 1 36); do curl -fsS --max-time 5 http://localhost/actuator/health && exit 0; sleep 5; done; exit 1"
           ]}' > admin-cmd.json
