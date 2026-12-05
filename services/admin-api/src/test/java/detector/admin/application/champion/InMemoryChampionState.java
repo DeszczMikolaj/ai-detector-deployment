@@ -3,14 +3,11 @@ package detector.admin.application.champion;
 import detector.admin.application.port.ChampionStatePort;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
-import org.springframework.stereotype.Component;
 
 /**
- * Tymczasowy rejestr championa w pamięci — do czasu R02 (rejestr modeli w PostgreSQL). Po dodaniu adaptera
- * {@link ChampionStatePort} na repozytorium JPA tę klasę usuwamy. Pusty po starcie, więc uzgadnianie daje
- * {@code UNKNOWN} („rejestr nie ma championa”).
+ * Atrapa rejestru championa w pamięci dla testów uzgadniania aliasu. W aplikacji port implementuje
+ * {@code detector.admin.persistence.ChampionStateAdapter} na rejestrze modeli w PostgreSQL (R02).
  */
-@Component
 public class InMemoryChampionState implements ChampionStatePort {
 
     private final AtomicReference<RecordedChampion> champion = new AtomicReference<>();
