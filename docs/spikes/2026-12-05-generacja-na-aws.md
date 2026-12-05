@@ -82,21 +82,27 @@ zmyślone szczegóły. Długość systematycznie ok. 35 % poniżej zadanej.
    - dosłownie powtórzone zdanie (pętla n-gramów 8+ słów ×3 go nie łapie),
    - zakres długości względem próbki ludzkiej.
 4. **Czas generacji to główne ryzyko harmonogramu.** Próbki ludzkie mają 260–700 słów → przy Bieliku ok. 150–420 s
-   na próbkę. 300 próbek = ok. 17–35 h pracy instancji; przy 4 równoległych jobach 4–9 h, czyli powyżej celu 3 h
-   (WN-08) i blisko limitu 8 h. **Porcja 25 próbek (1,4–2,9 h) nie mieści się w limicie 120 min z tab. 25.**
-   Rozwiązanie: równoległość — próbki są niezależne; ok. 12 jobów naraz = jedna fala w 1,5–3 h. Wymaga podniesienia
-   maksymalnej liczby vCPU środowisk Batch (dziś < 32) do ok. 96 i limitu porcji do 3 h albo mniejszych porcji.
+   na próbkę. **Porcja 25 próbek (1–3 h) nie mieści się w limicie 120 min z tab. 25** → limit definicji `generate`
+   podniesiony do 3 h (10 800 s). Równoległość ogranicza limit konta: **40 vCPU** Spot i On-Demand w eu-north-1
+   (`batch_max_vcpus`, dziś 16), czyli najwyżej 5 jobów po 8 vCPU. 300 próbek przy 5 jobach to 7–12 h — powyżej
+   celu 3 h (WN-08) i limitu 8 h.
+   **Wariant awaryjny z etapu V (podrozdz. 2.7, wynik > 2 min/próbkę):** pierwszy przebieg z **Nmin = 50** próbkami —
+   2 porcje po 25 równolegle, 1–3 h, w obecnym limicie 16 vCPU — oraz instancje **c7i**. Uwaga: `c7i` ma ten sam
+   procesor co zmierzony `m7i` (Xeon 8488C), więc nie przyspieszy generacji (ograniczenie przepustowością pamięci);
+   zysk to niższa cena. `c7i` jest już na liście `batch_instance_types`; listy nie zawężamy (kilka rodzin = większa
+   szansa na pojemność Spot). `c7i.2xlarge` (16 GiB) mieści job `generate` (14 GiB) bez dużego zapasu.
    Koszt Spot: rzędu kilku USD na uruchomienie (do potwierdzenia w cenniku przy M09).
 5. **Do sprawdzenia w M09 (nice to have):** kwantyzacja `Q4_K_S`/`IQ4_XS` (mniej pamięci, kilka–kilkanaście %
    szybciej), instancja 16 vCPU (generacja na CPU jest ograniczona przepustowością pamięci, zysk nieliniowy), kilka
    sekwencji naraz w jednym `llama-server` (`-np 2…4`).
 
 ## Otwarte decyzje
-- **ADR:** generator Bielik-11B-v3, szablon „temat + gatunek + długość”, równoległość GENERATE i limity porcji
-  (zmiana tab. 25 etapu IV).
+- **ADR:** generator Bielik-11B-v3, szablon „temat + gatunek + długość”, limit porcji 3 h i Nmin = 50 w pierwszym
+  przebiegu (zmiana tab. 25 etapu IV).
 - **Kontrakt `job-params.v1` (#60, R. Rubaszek):** fikstura szablonu „kontynuacja-akapitu” → nowy szablon.
-- **Terraform (M09):** `max_vcpus` środowisk Batch, limit czasu definicji `generate`, zasoby (Bielik: 6,7 GB wag;
-  obecne 8 vCPU / 14 GB wystarczają).
+- **Przebiegi z 300 próbkami:** wymagają podniesienia limitu konta (wniosek do AWS o quota > 40 vCPU) albo
+  podziału na kilka uruchomień — decyzja po pierwszym przebiegu (Z03).
+- **Zasoby `generate`:** obecne 8 vCPU / 14 GB wystarczają (Bielik: 6,7 GB wag); limit czasu 3 h — zrobione (#44).
 
 ## Dane
 Pełne raporty (parametry, czasy, teksty próbek): `s3://ai-text-detector-artifacts-366366122547-eu-north-1/runs/`
