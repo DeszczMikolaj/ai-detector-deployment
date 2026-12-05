@@ -203,3 +203,9 @@ variable "docker_compose_version" {
   default     = "v5.7.1"
 }
 
+variable "backups_retention_days" {
+  description = "Po ilu dniach wygasają kopie bazy panelu w backups/ (U-28)."
+  type        = number
+  default     = 30
+}
+

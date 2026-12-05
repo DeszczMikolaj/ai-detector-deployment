@@ -1,8 +1,9 @@
 #!/bin/bash
-# Bootstrap EC2 panelu administratora (#45, ADR-0024). Działa raz, przy pierwszym starcie (cloud-init).
-# Kolejne starty: wolumen z /etc/fstab i usługa systemd `admin`, która pobiera z S3 plik Compose i Caddyfile,
-# a z SSM obraz i hasło bazy. Zmiana tego pliku nie dotyczy działającej instancji (ignore_changes) — wymaga
-# świadomej wymiany instancji; dane bazy są na osobnym wolumenie i ją przetrwają.
+# Bootstrap EC2 panelu administratora (#45, #47; ADR-0024). Działa raz, przy pierwszym starcie (cloud-init), i robi
+# tylko to, czego nie da się pobrać z S3: Docker, Compose, wolumen danych i synchronizacja plików hosta.
+# Skrypty i jednostki systemd (services/admin-api/deploy/host/ → S3 deploy/admin/host/) instaluje sync-host.sh
+# przy każdym starcie i wdrożeniu, więc ich zmiany nie wymagają wymiany instancji. Zmiana TEGO pliku nie dotyczy
+# działającej instancji (ignore_changes) — wymaga świadomej wymiany; dane bazy są na osobnym wolumenie.
 set -euxo pipefail
 
 DATA_DEVICE="/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_${volume_id}"
@@ -41,47 +42,37 @@ BUCKET=${bucket}
 PARAM_PREFIX=${param_prefix}
 ENV
 
-# Przed każdym startem i przeładowaniem: konfiguracja z S3, obraz i hasło z SSM, logowanie do ECR, pull.
-cat > /opt/admin/bin/prepare.sh <<'SH'
+# Pliki hosta z S3: skrypty do /opt/admin/bin, jednostki do /etc/systemd/system, włączenie jednostek z enable.list.
+cat > /opt/admin/bin/sync-host.sh <<'SH'
 #!/bin/bash
 set -euo pipefail
 . /opt/admin/host.env
-cd /opt/admin
-aws s3 cp "s3://$BUCKET/deploy/admin/docker-compose.yml" docker-compose.yml --region "$REGION" --only-show-errors
-aws s3 cp "s3://$BUCKET/deploy/admin/Caddyfile" Caddyfile --region "$REGION" --only-show-errors
-image=$(aws ssm get-parameter --region "$REGION" --name "$PARAM_PREFIX/api-image" --query Parameter.Value --output text)
-password=$(aws ssm get-parameter --region "$REGION" --name "$PARAM_PREFIX/db-password" --with-decryption \
-             --query Parameter.Value --output text)
-umask 077
-printf 'API_IMAGE=%s\nDB_USER=detector_app\nDB_PASSWORD=%s\n' "$image" "$password" > .env
-aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "$${image%%/*}"
-docker compose pull --quiet
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+aws s3 cp "s3://$BUCKET/deploy/admin/host/" "$tmp/" --recursive --region "$REGION" --only-show-errors
+install -m 0700 "$tmp"/bin/* /opt/admin/bin/
+install -m 0644 "$tmp"/systemd/* /etc/systemd/system/
+systemctl daemon-reload
+xargs -r systemctl enable < "$tmp/enable.list"
 SH
-chmod 0700 /opt/admin/bin/prepare.sh
+chmod 0700 /opt/admin/bin/sync-host.sh
 
-cat > /etc/systemd/system/admin.service <<'UNIT'
+cat > /etc/systemd/system/admin-host-sync.service <<'UNIT'
 [Unit]
-Description=Panel administratora (admin-api, PostgreSQL, Caddy)
-Requires=docker.service
-After=docker.service network-online.target
+Description=Pliki hosta panelu administratora z S3
 Wants=network-online.target
-RequiresMountsFor=/data
+After=network-online.target
+Before=admin.service admin-backup.timer
 
 [Service]
 Type=oneshot
-RemainAfterExit=yes
-WorkingDirectory=/opt/admin
-ExecStartPre=/opt/admin/bin/prepare.sh
-ExecStart=/usr/bin/docker compose up -d --remove-orphans
-# Wdrożenie nowej wersji (deploy.yml): podmienia tylko zmienione kontenery, baza działa dalej.
-ExecReload=/opt/admin/bin/prepare.sh
-ExecReload=/usr/bin/docker compose up -d --remove-orphans
-ExecStop=/usr/bin/docker compose down
-TimeoutStartSec=900
+ExecStart=/opt/admin/bin/sync-host.sh
 
 [Install]
 WantedBy=multi-user.target
 UNIT
 
 systemctl daemon-reload
-systemctl enable --now admin.service
+systemctl enable admin-host-sync.service
+/opt/admin/bin/sync-host.sh
+systemctl start admin.service admin-backup.timer

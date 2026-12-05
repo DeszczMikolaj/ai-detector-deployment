@@ -75,6 +75,20 @@ resource "aws_s3_bucket_lifecycle_configuration" "artifacts" {
     }
   }
 
+  # Kopie bazy panelu (pg_dump, #47): 30 dni (U-28). Poprzednie wersje obiektów — reguła wyżej.
+  rule {
+    id     = "expire-db-backups"
+    status = "Enabled"
+
+    filter {
+      prefix = "backups/"
+    }
+
+    expiration {
+      days = var.backups_retention_days
+    }
+  }
+
   depends_on = [aws_s3_bucket_versioning.artifacts]
 }
 

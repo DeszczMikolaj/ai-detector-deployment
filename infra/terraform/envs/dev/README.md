@@ -174,7 +174,32 @@ EC2 `t3.medium` na żądanie (ADR-0024) z Docker Compose: `api` (admin-api z ECR
 - **Parametry SSM** `/ai-text-detector/admin/`: `api-image` (obraz), `db-password` (SecureString). Hasło generuje Terraform jako wartość *write-only* — nie trafia do stanu.
 - **Rola instancji:** polityka `admin_api` (`admin_api.tf`) + odczyt parametrów panelu, pobieranie obrazów admin-api, `AmazonSSMManagedInstanceCore`. IMDSv2, limit przeskoków 2 (kontener w sieci bridge pobiera poświadczenia roli).
 - **Sieć:** security group bez ruchu przychodzącego, Elastic IP pod rekord w Cloudflare (#46).
-- **Usługa systemd `admin`:** przy starcie i przeładowaniu pobiera Compose i Caddyfile z S3, obraz i hasło z SSM, loguje się do ECR i uruchamia `docker compose up -d`. Bootstrap (`templates/admin-user-data.sh.tftpl`) działa tylko przy pierwszym starcie; nowe AMI i zmiany bootstrapu nie wymieniają instancji same (`ignore_changes`).
+- **Usługa systemd `admin`:** przy starcie i przeładowaniu pobiera Compose i Caddyfile z S3, obraz i hasło z SSM, identyfikator instancji z IMDS, loguje się do ECR i uruchamia `docker compose up -d`.
+- **Pliki hosta** (`services/admin-api/deploy/host/`: `prepare.sh`, `backup.sh`, jednostki systemd, `enable.list`) → S3 `deploy/admin/host/`. Instaluje je `sync-host.sh` (usługa `admin-host-sync`) przy każdym starcie i przy wdrożeniu — ich zmiany nie wymagają wymiany instancji. Bootstrap (`templates/admin-user-data.sh.tftpl`) robi tylko Dockera, Compose, wolumen i `sync-host.sh`; działa raz, a nowe AMI i jego zmiany nie wymieniają instancji same (`ignore_changes`).
+
+### Zatrzymywanie instancji (#47, U-29)
+| Kiedy | Kto | Warunek |
+|---|---|---|
+| 20:00, potem co 30 min do 01:30 | admin-api (`NightlyStopService`, `ec2:StopInstances` tylko na tę instancję) | nie trwa uruchomienie douczania ani promocja; instancja działa ≥ 60 min |
+| 02:00 | EventBridge Scheduler `ai-text-detector-admin-stop` (poza instancją) | bezwarunkowo — bezpiecznik kosztu |
+
+Godziny w strefie Europe/Warsaw. Zatrzymanie = zwykłe wyłączenie systemu: `docker compose down`, łagodne zamknięcie aplikacji i bazy. Odroczenia i błędy w logu admin-api: zdarzenia `instance_stop_deferred`, `instance_stop_failed`, `instance_stop_requested`. Do czasu R05 (stany uruchomień w bazie) admin-api zakłada, że nic nie trwa.
+
+### Kopie bazy (#47, U-28)
+`admin-backup.timer` codziennie o 19:30 (Europe/Warsaw); `Persistent=true` — gdy instancja była wtedy wyłączona, kopia powstaje zaraz po najbliższym starcie (raz na dzień pracy). `backup.sh`: `pg_dump -Fc` do pliku, sprawdzenie spisu treści (`pg_restore --list`), wysyłka do `s3://…/backups/db/<czas UTC>.dump`. Wygasanie po 30 dniach (`backups_retention_days`). Stan: `systemctl status admin-backup.service`, `journalctl -u admin-backup`.
+
+**Test odtworzenia (raz w miesiącu)** — w sesji SSM na instancji, do osobnej bazy (produkcyjna bez zmian):
+```bash
+sudo -i
+. /opt/admin/host.env && cd /opt/admin
+key=$(aws s3 ls "s3://$BUCKET/backups/db/" | sort | tail -1 | awk '{print $4}')
+aws s3 cp "s3://$BUCKET/backups/db/$key" /var/tmp/restore.dump
+docker compose exec -T db createdb -U detector_app restore_test
+docker compose exec -T db pg_restore -U detector_app -d restore_test --no-owner < /var/tmp/restore.dump
+docker compose exec -T db psql -U detector_app -d restore_test -c "select version, description from flyway_schema_history order by installed_rank desc limit 3"
+docker compose exec -T db dropdb -U detector_app restore_test && rm /var/tmp/restore.dump
+```
+**Odtworzenie właściwe** (awaria danych): `docker compose stop api`, potem `dropdb detector` + `createdb detector` i `pg_restore -d detector` jak wyżej, na końcu `docker compose start api`.
 
 **Wdrożenie dwuetapowe:** pierwszy apply tworzy repozytorium ECR. Potem Actions → Deploy → Run workflow z `build_admin_api=true` — build, push, instancja, wolumen, parametry. Kolejne zmiany w `services/admin-api` budują obraz automatycznie; deploy zmienia parametr `api-image` i robi `systemctl reload admin` przez SSM Run Command (baza działa dalej), potem sprawdza `/actuator/health`.
 

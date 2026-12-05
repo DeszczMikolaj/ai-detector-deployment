@@ -29,7 +29,7 @@ class LambdaReleaseClientAwsIT {
 
     private static final AwsProperties DEV = new AwsProperties(true, "eu-north-1",
             "ai-text-detector-artifacts-366366122547-eu-north-1", "ai-text-detector-inference", "champion",
-            "ai-text-detector-spot", "ai-text-detector-ondemand", Duration.ofSeconds(30), Duration.ofSeconds(150));
+            "ai-text-detector-spot", "ai-text-detector-ondemand", Duration.ofSeconds(30), Duration.ofSeconds(150), null);
 
     @Test
     void promotesModelWithChecksumThroughTheWholeProcedure() {
