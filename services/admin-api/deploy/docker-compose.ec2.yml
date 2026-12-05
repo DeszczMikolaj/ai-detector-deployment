@@ -1,0 +1,77 @@
+# Panel administratora na EC2 (#45, ADR-0005, ADR-0024; etap IV, podrozdz. 7.9). Plik trafia do S3 (Terraform,
+# deploy/admin/) i pobiera go usługa systemd `admin` przy każdym starcie i przeładowaniu. Zmienne API_IMAGE,
+# DB_USER i DB_PASSWORD zapisuje w .env skrypt prepare.sh z parametrów SSM — nie ma ich w repozytorium.
+#
+# Pamięć t3.medium (4 GB): db 1 GB, api 1,8 GB (JVM: MaxRAMPercentage=60 z Dockerfile), caddy 128 MB, reszta
+# dla systemu i Dockera. Pomiar: docs/spikes/ (#45).
+services:
+  db:
+    image: postgres:16.16
+    # Parametry z etapu IV (rozdz. 7.9); shared_buffers 256MB jak na rys. 26 (tekst rozdziału podaje 512MB —
+    # przy JVM obok to za dużo na 4 GB). log_parameter_max_length=0: wolne zapytania bez wartości parametrów
+    # (teksty próbek nie trafiają do logów).
+    command:
+      - postgres
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - effective_cache_size=2GB
+      - -c
+      - work_mem=8MB
+      - -c
+      - maintenance_work_mem=64MB
+      - -c
+      - max_connections=30
+      - -c
+      - log_min_duration_statement=500ms
+      - -c
+      - log_parameter_max_length=0
+    environment:
+      POSTGRES_DB: detector
+      POSTGRES_USER: ${DB_USER:?brak DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?brak DB_PASSWORD}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      # Osobny wolumen EBS zamontowany w /data (prevent_destroy w Terraformie).
+      - /data/postgres:/var/lib/postgresql/data
+    shm_size: 256m
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d detector"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+    # Bez publikowanego portu: baza dostępna tylko w sieci Compose.
+
+  api:
+    image: ${API_IMAGE:?brak API_IMAGE}
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/detector
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      # Klienci AWS z roli instancji (IMDSv2, limit przeskoków 2 — kontener w sieci bridge).
+      DETECTOR_AWS_ENABLED: "true"
+      AWS_REGION: eu-north-1
+    mem_limit: 1800m
+    stop_grace_period: 60s
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2.11
+    depends_on:
+      - api
+    ports:
+      # Security group nie wpuszcza ruchu z zewnątrz (#45); wejście przez Cloudflare otwiera #46.
+      - "80:80"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    mem_limit: 128m
+    restart: unless-stopped
+
+volumes:
+  caddy-data:

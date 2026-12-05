@@ -169,3 +169,37 @@ variable "generator_image_tag" {
   type        = string
   default     = null
 }
+
+variable "admin_api_image_tag" {
+  description = <<-EOT
+    Tag obrazu admin-api w ECR (ai-text-detector/admin-api, #45). Dopóki null, nie ma instancji panelu,
+    wolumenu danych ani parametrów SSM. W CI ustalany z parametru /ai-text-detector/admin/api-image albo z buildu.
+  EOT
+  type        = string
+  default     = null
+}
+
+variable "admin_instance_type" {
+  description = "Typ instancji panelu administratora (ADR-0024: t3.medium na żądanie)."
+  type        = string
+  default     = "t3.medium"
+}
+
+variable "admin_availability_zone" {
+  description = "Strefa instancji panelu i wolumenu danych (muszą być w tej samej strefie)."
+  type        = string
+  default     = "eu-north-1a"
+}
+
+variable "admin_data_volume_gb" {
+  description = "Rozmiar wolumenu EBS z danymi PostgreSQL (GB). Można tylko zwiększać."
+  type        = number
+  default     = 20
+}
+
+variable "docker_compose_version" {
+  description = "Wersja Docker Compose instalowana na instancji panelu (wydanie z github.com/docker/compose)."
+  type        = string
+  default     = "v5.7.1"
+}
+

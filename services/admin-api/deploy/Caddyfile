@@ -1,0 +1,4 @@
+# Reverse proxy panelu administratora (#45). TLS i wejście z internetu: Cloudflare (#46).
+:80 {
+	reverse_proxy api:8080
+}

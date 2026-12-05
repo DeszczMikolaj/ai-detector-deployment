@@ -56,3 +56,19 @@ output "generator_repository_url" {
   description = "Repozytorium ECR obrazu GENERATE (llama.cpp)."
   value       = aws_ecr_repository.generator.repository_url
 }
+
+output "admin_repository_url" {
+  description = "Repozytorium ECR obrazu admin-api."
+  value       = aws_ecr_repository.admin_api.repository_url
+}
+
+output "admin_instance_id" {
+  description = "Instancja panelu administratora (Session Manager, przeładowanie przy wdrożeniu); null bez admin_api_image_tag."
+  value       = one(aws_instance.admin[*].id)
+}
+
+output "admin_public_ip" {
+  description = "Elastic IP panelu (rekord DNS w Cloudflare, #46)."
+  value       = one(aws_eip.admin[*].public_ip)
+}
+
