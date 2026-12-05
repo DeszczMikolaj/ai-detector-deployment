@@ -1,0 +1,44 @@
+{
+  "version": "0",
+  "id": "c8f9c4b5-76e5-d76a-f980-7011e206042b",
+  "detail-type": "Batch Job State Change",
+  "source": "aws.batch",
+  "account": "123456789012",
+  "time": "2026-12-10T10:02:20Z",
+  "region": "eu-north-1",
+  "resources": [
+    "arn:aws:batch:eu-north-1:123456789012:job/b1f0c7e2-2222-4c8e-9a1e-000000000002:1"
+  ],
+  "detail": {
+    "jobArn": "arn:aws:batch:eu-north-1:123456789012:job/b1f0c7e2-2222-4c8e-9a1e-000000000002:1",
+    "jobName": "run-42-generate",
+    "jobId": "b1f0c7e2-2222-4c8e-9a1e-000000000002:1",
+    "jobQueue": "arn:aws:batch:eu-north-1:123456789012:job-queue/ai-text-detector-spot",
+    "status": "SUCCEEDED",
+    "statusReason": "Essential container in task exited",
+    "attempts": [
+      {
+        "container": {
+          "exitCode": 0,
+          "logStreamName": "ai-text-detector-generate/default/abc"
+        },
+        "startedAt": 1765357800000,
+        "stoppedAt": 1765360932000,
+        "statusReason": "Essential container in task exited"
+      }
+    ],
+    "createdAt": 1765357200000,
+    "startedAt": 1765357800000,
+    "stoppedAt": 1765360932000,
+    "arrayProperties": {
+      "index": 1
+    },
+    "dependsOn": [],
+    "jobDefinition": "arn:aws:batch:eu-north-1:123456789012:job-definition/ai-text-detector-generate:3",
+    "parameters": {},
+    "tags": {
+      "run_id": "42",
+      "step": "GENERATE"
+    }
+  }
+}

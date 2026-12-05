@@ -1,0 +1,85 @@
+# Kontrakty pipeline'u douczania (R01)
+
+Schematy JSON (Draft 2020-12), fikstury i niezmienniki danych przekraczających granicę Java–Python w pipelinie douczania (OGR-05, ADR-0011, AGENTS.md zasada 8). Źródło projektu: etap IV, podrozdz. 7.3, tab. 22. Właściciel: R. Rubaszek; zmiany przegląda M. Deszcz (workery GENERATE, VALIDATE i EXTRACT).
+
+Reguła normalizacji tekstu, `text_sha256` i kubełka podziału jest osobnym kontraktem: [`../text/normalization.v1.md`](../text/normalization.v1.md).
+
+## Mapa
+
+| Kontrakt | Producent → konsument | Miejsce | Schemat |
+|---|---|---|---|
+| job-params.v1 | admin-api (pipeline-io) → worker etapu | `runs/{run_id}/steps/{step}/params.json`; job dostaje tylko `PARAMS_URI`, `RUN_ID`, `STEP` | [`job-params.v1.schema.json`](job-params.v1.schema.json) |
+| sample-record.v1 | admin-api (pipeline-io) → workery VALIDATE, GENERATE, EXTRACT | wiersz pliku JSON Lines z `inputs.samples`, np. `runs/{run_id}/input/human.jsonl` | [`sample-record.v1.schema.json`](sample-record.v1.schema.json) |
+| step-result.v1 | worker → admin-api (pipeline-io, ingest) | `runs/{run_id}/steps/{step}/result-{chunk_index}.json` | [`step-result.v1.schema.json`](step-result.v1.schema.json) |
+| job-event.v1 | worker → SQS `job-events` → admin-api (event-consumers) | wiadomość SQS | [`job-event.v1.schema.json`](job-event.v1.schema.json) |
+| dataset-manifest.v1 | admin-api (pipeline-io) → workery TRAIN i EVALUATE | `datasets/{train\|test}/{snapshot}/manifest.json` i `features.csv` obok | [`dataset-manifest.v1.schema.json`](dataset-manifest.v1.schema.json) |
+| evaluation-report.v1 | worker EVALUATE → admin-api (ingest, karta modelu) | `runs/{run_id}/evaluate/report.json` | [`evaluation-report.v1.schema.json`](evaluation-report.v1.schema.json) |
+| inference-log.v1 | usługa oceny → SQS `inference-log` → admin-api | wiadomość SQS | **do dodania** po uzgodnieniu z M. Deszczem pola kodu odrzucenia i hasha tekstu (U-15) |
+
+`{step}` w ścieżkach S3 to kod etapu małymi literami (`validate`, `generate`, `extract`, `train`, `evaluate`). `sample-record.v1` nie występuje w tab. 22 etapu IV, ale plik z tekstami próbek też przekracza granicę Java–Python, więc ma własny schemat.
+
+## Zasady
+
+1. **Wersja główna w nazwie pliku**, pełna w polu `schema_version` (`1.0`). Wersje 1.x są addytywne: wolno dodać pole opcjonalne, kod błędu albo wartość wyliczenia; nie wolno usunąć pola ani zmienić jego typu i znaczenia. Zmiana łamiąca to nowy plik `*.v2.schema.json`.
+2. **Schematy są otwarte** (bez `additionalProperties: false`), więc konsument ignoruje nieznane pola. Fikstury testujemy wersją zamkniętą, żeby literówka w fiksturze nie przeszła.
+3. **Schematy są samodzielne:** każdy plik ma własne `$defs` i nie odwołuje się do innych plików. Konsumenci w Javie, Pythonie i TypeScripcie nie potrzebują więc rozwiązywania odwołań między plikami. Ceną jest powtórzenie wspólnych definicji (`sha256`, `s3Uri`, `modelRef` itd.); test pilnuje, żeby były identyczne we wszystkich plikach.
+4. **Czas w UTC** z literą `Z` (RFC 3339), hashe SHA-256 szesnastkowo małymi literami — tak samo jak w bazie (`char(64)`) i w `checksums.json`.
+5. **Najpierw kontrakt, potem kod:** PR zmieniający schemat i fikstury jest scalany przed PR-ami producenta i konsumenta.
+
+## Najważniejsze decyzje w kontraktach
+
+- **Koniec etapu wyznacza Batch, nie worker.** Etap jest zakończony, gdy Batch zgłosi SUCCEEDED i istnieje plik `step-result`. Zdarzenia `job-event` są informacyjne (postęp w panelu), bo worker może zginąć bez wysłania wiadomości (przerwanie Spot, OOM; ADR-0013).
+- **Jedna kolejka, dwa formaty.** Kolejka `job-events` niesie zdarzenia workerów (`source = "worker"`, ten schemat) i zdarzenia „Batch Job State Change” z EventBridge (`source = "aws.batch"`, format AWS). Konsument rozpoznaje je po polu `source`; przykład zdarzenia Batch: [`fixtures/job-event/external/`](fixtures/job-event/external/).
+- **`status` pozycji wyniku to powodzenie przetwarzania, a nie werdykt.** W VALIDATE próbka z nieudaną kontrolą `TOKEN_RANGE` ma `status = ok` i kontrolę `failed` w `checks`; `status = failed` oznacza, że próbki nie udało się sprawdzić.
+- **Błąd całej porcji** (np. bramka schematu cech w TRAIN) to pole `failure` zamiast wyniku etapu; worker kończy się wtedy kodem różnym od 0, a admin-api ustawia `FAILED (SCHEMA_GATE)`.
+- **Raport bez championa.** Raport artefaktu v1.1 (import, U-26) ma `run_id = null`, `champion = null` i nie ma bramek porównawczych G1 i G3; pola championa w metrykach są `null`.
+- **Klucz grupy** w manifeście to `text_sha256` próbki ludzkiej grupy (ADR-0026); służy do podziału i do bootstrapu grupowego (ADR-0021).
+
+## Kody błędów
+
+Zbiór kodów jest otwarty (wzorzec `^[A-Z][A-Z0-9_]*$`), więc nowy kod nie łamie starszego konsumenta. Kody uruchomienia `BELOW_THRESHOLD`, `GENERATION_INCOMPLETE` i `TIMEOUT` ustawia admin-api w `ml.pipeline_run.failure_code`; nie występują w kontraktach workerów.
+
+| Kod | Etap | Gdzie | Znaczenie |
+|---|---|---|---|
+| `INPUT_INTEGRITY` | każdy | `job-event`, `failure` | SHA-256 pliku wejściowego niezgodny z `job-params` |
+| `HASH_MISMATCH` | VALIDATE, GENERATE, EXTRACT | pozycja wyniku | tekst z `sample-record` nie daje zapisanego `text_sha256` |
+| `INTERNAL` | każdy | wszędzie | nieobsłużony wyjątek workera |
+| `QC_EMPTY`, `QC_TOO_SHORT`, `QC_TRUNCATED`, `QC_REPETITION`, `QC_META_PHRASE`, `QC_LANGUAGE` | GENERATE | `rejected_attempts[].reason` | odrzucona próba według kontroli jakości (WF-P-05) |
+| `QC_ATTEMPTS_EXHAUSTED` | GENERATE | pozycja wyniku | wszystkie próby odrzucone przez kontrolę jakości |
+| `GENERATION_ERROR` | GENERATE | pozycja wyniku | błąd modelu językowego, a nie kontroli jakości |
+| `WEIGHTS_INTEGRITY` | GENERATE | `job-event`, `failure` | wagi z lustra niezgodne z SHA-256 katalogu (ADR-0014) |
+| `EXTRACTION_ERROR` | EXTRACT | pozycja wyniku | błąd ekstrakcji cech |
+| `NON_FINITE_FEATURES` | EXTRACT | pozycja wyniku | NaN albo ±∞ w wektorze cech |
+| `SCHEMA_GATE` | TRAIN | `failure` | bramka schematu cech: kolumny, kolejność, typy, NaN, kolumny stałe, hash pliku |
+| `TARGET_PREFIX_NOT_EMPTY` | TRAIN | `failure` | prefiks `models/vN/` nie jest pusty (zapis raz, ADR-0012) |
+| `ARTIFACT_INTEGRITY` | EVALUATE | `failure` | sumy kontrolne artefaktu championa albo challengera niezgodne |
+
+## Niezmienniki poza JSON Schema
+
+[`../tests/pipeline_invariants.py`](../tests/pipeline_invariants.py) sprawdza reguły, których schemat nie wyraża. Producenci w Pythonie wywołują te funkcje w swoich testach na prawdziwych dokumentach; admin-api pilnuje ich w kodzie ingestu (R05, R07).
+
+| Kontrakt | Reguły |
+|---|---|
+| job-params | `output_prefix` kończy się na `/runs/{run_id}/steps/{step}/`; porcje numerowane od 0 i rozłączne; `model_prefix` = `…/models/{model_version}/`; champion ≠ challenger |
+| step-result | `counts` zgodne z `items`; wektor cech ma tyle wartości, ile `FEATURE_NAMES`, i tylko liczby skończone; `failure` wyklucza wynik etapu; `model_sha256` = SHA-256 `model.ubj` |
+| dataset-manifest | `feature_names` = `FEATURE_NAMES` pakietu cech; `split_bucket` wynika z `group_key` (ADR-0026); w snapshocie treningowym brak rezerwy testowej, a `split` wynika z kubełka; grupa w jednej części; liczniki zgodne z członkami |
+| evaluation-report | `promotable` = zaliczone wszystkie bramki blokujące; G6 zawsze blokująca; `delta` = challenger − champion; bez championa brak G1 i G3 i pól porównania; macierze pomyłek dokładnie dla ocenianych modeli |
+| sample-record | `text_sha256` jest skrótem pola `text`; `char_count` = liczba punktów kodowych; kluczem próbki ludzkiej jest jej hash |
+
+## Fikstury
+
+`fixtures/{kontrakt}/*.json` są poprawne (schemat zamknięty i niezmienniki), `fixtures/{kontrakt}/invalid/*.json` schemat musi odrzucić, każdą z jednego, opisanego nazwą powodu. Hashe i kubełki w fiksturach są prawdziwe; liczby metryk, progi i nazwy w S3 są ilustracyjne. Fikstury `job-params` i `step-result` obejmują każdy etap, a `evaluation-report` — porównanie z championem i import v1.1 bez championa.
+
+## Uruchomienie
+
+```bash
+pip install -r contracts/requirements-test.txt
+pytest -q -c contracts/pytest.ini contracts/tests
+```
+
+Ta sama walidacja po stronie Javy: `services/admin-api/src/test/java/detector/admin/contracts/PipelineContractFixturesTest.java` (`./mvnw verify`, walidator `com.networknt:json-schema-validator`). W CI: job `contracts` i job `admin-api` w `.github/workflows/ci.yml`.
+
+## Otwarte
+
+- **inference-log.v1** — czeka na uzgodnienie z M. Deszczem dwóch pól: kodu odrzucenia (rozdz. 6.1, krok 8 etapu IV wymienia go, tab. 24 nie) i tego, czy `text_sha256` jest liczony z tekstu znormalizowanego.
+- **Ponowienie porcji** (`step_attempt ≥ 2`): nazwy plików params i wyników ponowionej porcji ustala R05, tak żeby wyniki pierwszej próby nie zostały nadpisane (P3).

@@ -1,0 +1,635 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:tai-detektor:contracts:pipeline:job-params:v1",
+  "title": "Parametry etapu pipeline'u (job-params.v1)",
+  "description": "Plik runs/{run_id}/steps/{step}/params.json (step małymi literami) zapisany przez pipeline-io przed SubmitJob. Job dostaje tylko PARAMS_URI, RUN_ID i STEP; resztę czyta stąd i weryfikuje SHA-256 wejść. Producent: admin-api. Konsument: worker etapu.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "run_id",
+    "step",
+    "step_attempt",
+    "feature_schema_version",
+    "seed",
+    "created_at",
+    "inputs",
+    "output_prefix"
+  ],
+  "properties": {
+    "schema_version": {
+      "$ref": "#/$defs/schemaVersion"
+    },
+    "run_id": {
+      "$ref": "#/$defs/runId"
+    },
+    "step": {
+      "$ref": "#/$defs/stepCode"
+    },
+    "step_attempt": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "ml.pipeline_step.attempt; ponowienie porcji to nowy plik params z kolejnym numerem."
+    },
+    "feature_schema_version": {
+      "$ref": "#/$defs/featureSchemaVersion"
+    },
+    "seed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647,
+      "description": "Ziarno etapu (AGENTS.md, zasada 7)."
+    },
+    "created_at": {
+      "$ref": "#/$defs/timestamp"
+    },
+    "output_prefix": {
+      "$ref": "#/$defs/s3Prefix",
+      "description": "runs/{run_id}/steps/{step}/ — tu worker zapisuje result-{chunk_index}.json."
+    },
+    "inputs": {
+      "type": "object",
+      "description": "Wejścia etapu z SHA-256; worker przerywa przy niezgodności (INPUT_INTEGRITY).",
+      "properties": {
+        "samples": {
+          "$ref": "#/$defs/fileRef",
+          "description": "JSON Lines, jeden rekord sample-record.v1 w wierszu (VALIDATE, GENERATE, EXTRACT)."
+        },
+        "manifest": {
+          "$ref": "#/$defs/fileRef",
+          "description": "dataset-manifest.v1 snapshotu: treningowego (TRAIN) albo testowego (EVALUATE)."
+        },
+        "features": {
+          "$ref": "#/$defs/fileRef",
+          "description": "features.csv snapshotu; kolumny według manifestu."
+        }
+      }
+    },
+    "chunks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "chunk_index",
+          "sample_ids"
+        ],
+        "properties": {
+          "chunk_index": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "= AWS_BATCH_JOB_ARRAY_INDEX dziecka array joba."
+          },
+          "sample_ids": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/$defs/sampleId"
+            }
+          }
+        }
+      },
+      "description": "Porcje array joba (VALIDATE: jedna porcja)."
+    },
+    "validate": {
+      "type": "object",
+      "required": [
+        "spacy_model",
+        "token_min",
+        "token_max",
+        "language"
+      ],
+      "properties": {
+        "spacy_model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "token_min": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "token_max": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "language": {
+          "const": "pl"
+        }
+      }
+    },
+    "generate": {
+      "type": "object",
+      "required": [
+        "generator",
+        "template",
+        "qc",
+        "cache_prefix"
+      ],
+      "properties": {
+        "generator": {
+          "type": "object",
+          "required": [
+            "id",
+            "family",
+            "version",
+            "quantization",
+            "runtime",
+            "weights"
+          ],
+          "properties": {
+            "id": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "ml.llm_catalog.id"
+            },
+            "family": {
+              "type": "string",
+              "minLength": 1
+            },
+            "version": {
+              "type": "string",
+              "minLength": 1
+            },
+            "quantization": {
+              "type": "string",
+              "minLength": 1
+            },
+            "runtime": {
+              "type": "string",
+              "minLength": 1,
+              "description": "np. llama.cpp"
+            },
+            "weights": {
+              "$ref": "#/$defs/fileRef",
+              "description": "Plik wag z lustra llm/ (ADR-0014)."
+            }
+          }
+        },
+        "template": {
+          "type": "object",
+          "required": [
+            "id",
+            "name",
+            "version",
+            "mode",
+            "text",
+            "params"
+          ],
+          "properties": {
+            "id": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "ml.prompt_template.id"
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "mode": {
+              "enum": [
+                "continuation",
+                "paraphrase"
+              ]
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1
+            },
+            "params": {
+              "type": "object",
+              "description": "Parametry generacji, np. temperature, top_p, max_new_tokens."
+            }
+          }
+        },
+        "qc": {
+          "type": "object",
+          "required": [
+            "min_tokens",
+            "max_attempts",
+            "repeat_ngram_words",
+            "repeat_min_count",
+            "meta_phrases_version"
+          ],
+          "description": "Kontrola jakości tekstów AI (WF-P-05).",
+          "properties": {
+            "min_tokens": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "max_attempts": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 10
+            },
+            "repeat_ngram_words": {
+              "type": "integer",
+              "minimum": 2
+            },
+            "repeat_min_count": {
+              "type": "integer",
+              "minimum": 2
+            },
+            "meta_phrases_version": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "cache_prefix": {
+          "$ref": "#/$defs/s3Prefix",
+          "description": "generated/{generator}/{template}-v{n}/ — bez run_id; klucz tekstu to {cache_prefix}{sample_id}.json."
+        }
+      }
+    },
+    "extract": {
+      "type": "object",
+      "required": [
+        "spacy_model"
+      ],
+      "properties": {
+        "spacy_model": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "train": {
+      "type": "object",
+      "required": [
+        "model_version",
+        "model_prefix",
+        "max_fpr",
+        "calibration",
+        "hyperparameters"
+      ],
+      "properties": {
+        "model_version": {
+          "$ref": "#/$defs/modelVersion",
+          "description": "Numer zarezerwowany z sekwencji przed zleceniem treningu."
+        },
+        "model_prefix": {
+          "$ref": "#/$defs/s3Prefix",
+          "description": "models/vN/ — worker zapisuje tylko do pustego prefiksu (If-None-Match)."
+        },
+        "max_fpr": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 1,
+          "description": "eval.max_fpr_threshold: ai_min = najmniejszy próg z FPR ≤ max_fpr na validation (ADR-0021)."
+        },
+        "calibration": {
+          "enum": [
+            "platt",
+            "none"
+          ]
+        },
+        "hyperparameters": {
+          "type": "object"
+        }
+      }
+    },
+    "evaluate": {
+      "type": "object",
+      "required": [
+        "challenger",
+        "champion",
+        "primary_metric",
+        "gates",
+        "bootstrap",
+        "report_uri"
+      ],
+      "properties": {
+        "challenger": {
+          "$ref": "#/$defs/modelRef"
+        },
+        "champion": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/modelRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Champion zapisany przy starcie uruchomienia (P6); null tylko bez championa."
+        },
+        "primary_metric": {
+          "type": "object",
+          "required": [
+            "name",
+            "fpr"
+          ],
+          "properties": {
+            "name": {
+              "const": "tpr_at_fpr"
+            },
+            "fpr": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "exclusiveMaximum": 1
+            }
+          }
+        },
+        "gates": {
+          "type": "object",
+          "description": "Progi bramek z core.app_setting (ADR-0021, tab. 27).",
+          "required": [
+            "g1_min_delta_pp",
+            "g2_max_fpr",
+            "g3_min_slice_n",
+            "g3_max_drop_pp",
+            "g4_max_ece",
+            "g5_max_slowdown_pct"
+          ],
+          "properties": {
+            "g1_min_delta_pp": {
+              "type": "number",
+              "minimum": 0
+            },
+            "g2_max_fpr": {
+              "$ref": "#/$defs/probability"
+            },
+            "g3_min_slice_n": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "g3_max_drop_pp": {
+              "type": "number",
+              "minimum": 0
+            },
+            "g4_max_ece": {
+              "$ref": "#/$defs/probability"
+            },
+            "g5_max_slowdown_pct": {
+              "type": "number",
+              "minimum": 0
+            }
+          }
+        },
+        "bootstrap": {
+          "type": "object",
+          "required": [
+            "iterations",
+            "seed",
+            "ci_level"
+          ],
+          "properties": {
+            "iterations": {
+              "type": "integer",
+              "minimum": 100
+            },
+            "seed": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            "ci_level": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "exclusiveMaximum": 1
+            }
+          }
+        },
+        "report_uri": {
+          "$ref": "#/$defs/s3Uri",
+          "description": "runs/{run_id}/evaluate/report.json"
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "step": {
+            "const": "VALIDATE"
+          }
+        },
+        "required": [
+          "step"
+        ]
+      },
+      "then": {
+        "required": [
+          "chunks",
+          "validate"
+        ],
+        "properties": {
+          "inputs": {
+            "required": [
+              "samples"
+            ]
+          },
+          "chunks": {
+            "maxItems": 1
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "step": {
+            "const": "GENERATE"
+          }
+        },
+        "required": [
+          "step"
+        ]
+      },
+      "then": {
+        "required": [
+          "chunks",
+          "generate"
+        ],
+        "properties": {
+          "inputs": {
+            "required": [
+              "samples"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "step": {
+            "const": "EXTRACT"
+          }
+        },
+        "required": [
+          "step"
+        ]
+      },
+      "then": {
+        "required": [
+          "chunks",
+          "extract"
+        ],
+        "properties": {
+          "inputs": {
+            "required": [
+              "samples"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "step": {
+            "const": "TRAIN"
+          }
+        },
+        "required": [
+          "step"
+        ]
+      },
+      "then": {
+        "required": [
+          "train"
+        ],
+        "properties": {
+          "inputs": {
+            "required": [
+              "manifest",
+              "features"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "step": {
+            "const": "EVALUATE"
+          }
+        },
+        "required": [
+          "step"
+        ]
+      },
+      "then": {
+        "required": [
+          "evaluate"
+        ],
+        "properties": {
+          "inputs": {
+            "required": [
+              "manifest",
+              "features"
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "featureSchemaVersion": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "description": "core.feature_schema.version, np. \"2\"."
+    },
+    "fileRef": {
+      "type": "object",
+      "required": [
+        "uri",
+        "sha256"
+      ],
+      "properties": {
+        "uri": {
+          "$ref": "#/$defs/s3Uri"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "size_bytes": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "modelRef": {
+      "type": "object",
+      "required": [
+        "model_version",
+        "uri",
+        "model_sha256"
+      ],
+      "properties": {
+        "model_version": {
+          "$ref": "#/$defs/modelVersion"
+        },
+        "uri": {
+          "$ref": "#/$defs/s3Prefix",
+          "description": "Prefiks artefaktu models/vN/ (jak MODEL_URI usługi oceny)."
+        },
+        "model_sha256": {
+          "$ref": "#/$defs/sha256",
+          "description": "SHA-256 pliku model.ubj."
+        }
+      }
+    },
+    "modelVersion": {
+      "type": "string",
+      "pattern": "^v[1-9][0-9]*(\\.[1-9][0-9]*)?$",
+      "description": "ml.model_registry.model_version, np. v1.1, v7."
+    },
+    "probability": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "runId": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "ml.pipeline_run.id"
+    },
+    "s3Prefix": {
+      "type": "string",
+      "pattern": "^s3://[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]/[^\\s]*/$",
+      "description": "Prefiks S3 zakończony ukośnikiem."
+    },
+    "s3Uri": {
+      "type": "string",
+      "pattern": "^s3://[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]/[^\\s]+$"
+    },
+    "sampleId": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "core.sample.id"
+    },
+    "schemaVersion": {
+      "type": "string",
+      "pattern": "^1\\.(0|[1-9][0-9]*)$",
+      "description": "Pełna wersja kontraktu 1.x; wersja główna jest w nazwie pliku."
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256, 64 znaki szesnastkowe małymi literami."
+    },
+    "stepCode": {
+      "enum": [
+        "VALIDATE",
+        "GENERATE",
+        "EXTRACT",
+        "TRAIN",
+        "EVALUATE"
+      ],
+      "description": "Etap w AWS Batch (StepCode bez DECIDE, który nie jest jobem)."
+    },
+    "timestamp": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?Z$",
+      "description": "RFC 3339 w UTC (z literą Z)."
+    }
+  }
+}

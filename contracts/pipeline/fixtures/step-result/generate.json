@@ -1,0 +1,77 @@
+{
+  "schema_version": "1.0",
+  "run_id": 42,
+  "step_attempt": 1,
+  "image_digest": "sha256:aa962c5f0870a5523b57b99c31cb977cc3fe93bf9287d186b0dcb6989c9c9906",
+  "git_commit": "16e6ed9bd24ddf1ab9071aac6de2a4b7dbfdbe90",
+  "step": "GENERATE",
+  "chunk_index": 1,
+  "aws_job_id": "b1f0c7e2-2222-4c8e-9a1e-000000000002:1",
+  "started_at": "2026-12-10T09:10:00Z",
+  "finished_at": "2026-12-10T10:02:11Z",
+  "counts": {
+    "total": 3,
+    "ok": 2,
+    "failed": 1
+  },
+  "items": [
+    {
+      "sample_id": 103,
+      "status": "ok",
+      "attempts": 1,
+      "generated": {
+        "uri": "s3://ai-text-detector-artifacts-example/generated/bielik-11b-v2.3-instruct-Q4_K_M/kontynuacja-akapitu-v2/103.json",
+        "sha256": "958c5c60e4b0c2214529638f08c08b55c1cb416646c3c06e7d3c70f61153b6b0",
+        "text_sha256": "040a5a91af0e69e55d4941e131c71560e1049f57e38e2f48a19e2e9c5562234c",
+        "char_count": 3104,
+        "seed": 20261313,
+        "attempt": 1,
+        "cached": true
+      }
+    },
+    {
+      "sample_id": 104,
+      "status": "ok",
+      "attempts": 2,
+      "generated": {
+        "uri": "s3://ai-text-detector-artifacts-example/generated/bielik-11b-v2.3-instruct-Q4_K_M/kontynuacja-akapitu-v2/104.json",
+        "sha256": "dd4a131d86fc772696853c1939e88cf8f218bfd9f7a1c045c124a95d1d8d6352",
+        "text_sha256": "4e5f8915d3884df73fad53a21f62dafe70408aa431d0138d2160e86e9ac89517",
+        "char_count": 2877,
+        "seed": 20261315,
+        "attempt": 2,
+        "cached": false
+      },
+      "rejected_attempts": [
+        {
+          "attempt": 1,
+          "seed": 20261314,
+          "reason": "QC_REPETITION"
+        }
+      ]
+    },
+    {
+      "sample_id": 105,
+      "status": "failed",
+      "attempts": 3,
+      "error_code": "QC_ATTEMPTS_EXHAUSTED",
+      "rejected_attempts": [
+        {
+          "attempt": 1,
+          "seed": 20261316,
+          "reason": "QC_TRUNCATED"
+        },
+        {
+          "attempt": 2,
+          "seed": 20261317,
+          "reason": "QC_META_PHRASE"
+        },
+        {
+          "attempt": 3,
+          "seed": 20261318,
+          "reason": "QC_TOO_SHORT"
+        }
+      ]
+    }
+  ]
+}

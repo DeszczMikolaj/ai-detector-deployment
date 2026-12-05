@@ -89,6 +89,29 @@ jobs:
       - name: Obraz Dockera
         run: docker build -t admin-api:ci .
 
+  contracts:
+    name: Kontrakty (JSON Schema, fikstury, niezmienniki)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: contracts/requirements-test.txt
+
+      - name: Instalacja zależności
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r contracts/requirements-test.txt
+
+      # Schematy 2020-12, fikstury C1/C2, niezmienniki I5 i I7–I9, eksport listy cech
+      # zgodny z packages/features (bez spaCy).
+      - name: Testy kontraktów
+        run: pytest -q -c contracts/pytest.ini contracts/tests
+
   terraform-checks:
     name: Terraform fmt i validate
     runs-on: ubuntu-latest
