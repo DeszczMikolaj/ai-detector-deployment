@@ -51,3 +51,8 @@ output "job_events_dlq_url" {
   description = "DLQ kolejki job-events (alarm ai-text-detector-job-events-dlq-not-empty)."
   value       = aws_sqs_queue.job_events_dlq.url
 }
+
+output "generator_repository_url" {
+  description = "Repozytorium ECR obrazu GENERATE (llama.cpp)."
+  value       = aws_ecr_repository.generator.repository_url
+}

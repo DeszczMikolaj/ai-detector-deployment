@@ -1,0 +1,5 @@
+*
+!services/generator/requirements.txt
+!services/generator/detector_generator
+**/__pycache__
+**/.pytest_cache

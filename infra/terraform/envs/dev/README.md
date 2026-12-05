@@ -144,6 +144,8 @@ Ponowienie tylko po przerwaniu instancji Spot (`Host EC2*`); błąd kodu kończy
 
 **Wdrożenie dwuetapowe:** pierwszy apply tworzy repozytorium ECR, role, launch template i grupę logów; definicje zadań powstają dopiero przy `worker_image_tag`. Potem: Actions → Deploy → Run workflow z `build_worker=true` (build, push, definicje zadań). Kolejne zmiany w `services/worker` lub `packages/features` budują obraz automatycznie, a Terraform rejestruje nowe rewizje definicji.
 
+**Obraz GENERATE (#44):** etap `generate` ma własny obraz z llama.cpp (`services/generator`, repozytorium `ai-text-detector/generator`, zmienna `generator_image_tag`). Dopóki tagu nie ma, definicja `generate` używa obrazu workera. Pierwszy deploy tworzy repozytorium; potem Run workflow z `build_generator=true` — Terraform przełącza definicję `generate` na obraz generatora (nowa rewizja). Wagi modeli nie są w obrazie: lustro `llm/` (`scripts/mirror_llm.sh`), SHA-256 sprawdzany przed startem.
+
 **Self-test** (rola pisze tylko do swojego prefiksu; dostęp do IMDS tylko raportowany) — polecenia w `services/worker/README.md`. Oczekiwany wynik: job `SUCCEEDED`, w logu `selftest_passed` (i `selftest_imds_reachable_warning`), w S3 tylko `runs/selftest/steps/<etap>/selftest.json`.
 
 ### Zdarzenia jobów (`events.tf`, #40)
