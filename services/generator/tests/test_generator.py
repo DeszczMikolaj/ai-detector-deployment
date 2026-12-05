@@ -150,3 +150,18 @@ def test_cli_self_test(monkeypatch):
     monkeypatch.setenv("ARTIFACTS_BUCKET", "b")
     assert cli.main(["--mode", "self-test"], s3=DenyForeignS3()) == 0
     assert cli.main(["--mode", "self-test"], s3=DenyForeignS3(deny=False)) == 1
+
+
+def test_cli_sampling_flags_reach_request_and_report(tmp_path, monkeypatch):
+    monkeypatch.setenv("ARTIFACTS_BUCKET", "b")
+    monkeypatch.setattr(measure, "instance_info", lambda: {})
+    s3 = FakeS3()
+
+    cli.main(["--mode", "measure", "--params-uri", "s3://b/llm/m/manifest.json", "--run-id", "m3", "--samples", "1",
+              "--presence-penalty", "0", "--temperature", "0.8"], s3=s3, server_factory=FakeServer, workdir=tmp_path)
+
+    payload = FakeServer.instances[-1].payloads[0]
+    assert payload["presence_penalty"] == 0
+    assert payload["temperature"] == 0.8
+    assert payload["top_k"] == 20
+    assert s3.put["runs/m3/steps/generate/measurement.json"]["sampling"]["presence_penalty"] == 0

@@ -32,7 +32,18 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--threads", type=int, default=os.cpu_count() or 4)
     parser.add_argument("--ctx-size", type=int, default=4096)
     parser.add_argument("--seed", type=int, default=20261205)
+    sampling = parser.add_argument_group("losowanie (domyślnie measure.SAMPLING)")
+    sampling.add_argument("--temperature", type=float)
+    sampling.add_argument("--top-p", type=float)
+    sampling.add_argument("--top-k", type=int)
+    sampling.add_argument("--presence-penalty", type=float)
     return parser.parse_args(argv)
+
+
+def sampling_overrides(args: argparse.Namespace) -> dict:
+    values = {"temperature": args.temperature, "top_p": args.top_p, "top_k": args.top_k,
+              "presence_penalty": args.presence_penalty}
+    return {k: v for k, v in values.items() if v is not None}
 
 
 def main(argv: list[str] | None = None, s3=None, server_factory=LlamaServer, workdir: Path | None = None) -> int:
@@ -64,7 +75,8 @@ def main(argv: list[str] | None = None, s3=None, server_factory=LlamaServer, wor
     try:
         with tempfile.TemporaryDirectory(dir=workdir) as tmp:
             measure.run(s3, server_factory, args.params_uri, os.environ["ARTIFACTS_BUCKET"], run_id, args.samples,
-                        args.max_new_tokens, args.threads, args.ctx_size, args.seed, Path(tmp))
+                        args.max_new_tokens, args.threads, args.ctx_size, args.seed, Path(tmp),
+                        sampling=sampling_overrides(args))
     except weights.WeightsIntegrityError as exc:
         event("generator_failed", error_code="WEIGHTS_INTEGRITY", error=str(exc))
         return EXIT_WEIGHTS_INTEGRITY

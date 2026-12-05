@@ -12,8 +12,8 @@ from pathlib import Path
 from . import prompts, weights
 from .log import event
 
-# Zalecenia Qwen3 dla trybu bez rozumowania; ogólne na tyle, że pasują też do innych modeli instruct. Docelowo
-# parametry przychodzą z szablonu (job-params.v1, generate.template.params).
+# Domyślne: zalecenia Qwen3 dla trybu bez rozumowania. W pomiarze nadpisywane flagami CLI (porównanie modeli
+# i wpływu presence_penalty na polską odmianę); docelowo z szablonu (job-params.v1, generate.template.params).
 SAMPLING = {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "min_p": 0.0, "presence_penalty": 1.5}
 
 
@@ -55,7 +55,8 @@ def summarize(samples: list[dict]) -> dict:
 
 
 def run(s3, server_factory, manifest_uri: str, bucket: str, run_id: str, samples: int, max_new_tokens: int,
-        threads: int, ctx_size: int, seed: int, workdir: Path) -> dict:
+        threads: int, ctx_size: int, seed: int, workdir: Path, sampling: dict | None = None) -> dict:
+    sampling = {**SAMPLING, **(sampling or {})}
     started = time.monotonic()
     w = weights.load_manifest(s3, manifest_uri)
     model_path = workdir / "model.gguf"
@@ -74,7 +75,7 @@ def run(s3, server_factory, manifest_uri: str, bucket: str, run_id: str, samples
             response = server.chat({
                 "messages": [{"role": "user", "content": prompt}],
                 "max_tokens": max_new_tokens, "seed": seed + i,
-                "chat_template_kwargs": {"enable_thinking": False}, **SAMPLING,
+                "chat_template_kwargs": {"enable_thinking": False}, **sampling,
             })
             seconds = time.monotonic() - t
             text = response["choices"][0]["message"].get("content") or ""
@@ -108,7 +109,7 @@ def run(s3, server_factory, manifest_uri: str, bucket: str, run_id: str, samples
         "threads": threads,
         "ctx_size": ctx_size,
         "max_new_tokens": max_new_tokens,
-        "sampling": SAMPLING,
+        "sampling": sampling,
         "timings": {"weights_download_and_verify_s": round(download_s, 1), "model_load_s": round(load_s, 1),
                     "total_s": round(time.monotonic() - started, 1)},
         "summary": summarize(results),
