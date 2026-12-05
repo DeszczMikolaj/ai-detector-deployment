@@ -1,3 +1,6 @@
+import urllib.error
+import urllib.request
+
 import pytest
 from botocore.exceptions import ClientError
 
@@ -60,8 +63,27 @@ def test_foreign_key_belongs_to_another_step():
         assert f"/steps/{step}/" not in selftest.foreign_key("r1", step)
 
 
-def test_imds_is_unreachable_outside_aws():
+# Bez prawdziwej sieci: runnery CI (Azure) mają własną usługę metadanych pod 169.254.169.254.
+def test_imds_unreachable_when_connection_fails(monkeypatch):
+    def refuse(request, timeout):
+        raise urllib.error.URLError("connection refused")
+
+    monkeypatch.setattr(urllib.request, "urlopen", refuse)
     assert selftest.imds_reachable(timeout_s=0.2) is False
+
+
+def test_imds_reachable_when_token_is_issued(monkeypatch):
+    class Response:
+        status = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(urllib.request, "urlopen", lambda request, timeout: Response())
+    assert selftest.imds_reachable(timeout_s=0.2) is True
 
 
 def test_cli_self_test_uses_default_run_id(monkeypatch, capsys):
