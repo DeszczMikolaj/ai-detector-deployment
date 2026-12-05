@@ -14,6 +14,7 @@ from .log import event
 
 # Domyślne: zalecenia Qwen3 dla trybu bez rozumowania. W pomiarze nadpisywane flagami CLI (porównanie modeli
 # i wpływu presence_penalty na polską odmianę); docelowo z szablonu (job-params.v1, generate.template.params).
+LENGTH_TOLERANCE = 0.3  # ±30 % od celu — próg do oceny, czy model trzyma zadaną długość
 SAMPLING = {"temperature": 0.7, "top_p": 0.8, "top_k": 20, "min_p": 0.0, "presence_penalty": 1.5}
 
 
@@ -42,6 +43,7 @@ def instance_info() -> dict:
 
 def summarize(samples: list[dict]) -> dict:
     seconds = sorted(s["seconds"] for s in samples)
+    words = [s["words"] for s in samples]
     tps = [s["tokens_per_s"] for s in samples if s["tokens_per_s"]]
     return {
         "samples": len(samples),
@@ -51,6 +53,11 @@ def summarize(samples: list[dict]) -> dict:
         "completion_tokens_mean": round(statistics.mean(s["completion_tokens"] for s in samples), 1),
         "tokens_per_s_mean": round(statistics.mean(tps), 2) if tps else None,
         "thinking_leaks": sum(1 for s in samples if s["thinking_leak"]),
+        "words_mean": round(statistics.mean(words), 1),
+        "words_min": min(words),
+        "words_max": max(words),
+        "within_length_tolerance": sum(1 for s in samples if s["within_length_tolerance"]),
+        "truncated": sum(1 for s in samples if s["finish_reason"] == "length"),
     }
 
 
@@ -90,6 +97,8 @@ def run(s3, server_factory, manifest_uri: str, bucket: str, run_id: str, samples
                 "prompt_tokens_per_s": round(timings["prompt_per_second"], 2) if "prompt_per_second" in timings else None,
                 "finish_reason": response["choices"][0].get("finish_reason"),
                 "thinking_leak": "<think>" in text,
+                "words": len(text.split()),
+                "within_length_tolerance": abs(len(text.split()) - prompts.TARGET_WORDS) <= LENGTH_TOLERANCE * prompts.TARGET_WORDS,
                 "text": text,  # teksty syntetyczne z pomiaru — do oceny jakości, nie dane klientów
             }
             results.append(sample)
@@ -109,6 +118,8 @@ def run(s3, server_factory, manifest_uri: str, bucket: str, run_id: str, samples
         "threads": threads,
         "ctx_size": ctx_size,
         "max_new_tokens": max_new_tokens,
+        "template": prompts.TEMPLATE,
+        "target_words": prompts.TARGET_WORDS,
         "sampling": sampling,
         "timings": {"weights_download_and_verify_s": round(download_s, 1), "model_load_s": round(load_s, 1),
                     "total_s": round(time.monotonic() - started, 1)},

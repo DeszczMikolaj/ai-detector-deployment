@@ -28,7 +28,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--params-uri", default=UNSET)
     parser.add_argument("--run-id", default=UNSET)
     parser.add_argument("--samples", type=int, default=int(os.environ.get("MEASURE_SAMPLES", "10")))
-    parser.add_argument("--max-new-tokens", type=int, default=900)
+    parser.add_argument("--max-new-tokens", type=int, default=2000)
     parser.add_argument("--threads", type=int, default=os.cpu_count() or 4)
     parser.add_argument("--ctx-size", type=int, default=4096)
     parser.add_argument("--seed", type=int, default=20261205)

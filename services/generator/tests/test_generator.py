@@ -88,22 +88,27 @@ def test_measure_writes_report(tmp_path, monkeypatch):
     assert [p["seed"] for p in server.payloads] == [1, 2, 3]
 
 
-def test_summary_counts_thinking_leaks():
-    samples = [{"seconds": 10, "tokens_per_s": 5, "completion_tokens": 100, "thinking_leak": True},
-               {"seconds": 30, "tokens_per_s": 7, "completion_tokens": 300, "thinking_leak": False}]
+def test_summary_counts_thinking_leaks_and_length():
+    samples = [{"seconds": 10, "tokens_per_s": 5, "completion_tokens": 100, "thinking_leak": True, "words": 380,
+                "within_length_tolerance": True, "finish_reason": "stop"},
+               {"seconds": 30, "tokens_per_s": 7, "completion_tokens": 300, "thinking_leak": False, "words": 120,
+                "within_length_tolerance": False, "finish_reason": "length"}]
 
     summary = measure.summarize(samples)
 
     assert summary["seconds_p50"] == 20
     assert summary["seconds_max"] == 30
     assert summary["thinking_leaks"] == 1
+    assert summary["within_length_tolerance"] == 1
+    assert summary["truncated"] == 1
 
 
 def test_prompts_cycle_through_paragraphs():
     texts = prompts.prompts(12)
     assert len(texts) == 12
     assert texts[0] == texts[10]
-    assert texts[0].startswith("Kontynuuj poniższy tekst")
+    assert texts[0].startswith("Napisz felieton")
+    assert "około 400 słów" in texts[0]
 
 
 def test_cli_measure(tmp_path, monkeypatch):
