@@ -1,31 +1,30 @@
-"""Teksty wejściowe pomiaru (PO-05): początki akapitów napisane na potrzeby projektu (bez danych z korpusu).
-Szablon jak w fiksturze job-params.v1 („kontynuacja-akapitu”)."""
+"""Polecenia pomiaru (PO-05): szablon „temat + gatunek + długość” (samodzielny tekst AI do pary z próbką ludzką).
 
-TEMPLATE = "Kontynuuj poniższy tekst w tym samym stylu i rejestrze:\n\n{tekst_poczatku}"
+W M09 temat i gatunek pochodzą ze streszczenia próbki ludzkiej, a długość z jej liczby słów; w pomiarze są wpisane
+ręcznie (syntetyczne, bez danych z korpusu). Cel 400 słów ≈ środek zakresu VALIDATE (300–800 tokenów spaCy).
+"""
 
-PARAGRAPHS = [
-    "W małych miastach jesień zaczyna się zwykle od rynku. Najpierw znikają stoliki przed kawiarniami, potem "
-    "kwiaciarki przenoszą wiadra z astrami pod zadaszenie, a na końcu nawet gołębie wydają się mniej zajęte.",
-    "Rada gminy przyjęła wczoraj uchwałę w sprawie modernizacji oświetlenia ulicznego. Według wstępnych "
-    "szacunków wymiana lamp na energooszczędne pozwoli obniżyć rachunki o blisko jedną trzecią.",
-    "Kiedy po raz pierwszy wszedłem do pracowni dziadka, uderzył mnie zapach żywicy i oleju lnianego. Na półkach "
-    "stały słoiki z gwoździami posortowanymi według długości, a każdy miał ręcznie napisaną etykietę.",
-    "Badania prowadzone w ostatnich latach pokazują, że regularny ruch wpływa nie tylko na kondycję fizyczną, "
-    "lecz także na zdolność koncentracji. Szczególnie wyraźny efekt obserwuje się u osób pracujących przy biurku.",
-    "Przepis na pierogi z kapustą i grzybami przekazywano w naszej rodzinie z pokolenia na pokolenie. Babcia "
-    "zawsze powtarzała, że najważniejsze jest ciasto, które nie może być ani za twarde, ani za klejące.",
-    "Nowa linia kolejowa ma połączyć dwa największe miasta regionu w niecałą godzinę. Inwestycja budzi jednak "
-    "kontrowersje wśród mieszkańców wsi, przez które przebiegać będzie trasa.",
-    "Szanowni Państwo, uprzejmie informujemy, że w związku z pracami konserwacyjnymi w przyszły wtorek budynek "
-    "biblioteki będzie nieczynny. Książki wypożyczone do tego dnia można zwracać w czwartek bez opłat.",
-    "Wspinaczka zimowa wymaga zupełnie innego przygotowania niż letnia. Krótki dzień, niska temperatura i "
-    "zmienne warunki śniegowe sprawiają, że nawet znana trasa potrafi zaskoczyć doświadczonego turystę.",
-    "Sztuczna inteligencja coraz częściej pomaga lekarzom w analizie zdjęć rentgenowskich. Algorytmy potrafią "
-    "wskazać zmiany, które łatwo przeoczyć, ale ostateczna decyzja wciąż należy do człowieka.",
-    "Na jeziorze o świcie panowała zupełna cisza. Mgła unosiła się nisko nad wodą, a jedynym dźwiękiem było "
-    "skrzypienie dulek, kiedy wiosłowaliśmy powoli w stronę wyspy.",
+TEMPLATE = (
+    "Napisz {gatunek} na temat: {temat}\n\n"
+    "Tekst powinien mieć około {slowa} słów. Pisz po polsku, naturalnym stylem właściwym dla tego gatunku. "
+    "Zwróć wyłącznie sam tekst, bez tytułu, wstępu i komentarza."
+)
+
+TARGET_WORDS = 400
+
+TOPICS = [
+    ("felieton do lokalnej gazety", "jak jesień zmienia rytm życia w małym mieście"),
+    ("artykuł prasowy", "rada gminy przyjmuje uchwałę o wymianie oświetlenia ulicznego na energooszczędne"),
+    ("opowiadanie wspomnieniowe w pierwszej osobie", "pierwsza wizyta w stolarskiej pracowni dziadka"),
+    ("tekst popularnonaukowy", "wpływ regularnego ruchu na koncentrację osób pracujących przy biurku"),
+    ("wpis na blogu kulinarnym", "rodzinny przepis na pierogi z kapustą i grzybami"),
+    ("artykuł prasowy", "spór mieszkańców wsi o przebieg nowej linii kolejowej"),
+    ("oficjalny komunikat dla czytelników", "czasowe zamknięcie biblioteki z powodu prac konserwacyjnych"),
+    ("poradnik dla turystów", "przygotowanie do pierwszej zimowej wycieczki w wysokie góry"),
+    ("artykuł publicystyczny", "rola sztucznej inteligencji w analizie zdjęć rentgenowskich"),
+    ("opowiadanie", "poranny rejs łodzią po zamglonym jeziorze"),
 ]
 
 
-def prompts(n: int) -> list[str]:
-    return [TEMPLATE.format(tekst_poczatku=PARAGRAPHS[i % len(PARAGRAPHS)]) for i in range(n)]
+def prompts(n: int, words: int = TARGET_WORDS) -> list[str]:
+    return [TEMPLATE.format(gatunek=g, temat=t, slowa=words) for g, t in (TOPICS[i % len(TOPICS)] for i in range(n))]

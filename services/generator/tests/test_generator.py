@@ -88,22 +88,27 @@ def test_measure_writes_report(tmp_path, monkeypatch):
     assert [p["seed"] for p in server.payloads] == [1, 2, 3]
 
 
-def test_summary_counts_thinking_leaks():
-    samples = [{"seconds": 10, "tokens_per_s": 5, "completion_tokens": 100, "thinking_leak": True},
-               {"seconds": 30, "tokens_per_s": 7, "completion_tokens": 300, "thinking_leak": False}]
+def test_summary_counts_thinking_leaks_and_length():
+    samples = [{"seconds": 10, "tokens_per_s": 5, "completion_tokens": 100, "thinking_leak": True, "words": 380,
+                "within_length_tolerance": True, "finish_reason": "stop"},
+               {"seconds": 30, "tokens_per_s": 7, "completion_tokens": 300, "thinking_leak": False, "words": 120,
+                "within_length_tolerance": False, "finish_reason": "length"}]
 
     summary = measure.summarize(samples)
 
     assert summary["seconds_p50"] == 20
     assert summary["seconds_max"] == 30
     assert summary["thinking_leaks"] == 1
+    assert summary["within_length_tolerance"] == 1
+    assert summary["truncated"] == 1
 
 
 def test_prompts_cycle_through_paragraphs():
     texts = prompts.prompts(12)
     assert len(texts) == 12
     assert texts[0] == texts[10]
-    assert texts[0].startswith("Kontynuuj poniższy tekst")
+    assert texts[0].startswith("Napisz felieton")
+    assert "około 400 słów" in texts[0]
 
 
 def test_cli_measure(tmp_path, monkeypatch):
@@ -150,3 +155,18 @@ def test_cli_self_test(monkeypatch):
     monkeypatch.setenv("ARTIFACTS_BUCKET", "b")
     assert cli.main(["--mode", "self-test"], s3=DenyForeignS3()) == 0
     assert cli.main(["--mode", "self-test"], s3=DenyForeignS3(deny=False)) == 1
+
+
+def test_cli_sampling_flags_reach_request_and_report(tmp_path, monkeypatch):
+    monkeypatch.setenv("ARTIFACTS_BUCKET", "b")
+    monkeypatch.setattr(measure, "instance_info", lambda: {})
+    s3 = FakeS3()
+
+    cli.main(["--mode", "measure", "--params-uri", "s3://b/llm/m/manifest.json", "--run-id", "m3", "--samples", "1",
+              "--presence-penalty", "0", "--temperature", "0.8"], s3=s3, server_factory=FakeServer, workdir=tmp_path)
+
+    payload = FakeServer.instances[-1].payloads[0]
+    assert payload["presence_penalty"] == 0
+    assert payload["temperature"] == 0.8
+    assert payload["top_k"] == 20
+    assert s3.put["runs/m3/steps/generate/measurement.json"]["sampling"]["presence_penalty"] == 0

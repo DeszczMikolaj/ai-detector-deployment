@@ -18,7 +18,9 @@ aws batch submit-job --job-name measure-qwen3-8b --job-queue ai-text-detector-sp
 
 Wynik: `runs/<run_id>/steps/generate/measurement.json` — typ instancji i CPU, czas pobrania i weryfikacji wag,
 ładowania modelu, dla każdej z 10 próbek tokeny, tokeny/s i sekundy, podsumowanie (średnia, mediana, maksimum,
-wycieki `<think>`). Teksty wejściowe: `detector_generator/prompts.py` (syntetyczne, bez danych z korpusu).
+wycieki `<think>`, liczba słów względem celu 400 ±30 %, ucięcia). Szablon „temat + gatunek + długość”, tematy
+syntetyczne w `detector_generator/prompts.py`. Losowanie: `--temperature`, `--top-p`, `--top-k`, `--presence-penalty`
+(domyślnie zalecenia Qwen3), przekazywane przez `--container-overrides`.
 
 ## Testy
 
