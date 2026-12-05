@@ -41,3 +41,13 @@ output "worker_job_definitions" {
   description = "Definicje zadań etapów pipeline'u (nazwa:rewizja); puste, dopóki nie ma worker_image_tag."
   value       = { for k, d in aws_batch_job_definition.worker : k => "${d.name}:${d.revision}" }
 }
+
+output "job_events_queue_url" {
+  description = "Kolejka SQS job-events: zmiany stanu jobów Batch (EventBridge) i postęp workerów (#40)."
+  value       = aws_sqs_queue.job_events.url
+}
+
+output "job_events_dlq_url" {
+  description = "DLQ kolejki job-events (alarm ai-text-detector-job-events-dlq-not-empty)."
+  value       = aws_sqs_queue.job_events_dlq.url
+}

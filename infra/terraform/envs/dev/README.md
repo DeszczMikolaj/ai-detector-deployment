@@ -146,6 +146,19 @@ Ponowienie tylko po przerwaniu instancji Spot (`Host EC2*`); błąd kodu kończy
 
 **Self-test** (rola pisze tylko do swojego prefiksu; dostęp do IMDS tylko raportowany) — polecenia w `services/worker/README.md`. Oczekiwany wynik: job `SUCCEEDED`, w logu `selftest_passed` (i `selftest_imds_reachable_warning`), w S3 tylko `runs/selftest/steps/<etap>/selftest.json`.
 
+### Zdarzenia jobów (`events.tf`, #40)
+- **SQS `ai-text-detector-job-events`** (retencja 14 dni, long polling 20 s, SSE): zmiany stanu jobów z naszych kolejek (reguła EventBridge `ai-text-detector-batch-job-state`, surowe zdarzenie `source = aws.batch`) i postęp workerów (`source = worker`, `JOB_EVENTS_QUEUE_URL` w definicjach zadań). Format: `contracts/pipeline/job-event.v1.schema.json`. Konsument: admin-api (R. Rubaszek), deduplikacja po `event_id`.
+- **DLQ `ai-text-detector-job-events-dlq`**: po 5 nieudanych przetworzeniach albo gdy EventBridge nie dostarczy zdarzenia.
+- **Alarmy** (bez powiadomień — stan w konsoli CloudWatch → Alarms):
+  - `ai-text-detector-job-events-dlq-not-empty` — wiadomości w DLQ,
+  - `ai-text-detector-batch-job-stuck` — job anulowany po 15 min w `RUNNABLE` (przyczyna `CAPACITY:…`/`MISCONFIGURATION:…`); szczegóły w logu `/aws/events/ai-text-detector-batch-job-stuck`.
+
+Podgląd zdarzeń (bez usuwania — wiadomość wraca do kolejki po 60 s):
+```powershell
+$q = terraform -chdir=infra\terraform\envs\dev output -raw job_events_queue_url
+aws sqs receive-message --queue-url $q --max-number-of-messages 10 --wait-time-seconds 10 --query "Messages[].Body" --output text
+```
+
 Sprawdzenie po wdrożeniu (oba środowiska `VALID`, kolejki `ENABLED`, zero instancji):
 ```powershell
 aws batch describe-compute-environments --query "computeEnvironments[].[computeEnvironmentName,status,state,computeResources.desiredvCpus]" --output table
