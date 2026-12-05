@@ -132,3 +132,31 @@ variable "batch_runnable_timeout_s" {
   type        = number
   default     = 900
 }
+
+variable "worker_image_tag" {
+  description = <<-EOT
+    Tag obrazu workera pipeline'u w ECR (ai-text-detector/worker). Dopóki null, definicje zadań Batch nie są
+    tworzone — najpierw powstaje repozytorium, do którego CI wypycha obraz (#39). W CI ustalany z aktywnej
+    definicji zadania albo z nowego buildu.
+  EOT
+  type        = string
+  default     = null
+}
+
+variable "batch_root_volume_gb" {
+  description = "Dysk instancji Batch (GB): obrazy Dockera, wagi LLM (~7 GB na model) i pliki robocze etapów."
+  type        = number
+  default     = 50
+}
+
+variable "batch_train_timeout_s" {
+  description = "Limit czasu etapu TRAIN (s). WF-P-13 / U-12 — do korekty po pomiarach."
+  type        = number
+  default     = 3600
+}
+
+variable "batch_evaluate_timeout_s" {
+  description = "Limit czasu etapu EVALUATE (s). WF-P-13 / U-12 — do korekty po pomiarach."
+  type        = number
+  default     = 3600
+}

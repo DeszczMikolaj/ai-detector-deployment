@@ -1,5 +1,5 @@
 # Wdrożenie envs/dev po merge'u do main (albo ręcznie: Actions → Deploy → Run workflow).
-#   1. build i push obrazu inference (tylko gdy zmienił się jego kod; tag = SHA commita),
+#   1. build i push obrazów inference i workera pipeline'u (tylko gdy zmienił się ich kod; tag = SHA commita),
 #   2. terraform plan → bezpiecznik (nic nie może być usuwane) → apply (Terraform nie publikuje wersji — ADR-0023),
 #   3. wydanie, gdy obraz jest nowy albo apply zmienił konfigurację funkcji: scripts/deploy_inference.py --image-tag
 #      (publikacja wersji, rozgrzanie, test dymny, alias champion) — przejściowo, docelowo admin-api (#36),
@@ -12,6 +12,7 @@ on:
     branches: [main]
     paths:
       - "services/inference/**"
+      - "services/worker/**"
       - "packages/features/**"
       - "infra/terraform/envs/**"
       - "scripts/deploy_inference.py"
@@ -20,6 +21,10 @@ on:
     inputs:
       build_image:
         description: "Zbuduj obraz z bieżącego commita (inaczej zostaje obraz obecnego championa)"
+        type: boolean
+        default: false
+      build_worker:
+        description: "Zbuduj obraz workera pipeline'u z bieżącego commita (inaczej zostaje obraz z definicji zadań)"
         type: boolean
         default: false
 
@@ -37,6 +42,7 @@ env:
   TF_DIR: infra/terraform/envs/dev
   LAMBDA_FUNCTION: ai-text-detector-inference
   ECR_REPOSITORY: ai-text-detector/inference
+  WORKER_ECR_REPOSITORY: ai-text-detector/worker
 
 jobs:
   deploy:
@@ -134,6 +140,63 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      # Obraz workera pipeline'u (#39): bieżący tag z aktywnej definicji zadania, nowy przy zmianie kodu workera.
+      # Wdrożenie dwuetapowe: dopóki nie ma repozytorium ECR, obrazu nie budujemy (repozytorium tworzy ten apply).
+      - name: Obraz workera — tag
+        id: worker
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          BUILD_INPUT: ${{ inputs.build_worker }}
+        run: |
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            build="$BUILD_INPUT"
+          elif git diff --quiet "$BEFORE" "$GITHUB_SHA" -- services/worker packages/features; then
+            build=false
+          else
+            build=true
+          fi
+          uri=$(aws batch describe-job-definitions --job-definition-name ai-text-detector-validate --status ACTIVE \
+                  --query 'sort_by(jobDefinitions, &revision)[-1].containerProperties.image' --output text 2>/dev/null || true)
+          current=""
+          if [ -n "$uri" ] && [ "$uri" != "None" ]; then current="${uri##*:}"; fi
+          if [ "$build" = "true" ] && ! aws ecr describe-repositories --repository-names "$WORKER_ECR_REPOSITORY" >/dev/null 2>&1; then
+            echo "::notice::Repozytorium $WORKER_ECR_REPOSITORY powstanie w tym apply — uruchom wdrożenie ponownie z build_worker=true."
+            build=false
+          fi
+          tag="$current"
+          push=false
+          if [ "$build" = "true" ]; then
+            tag="${GITHUB_SHA::7}"
+            if ! aws ecr describe-images --repository-name "$WORKER_ECR_REPOSITORY" --image-ids imageTag="$tag" >/dev/null 2>&1; then
+              push=true
+            fi
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "push=$push" >> "$GITHUB_OUTPUT"
+          echo "Obraz workera: ${tag:-brak (definicje zadań nie powstaną)}, push: $push"
+
+      - name: Logowanie do ECR (worker)
+        if: steps.worker.outputs.push == 'true'
+        id: ecr-worker
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - uses: docker/setup-buildx-action@v3
+        if: steps.worker.outputs.push == 'true'
+
+      - name: Build i push obrazu workera
+        if: steps.worker.outputs.push == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: services/worker/Dockerfile
+          platforms: linux/amd64
+          provenance: false
+          push: true
+          tags: ${{ steps.ecr-worker.outputs.registry }}/${{ env.WORKER_ECR_REPOSITORY }}:${{ steps.worker.outputs.tag }}
+          cache-from: type=gha,scope=worker
+          cache-to: type=gha,mode=max,scope=worker
+
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: "~1.16.0"
@@ -143,11 +206,14 @@ jobs:
       # Terraform już nie zmienia (ignore_changes, ADR-0023), więc nowy tag nie daje diffu.
       - name: terraform plan
         id: plan
+        env:
+          WORKER_TAG: ${{ steps.worker.outputs.tag }}
         run: |
           set -o pipefail
           terraform -chdir="$TF_DIR" init -input=false
           terraform -chdir="$TF_DIR" plan -input=false -no-color -lock-timeout=120s \
-            -var "inference_image_tag=${{ steps.image.outputs.tag }}" -out tfplan | tee plan.log
+            -var "inference_image_tag=${{ steps.image.outputs.tag }}" \
+            ${WORKER_TAG:+-var "worker_image_tag=$WORKER_TAG"} -out tfplan | tee plan.log
           summary=$(grep -E '^(Plan:|No changes\.)' plan.log | tail -1 || true)
           echo "summary=${summary:-tylko outputy}" >> "$GITHUB_OUTPUT"
           # Czy apply zmieni konfigurację $LATEST (pamięć, timeout, zmienne)? Wtedy trzeba wydać nową wersję.
@@ -250,6 +316,8 @@ jobs:
         env:
           TAG: ${{ steps.image.outputs.tag }}
           PUSHED: ${{ steps.image.outputs.push }}
+          WORKER_TAG: ${{ steps.worker.outputs.tag }}
+          WORKER_PUSHED: ${{ steps.worker.outputs.push }}
           SUMMARY: ${{ steps.plan.outputs.summary }}
           BEFORE: ${{ steps.versions.outputs.before }}
           AFTER: ${{ steps.after.outputs.after }}
@@ -264,6 +332,7 @@ jobs:
             echo "| | |"
             echo "|---|---|"
             echo "| Obraz | \`$TAG\` $([ "$PUSHED" = "true" ] && echo '(nowy)' || echo '(istniejący)') |"
+            echo "| Obraz workera | \`${WORKER_TAG:-—}\` $([ "$WORKER_PUSHED" = "true" ] && echo '(nowy)') |"
             echo "| Terraform | ${SUMMARY:-—} |"
             echo "| Model | ${MODEL:-—} |"
             echo "| Alias \`champion\` | ${BEFORE:-?} → ${AFTER:-?} $([ "$PROMOTE" = "skipped" ] && echo '(bez wydania)') |"
