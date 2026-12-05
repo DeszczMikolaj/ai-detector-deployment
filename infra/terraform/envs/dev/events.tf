@@ -118,8 +118,10 @@ resource "aws_cloudwatch_metric_alarm" "job_events_dlq" {
 }
 
 # Batch nie ma metryki „czas w RUNNABLE”, ale kolejki anulują job zablokowany tam ponad batch_runnable_timeout_s
-# (job_state_time_limit_action, batch.tf) z przyczyną CAPACITY:… albo MISCONFIGURATION:…. Ta reguła łapie takie
-# anulowania; alarm patrzy na liczbę dopasowań, a log grupy pokazuje, których jobów dotyczyły.
+# (job_state_time_limit_action, batch.tf). Batch zapisuje wtedy statusReason w postaci
+#   "Canceled by JobStateTimeLimit action due to reason: MISCONFIGURATION:COMPUTE_ENVIRONMENT_MAX_RESOURCE"
+# (albo z CAPACITY:…), więc dopasowanie idzie po stałym początku tego tekstu — łapie oba powody. Alarm patrzy na
+# liczbę dopasowań, a log grupy pokazuje, których jobów dotyczyły.
 resource "aws_cloudwatch_event_rule" "batch_job_stuck" {
   name        = "${var.project}-batch-job-stuck"
   description = "Jobs cancelled after being stuck in RUNNABLE (capacity or misconfiguration)"
@@ -130,7 +132,7 @@ resource "aws_cloudwatch_event_rule" "batch_job_stuck" {
     detail = {
       jobQueue     = [for q in aws_batch_job_queue.workers : q.arn]
       status       = ["FAILED"]
-      statusReason = [{ prefix = "CAPACITY:" }, { prefix = "MISCONFIGURATION:" }]
+      statusReason = [{ prefix = "Canceled by JobStateTimeLimit action" }]
     }
   })
 }
