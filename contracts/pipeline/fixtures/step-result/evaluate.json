@@ -1,0 +1,24 @@
+{
+  "schema_version": "1.0",
+  "run_id": 42,
+  "step_attempt": 1,
+  "image_digest": "sha256:aa962c5f0870a5523b57b99c31cb977cc3fe93bf9287d186b0dcb6989c9c9906",
+  "git_commit": "16e6ed9bd24ddf1ab9071aac6de2a4b7dbfdbe90",
+  "step": "EVALUATE",
+  "chunk_index": 0,
+  "aws_job_id": "b1f0c7e2-6666-4c8e-9a1e-000000000006",
+  "started_at": "2026-12-10T10:33:00Z",
+  "finished_at": "2026-12-10T10:41:44Z",
+  "counts": {
+    "total": 0,
+    "ok": 0,
+    "failed": 0
+  },
+  "evaluate": {
+    "report": {
+      "uri": "s3://ai-text-detector-artifacts-example/runs/42/evaluate/report.json",
+      "sha256": "e4ff9123b58e15877f0c2228d6efc9e091567489c5774cebb424d5c8261661fd"
+    },
+    "promotable": true
+  }
+}
