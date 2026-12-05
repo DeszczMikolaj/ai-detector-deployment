@@ -19,7 +19,9 @@ RUN pip3 install --no-cache-dir --break-system-packages -r /opt/generator/requir
 
 COPY services/generator/detector_generator/ /opt/generator/detector_generator/
 
-ENV PYTHONPATH=/opt/generator \
+# Biblioteki llama.cpp leżą obok binarki w /app; obraz bazowy znajduje je tylko przy WORKDIR /app.
+ENV LD_LIBRARY_PATH=/app \
+    PYTHONPATH=/opt/generator \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
 
