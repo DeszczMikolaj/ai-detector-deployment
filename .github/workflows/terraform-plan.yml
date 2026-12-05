@@ -79,6 +79,17 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "Obraz workera: ${uri:-brak definicji zadań}"
 
+      # Obraz GENERATE (llama.cpp, #44): tag tylko, gdy definicja generate używa już repozytorium generatora.
+      - name: Tag obrazu generatora
+        id: generator
+        run: |
+          uri=$(aws batch describe-job-definitions --job-definition-name ai-text-detector-generate --status ACTIVE \
+                  --query 'sort_by(jobDefinitions, &revision)[-1].containerProperties.image' --output text 2>/dev/null || true)
+          tag=""
+          case "$uri" in */ai-text-detector/generator:*) tag="${uri##*:}";; esac
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Obraz generatora: ${tag:-brak (generate na obrazie workera)}"
+
       - name: terraform init
         run: terraform -chdir="$TF_DIR" init -input=false
 
@@ -86,11 +97,13 @@ jobs:
         id: plan
         env:
           WORKER_TAG: ${{ steps.worker.outputs.tag }}
+          GENERATOR_TAG: ${{ steps.generator.outputs.tag }}
         run: |
           set -o pipefail
           terraform -chdir="$TF_DIR" plan -input=false -no-color -lock-timeout=60s \
             -var "inference_image_tag=${{ steps.image.outputs.tag }}" \
-            ${WORKER_TAG:+-var "worker_image_tag=$WORKER_TAG"} -out tfplan | tee plan.log
+            ${WORKER_TAG:+-var "worker_image_tag=$WORKER_TAG"} \
+            ${GENERATOR_TAG:+-var "generator_image_tag=$GENERATOR_TAG"} -out tfplan | tee plan.log
           terraform -chdir="$TF_DIR" show -no-color tfplan > plan.txt
           # Gdy zmieniają się tylko outputy, Terraform nie wypisuje ani "Plan:", ani "No changes.".
           summary=$(grep -E '^(Plan:|No changes\.)' plan.log | tail -1 || true)

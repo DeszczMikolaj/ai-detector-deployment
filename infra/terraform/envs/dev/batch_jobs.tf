@@ -10,6 +10,11 @@
 locals {
   worker_enabled = var.worker_image_tag != null
 
+  # GENERATE ma własny obraz z llama.cpp (services/generator, #44); dopóki go nie ma — obraz workera.
+  worker_image    = "${aws_ecr_repository.worker.repository_url}:${coalesce(var.worker_image_tag, "none")}"
+  generator_image = var.generator_image_tag == null ? null : "${aws_ecr_repository.generator.repository_url}:${var.generator_image_tag}"
+  step_images     = { for k in keys(local.worker_steps) : k => (k == "generate" && local.generator_image != null ? local.generator_image : local.worker_image) }
+
   # Ponowienia tylko po przerwaniu instancji Spot (statusReason "Host EC2 (instance i-…) terminated."); błąd
   # w kodzie etapu kończy job od razu (tab. 26). attempts = łączna liczba prób.
   worker_steps = {
@@ -104,6 +109,24 @@ resource "aws_ecr_repository" "worker" {
   encryption_configuration {
     encryption_type = "AES256"
   }
+}
+
+resource "aws_ecr_repository" "generator" {
+  name                 = "${var.project}/generator"
+  image_tag_mutability = "IMMUTABLE"
+
+  image_scanning_configuration {
+    scan_on_push = true
+  }
+
+  encryption_configuration {
+    encryption_type = "AES256"
+  }
+}
+
+resource "aws_ecr_lifecycle_policy" "generator" {
+  repository = aws_ecr_repository.generator.name
+  policy     = aws_ecr_lifecycle_policy.worker.policy
 }
 
 resource "aws_ecr_lifecycle_policy" "worker" {
@@ -254,7 +277,7 @@ resource "aws_batch_job_definition" "worker" {
   }
 
   container_properties = jsonencode({
-    image      = "${aws_ecr_repository.worker.repository_url}:${var.worker_image_tag}"
+    image      = local.step_images[each.key]
     command    = ["--step", each.key, "--mode", "Ref::mode", "--params-uri", "Ref::params_uri", "--run-id", "Ref::run_id"]
     jobRoleArn = aws_iam_role.worker[each.key].arn
     resourceRequirements = [

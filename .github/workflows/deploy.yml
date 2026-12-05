@@ -13,6 +13,7 @@ on:
     paths:
       - "services/inference/**"
       - "services/worker/**"
+      - "services/generator/**"
       - "packages/features/**"
       - "infra/terraform/envs/**"
       - "scripts/deploy_inference.py"
@@ -25,6 +26,10 @@ on:
         default: false
       build_worker:
         description: "Zbuduj obraz workera pipeline'u z bieżącego commita (inaczej zostaje obraz z definicji zadań)"
+        type: boolean
+        default: false
+      build_generator:
+        description: "Zbuduj obraz GENERATE (llama.cpp) z bieżącego commita"
         type: boolean
         default: false
 
@@ -43,6 +48,7 @@ env:
   LAMBDA_FUNCTION: ai-text-detector-inference
   ECR_REPOSITORY: ai-text-detector/inference
   WORKER_ECR_REPOSITORY: ai-text-detector/worker
+  GENERATOR_ECR_REPOSITORY: ai-text-detector/generator
 
 jobs:
   deploy:
@@ -197,6 +203,62 @@ jobs:
           cache-from: type=gha,scope=worker
           cache-to: type=gha,mode=max,scope=worker
 
+      # Obraz GENERATE (#44): jak worker, ale tag bieżący tylko z definicji generate opartej już na tym repozytorium.
+      - name: Obraz generatora — tag
+        id: generator
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          BUILD_INPUT: ${{ inputs.build_generator }}
+        run: |
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            build="$BUILD_INPUT"
+          elif git diff --quiet "$BEFORE" "$GITHUB_SHA" -- services/generator; then
+            build=false
+          else
+            build=true
+          fi
+          uri=$(aws batch describe-job-definitions --job-definition-name ai-text-detector-generate --status ACTIVE \
+                  --query 'sort_by(jobDefinitions, &revision)[-1].containerProperties.image' --output text 2>/dev/null || true)
+          current=""
+          case "$uri" in */ai-text-detector/generator:*) current="${uri##*:}";; esac
+          if [ "$build" = "true" ] && ! aws ecr describe-repositories --repository-names "$GENERATOR_ECR_REPOSITORY" >/dev/null 2>&1; then
+            echo "::notice::Repozytorium $GENERATOR_ECR_REPOSITORY powstanie w tym apply — uruchom wdrożenie ponownie z build_generator=true."
+            build=false
+          fi
+          tag="$current"
+          push=false
+          if [ "$build" = "true" ]; then
+            tag="${GITHUB_SHA::7}"
+            if ! aws ecr describe-images --repository-name "$GENERATOR_ECR_REPOSITORY" --image-ids imageTag="$tag" >/dev/null 2>&1; then
+              push=true
+            fi
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "push=$push" >> "$GITHUB_OUTPUT"
+          echo "Obraz generatora: ${tag:-brak (generate na obrazie workera)}, push: $push"
+
+      - name: Logowanie do ECR (generator)
+        if: steps.generator.outputs.push == 'true'
+        id: ecr-generator
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - uses: docker/setup-buildx-action@v3
+        if: steps.generator.outputs.push == 'true'
+
+      - name: Build i push obrazu generatora
+        if: steps.generator.outputs.push == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: services/generator/Dockerfile
+          platforms: linux/amd64
+          provenance: false
+          push: true
+          tags: ${{ steps.ecr-generator.outputs.registry }}/${{ env.GENERATOR_ECR_REPOSITORY }}:${{ steps.generator.outputs.tag }}
+          cache-from: type=gha,scope=generator
+          cache-to: type=gha,mode=max,scope=generator
+
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: "~1.16.0"
@@ -208,12 +270,14 @@ jobs:
         id: plan
         env:
           WORKER_TAG: ${{ steps.worker.outputs.tag }}
+          GENERATOR_TAG: ${{ steps.generator.outputs.tag }}
         run: |
           set -o pipefail
           terraform -chdir="$TF_DIR" init -input=false
           terraform -chdir="$TF_DIR" plan -input=false -no-color -lock-timeout=120s \
             -var "inference_image_tag=${{ steps.image.outputs.tag }}" \
-            ${WORKER_TAG:+-var "worker_image_tag=$WORKER_TAG"} -out tfplan | tee plan.log
+            ${WORKER_TAG:+-var "worker_image_tag=$WORKER_TAG"} \
+            ${GENERATOR_TAG:+-var "generator_image_tag=$GENERATOR_TAG"} -out tfplan | tee plan.log
           summary=$(grep -E '^(Plan:|No changes\.)' plan.log | tail -1 || true)
           echo "summary=${summary:-tylko outputy}" >> "$GITHUB_OUTPUT"
           # Czy apply zmieni konfigurację $LATEST (pamięć, timeout, zmienne)? Wtedy trzeba wydać nową wersję.
@@ -318,6 +382,8 @@ jobs:
           PUSHED: ${{ steps.image.outputs.push }}
           WORKER_TAG: ${{ steps.worker.outputs.tag }}
           WORKER_PUSHED: ${{ steps.worker.outputs.push }}
+          GENERATOR_TAG: ${{ steps.generator.outputs.tag }}
+          GENERATOR_PUSHED: ${{ steps.generator.outputs.push }}
           SUMMARY: ${{ steps.plan.outputs.summary }}
           BEFORE: ${{ steps.versions.outputs.before }}
           AFTER: ${{ steps.after.outputs.after }}
@@ -333,6 +399,7 @@ jobs:
             echo "|---|---|"
             echo "| Obraz | \`$TAG\` $([ "$PUSHED" = "true" ] && echo '(nowy)' || echo '(istniejący)') |"
             echo "| Obraz workera | \`${WORKER_TAG:-—}\` $([ "$WORKER_PUSHED" = "true" ] && echo '(nowy)') |"
+            echo "| Obraz generatora | \`${GENERATOR_TAG:-—}\` $([ "$GENERATOR_PUSHED" = "true" ] && echo '(nowy)') |"
             echo "| Terraform | ${SUMMARY:-—} |"
             echo "| Model | ${MODEL:-—} |"
             echo "| Alias \`champion\` | ${BEFORE:-?} → ${AFTER:-?} $([ "$PROMOTE" = "skipped" ] && echo '(bez wydania)') |"

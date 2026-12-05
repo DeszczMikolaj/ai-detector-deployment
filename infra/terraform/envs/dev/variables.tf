@@ -160,3 +160,12 @@ variable "batch_evaluate_timeout_s" {
   type        = number
   default     = 3600
 }
+
+variable "generator_image_tag" {
+  description = <<-EOT
+    Tag obrazu GENERATE z llama.cpp w ECR (ai-text-detector/generator, #44). Dopóki null, definicja zadania
+    generate używa obrazu workera. W CI ustalany z aktywnej definicji zadania generate albo z nowego buildu.
+  EOT
+  type        = string
+  default     = null
+}
