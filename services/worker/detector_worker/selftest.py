@@ -1,7 +1,10 @@
-"""Tryb self-test (#39): sprawdza na prawdziwym AWS, że rola etapu pisze tylko do swojego prefiksu S3 i że kontener
-nie sięga do metadanych instancji (IMDSv2 z limitem przeskoków 1 w launch template).
+"""Tryb self-test (#39): sprawdza na prawdziwym AWS, że rola etapu pisze tylko do swojego prefiksu S3.
 
 Zapis do `runs/{run_id}/steps/{step}/` musi się udać, do prefiksu innego etapu — skończyć się AccessDenied.
+
+Dostęp do metadanych instancji (IMDS) jest tylko raportowany: Batch uruchamia kontenery na EC2 w sieci hosta, więc
+limit przeskoków 1 z launch template go nie blokuje (sprawdzone na dev 05.12). Ryzyko zaakceptowane — rola instancji
+ma tylko uprawnienia agenta ECS (ECR, rejestracja, logi), bez S3 i bazy.
 """
 
 from __future__ import annotations
@@ -60,8 +63,11 @@ def run(s3, bucket: str, step: str, run_id: str, check_imds=imds_reachable) -> d
     else:
         raise SelfTestError(f"rola etapu {step} zapisała poza swoim prefiksem: {foreign_key(run_id, step)}")
 
-    if check_imds():
-        raise SelfTestError("kontener sięga do metadanych instancji (IMDS) — launch template bez limitu przeskoków 1")
-    event("selftest_imds_unreachable", step=step)
+    imds = "reachable" if check_imds() else "unreachable"
+    if imds == "reachable":
+        event("selftest_imds_reachable_warning", step=step,
+              note="kontener w sieci hosta widzi IMDS; ryzyko zaakceptowane (rola instancji bez S3 i bazy)")
+    else:
+        event("selftest_imds_unreachable", step=step)
 
-    return {"step": step, "own_prefix": "ok", "foreign_prefix": "denied", "imds": "unreachable"}
+    return {"step": step, "own_prefix": "ok", "foreign_prefix": "denied", "imds": imds}

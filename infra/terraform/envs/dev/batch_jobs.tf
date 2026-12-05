@@ -59,8 +59,9 @@ locals {
 }
 
 # ---------- launch template instancji Batch ----------
-# IMDSv2 z limitem przeskoków 1: kontenery nie sięgają do metadanych instancji (ani roli instancji) —
-# poświadczenia dostają wyłącznie z roli swojego etapu przez agenta ECS. Dysk na obrazy, wagi LLM i pliki robocze.
+# IMDSv2 (tylko z tokenem) z limitem przeskoków 1. Uwaga: Batch uruchamia kontenery w sieci hosta, więc limit NIE
+# odcina kontenerów od IMDS (sprawdzone self-testem 05.12) — ryzyko zaakceptowane, opis w services/worker/README.md.
+# Poświadczenia do S3 kontener bierze z roli etapu (agent ECS). Dysk na obrazy, wagi LLM i pliki robocze.
 
 resource "aws_launch_template" "batch_workers" {
   name                   = "${var.project}-batch-workers"

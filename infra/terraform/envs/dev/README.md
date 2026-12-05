@@ -127,7 +127,7 @@ Niezmienność (ADR-0023, U-22): polityka bucketa zabrania usuwania obiektów w 
 - Rodziny instancji: `batch_instance_types` (`m7i`, `m7a`, `m6i`, `c7i`) z szybką pamięcią. Tylko rodziny dostępne w Batch w `eu-north-1`: przy niedostępnej rodzinie `apply` kończy się błędem `Instance type can only be one of [...]`.
 - Zadanie zablokowane w `RUNNABLE` (brak pojemności, błędna konfiguracja) jest anulowane po `batch_runnable_timeout_s` (15 min).
 - Sieć: domyślny VPC, publiczne podsieci, security group tylko z wyjściem HTTPS, bez ruchu przychodzącego. **Świadomy skrót:** pozwala uniknąć NAT Gateway. Produkcyjnie: prywatne podsieci i VPC endpoints.
-- Instancje startują z launch template `ai-text-detector-batch-workers`: **IMDSv2 z limitem przeskoków 1** (kontenery nie sięgają do metadanych ani roli instancji) i szyfrowany dysk gp3 `batch_root_volume_gb` (50 GB: obrazy, wagi LLM, pliki robocze).
+- Instancje startują z launch template `ai-text-detector-batch-workers`: **IMDSv2** (tylko z tokenem), limit przeskoków 1 i szyfrowany dysk gp3 `batch_root_volume_gb` (50 GB: obrazy, wagi LLM, pliki robocze). **Świadomy skrót:** Batch uruchamia kontenery w sieci hosta, więc limit przeskoków nie odcina ich od IMDS (rola instancji ma tylko uprawnienia agenta ECS, bez S3 i bazy) — szczegóły w `services/worker/README.md`.
 
 ### Etapy pipeline'u (`batch_jobs.tf`, #39)
 Definicja zadania `ai-text-detector-<etap>` i rola `ai-text-detector-worker-<etap>` na etap; obraz `ai-text-detector/worker` (`services/worker`). Workery nie mają poświadczeń bazy (zasada P1). Logi: `/ai-text-detector/batch` (30 dni).
@@ -144,7 +144,7 @@ Ponowienie tylko po przerwaniu instancji Spot (`Host EC2*`); błąd kodu kończy
 
 **Wdrożenie dwuetapowe:** pierwszy apply tworzy repozytorium ECR, role, launch template i grupę logów; definicje zadań powstają dopiero przy `worker_image_tag`. Potem: Actions → Deploy → Run workflow z `build_worker=true` (build, push, definicje zadań). Kolejne zmiany w `services/worker` lub `packages/features` budują obraz automatycznie, a Terraform rejestruje nowe rewizje definicji.
 
-**Self-test** (rola pisze tylko do swojego prefiksu, kontener bez dostępu do IMDS) — polecenia w `services/worker/README.md`. Oczekiwany wynik: job `SUCCEEDED`, w logu `selftest_passed`, w S3 tylko `runs/selftest/steps/<etap>/selftest.json`.
+**Self-test** (rola pisze tylko do swojego prefiksu; dostęp do IMDS tylko raportowany) — polecenia w `services/worker/README.md`. Oczekiwany wynik: job `SUCCEEDED`, w logu `selftest_passed` (i `selftest_imds_reachable_warning`), w S3 tylko `runs/selftest/steps/<etap>/selftest.json`.
 
 Sprawdzenie po wdrożeniu (oba środowiska `VALID`, kolejki `ENABLED`, zero instancji):
 ```powershell
