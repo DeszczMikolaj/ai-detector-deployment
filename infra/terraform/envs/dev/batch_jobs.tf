@@ -193,6 +193,23 @@ data "aws_iam_policy_document" "worker" {
   }
 }
 
+# Postęp etapu (job-event.v1, source = "worker") do kolejki job-events (#40).
+data "aws_iam_policy_document" "worker_events" {
+  statement {
+    sid       = "SendJobEvents"
+    actions   = ["sqs:SendMessage"]
+    resources = [aws_sqs_queue.job_events.arn]
+  }
+}
+
+resource "aws_iam_role_policy" "worker_events" {
+  for_each = local.worker_steps
+
+  name   = "sqs-job-events"
+  role   = aws_iam_role.worker[each.key].id
+  policy = data.aws_iam_policy_document.worker_events.json
+}
+
 resource "aws_iam_role_policy" "worker" {
   for_each = local.worker_steps
 
@@ -247,6 +264,7 @@ resource "aws_batch_job_definition" "worker" {
     environment = [
       { name = "AWS_REGION", value = var.region },
       { name = "ARTIFACTS_BUCKET", value = aws_s3_bucket.artifacts.bucket },
+      { name = "JOB_EVENTS_QUEUE_URL", value = aws_sqs_queue.job_events.url },
     ]
     logConfiguration = {
       logDriver = "awslogs"
@@ -257,5 +275,5 @@ resource "aws_batch_job_definition" "worker" {
     }
   })
 
-  depends_on = [aws_iam_role_policy.worker]
+  depends_on = [aws_iam_role_policy.worker, aws_iam_role_policy.worker_events]
 }
