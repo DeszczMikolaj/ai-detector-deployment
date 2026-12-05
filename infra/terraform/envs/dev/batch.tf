@@ -96,8 +96,10 @@ locals {
 resource "aws_batch_compute_environment" "workers" {
   for_each = local.batch_compute
 
-  name = "${var.project}-${each.key}"
-  type = "MANAGED"
+  # Prefiks zamiast stałej nazwy + create_before_destroy: zmiana wymagająca odtworzenia (np. dodanie launch
+  # template) tworzy najpierw nowe środowisko, przepina kolejkę i dopiero usuwa stare. Kolejki mają stałe nazwy.
+  name_prefix = "${var.project}-${each.key}-"
+  type        = "MANAGED"
 
   compute_resources {
     type                = each.value.type
@@ -127,8 +129,11 @@ resource "aws_batch_compute_environment" "workers" {
     }
   }
 
-  # Większość zmian compute_resources (np. max_vcpus, typy instancji) AWS stosuje w miejscu. Zmiana wymagająca
-  # odtworzenia (np. nazwa) wymaga najpierw odłączenia środowiska od kolejki — robić ręcznie, nie przez CI.
+  # Większość zmian compute_resources (np. max_vcpus, typy instancji) AWS stosuje w miejscu. Odtworzenie
+  # (create_before_destroy) usuwa stare środowisko — bezpiecznik w deploy.yml wymaga wtedy ręcznego apply.
+  lifecycle {
+    create_before_destroy = true
+  }
 
   depends_on = [aws_iam_role_policy_attachment.batch_instance_ecs]
 }
