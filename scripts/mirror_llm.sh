@@ -43,7 +43,9 @@ print(entry["lfs"]["oid"], entry["lfs"]["size"])
 echo "    rewizja ${REVISION}, plik ${FILE}, ${SIZE} B, SHA-256 (LFS) ${EXPECTED_SHA}"
 
 echo "2/4 Cel s3://${BUCKET}/${TARGET}/ musi być pusty"
-count=$(aws s3api list-objects-v2 --bucket "$BUCKET" --prefix "${TARGET}/" --query KeyCount --output text)
+# KeyCount bywa „None” przy pustym wyniku (stronicowanie CLI) — liczymy elementy listy wprost.
+count=$(aws s3api list-objects-v2 --bucket "$BUCKET" --prefix "${TARGET}/" --max-keys 1 \
+          --query 'length(Contents || `[]`)' --output text)
 if [ "$count" != "0" ]; then
   echo "BŁĄD: ${TARGET}/ zawiera już ${count} obiekt(y) — lustra nie nadpisujemy." >&2
   exit 1
