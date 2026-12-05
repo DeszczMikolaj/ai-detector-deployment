@@ -42,7 +42,7 @@ Porty w `detector.admin.application.port`, adaptery w `detector.admin.aws`:
 | `BatchJobPort` | `AwsBatchJobAdapter` | zlecanie i przerywanie jobów na kolejkach `spot`/`ondemand` |
 | `ArtifactStorePort` | `S3ArtifactStoreAdapter` | zapis tylko do `runs/` i `datasets/` (w `datasets/` z `If-None-Match`), odczyt artefaktów |
 | `ChampionAliasPort` | `LambdaChampionAliasAdapter` | para championa (wersja, obraz, `MODEL_URI`, `MODEL_SHA256`) z aliasu `champion` |
-| `ChampionStatePort` | `InMemoryChampionState` (do R02) | champion zapisany w rejestrze modeli |
+| `ChampionStatePort` | `ChampionStateAdapter` (`detector.admin.persistence`, PostgreSQL) | champion zapisany w rejestrze modeli |
 | `InferenceReleasePort` | `LambdaReleaseClient` | procedura wydania: `promote`, `rollback` (ADR-0023, ADR-0025) |
 
 **`detector.aws.enabled`** (zmienna `DETECTOR_AWS_ENABLED`), domyślnie `false`: zamiast klientów AWS działa `AwsDisabledAdapter` — aplikacja startuje bez poświadczeń, a każda operacja AWS kończy się `AwsDisabledException`. `true`: klienci SDK z domyślnym łańcuchem poświadczeń (EC2 — rola instancji; lokalnie — poświadczenia z `aws login` lub zmiennych `AWS_*`). Pozostałe ustawienia (bucket, funkcja, alias, kolejki, limit czasu wywołań) — `application.yaml`.
