@@ -1,0 +1,3 @@
+# Zależności obrazu workera pipeline'u (VALIDATE, EXTRACT, TRAIN, EVALUATE; GENERATE ma własny obraz — M09).
+# Pakiet cech (packages/features, ze spaCy) i model spaCy instaluje Dockerfile.
+boto3==1.44.19

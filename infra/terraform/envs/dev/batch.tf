@@ -6,8 +6,7 @@
 #   ondemand  — tryb awaryjny (przełącznik w panelu admina).
 # min_vcpus = 0: bez zadań nie działa żadna instancja i nic nie kosztuje.
 #
-# Definicje zadań (obraz workera, vCPU/pamięć, rola zadania z dostępem do S3) — osobny PR,
-# razem z kodem workera i ustaleniami z docs/design/retraining-pipeline-brief.md.
+# Definicje zadań, role etapów, launch template (IMDSv2) i obraz workera: batch_jobs.tf (#39).
 
 # ---------- sieć: domyślny VPC (świadomy skrót) ----------
 # Publiczne podsieci z publicznym IP, bez ruchu przychodzącego — pozwala uniknąć NAT Gateway (~$35/mies.,
@@ -112,6 +111,13 @@ resource "aws_batch_compute_environment" "workers" {
 
     ec2_configuration {
       image_type = "ECS_AL2023"
+    }
+
+    # IMDSv2 z limitem przeskoków 1 i szyfrowany dysk (batch_jobs.tf). Nowa wersja szablonu = aktualizacja
+    # infrastruktury środowiska w miejscu (nowe instancje dostają nową wersję).
+    launch_template {
+      launch_template_id = aws_launch_template.batch_workers.id
+      version            = aws_launch_template.batch_workers.latest_version
     }
 
     tags = {

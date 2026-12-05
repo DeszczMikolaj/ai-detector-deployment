@@ -68,15 +68,29 @@ jobs:
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "Obecny obraz championa: $uri"
 
+      # Obraz workera z aktywnej definicji zadania; pusty = definicje jeszcze nie istnieją (wdrożenie dwuetapowe, #39).
+      - name: Tag obrazu workera
+        id: worker
+        run: |
+          uri=$(aws batch describe-job-definitions --job-definition-name ai-text-detector-validate --status ACTIVE \
+                  --query 'sort_by(jobDefinitions, &revision)[-1].containerProperties.image' --output text 2>/dev/null || true)
+          tag=""
+          if [ -n "$uri" ] && [ "$uri" != "None" ]; then tag="${uri##*:}"; fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Obraz workera: ${uri:-brak definicji zadań}"
+
       - name: terraform init
         run: terraform -chdir="$TF_DIR" init -input=false
 
       - name: terraform plan
         id: plan
+        env:
+          WORKER_TAG: ${{ steps.worker.outputs.tag }}
         run: |
           set -o pipefail
           terraform -chdir="$TF_DIR" plan -input=false -no-color -lock-timeout=60s \
-            -var "inference_image_tag=${{ steps.image.outputs.tag }}" -out tfplan | tee plan.log
+            -var "inference_image_tag=${{ steps.image.outputs.tag }}" \
+            ${WORKER_TAG:+-var "worker_image_tag=$WORKER_TAG"} -out tfplan | tee plan.log
           terraform -chdir="$TF_DIR" show -no-color tfplan > plan.txt
           # Gdy zmieniają się tylko outputy, Terraform nie wypisuje ani "Plan:", ani "No changes.".
           summary=$(grep -E '^(Plan:|No changes\.)' plan.log | tail -1 || true)
