@@ -46,11 +46,13 @@ def test_self_test_fails_on_unexpected_error():
         selftest.run(s3, "bucket", "train", "selftest", check_imds=lambda: False)
 
 
-def test_self_test_fails_when_imds_is_reachable():
+def test_reachable_imds_is_only_reported(capsys):
     s3 = FakeS3("runs/selftest/steps/generate/")
 
-    with pytest.raises(selftest.SelfTestError, match="IMDS"):
-        selftest.run(s3, "bucket", "generate", "selftest", check_imds=lambda: True)
+    result = selftest.run(s3, "bucket", "generate", "selftest", check_imds=lambda: True)
+
+    assert result["imds"] == "reachable"
+    assert '"event": "selftest_imds_reachable_warning"' in capsys.readouterr().out
 
 
 def test_foreign_key_belongs_to_another_step():

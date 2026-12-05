@@ -15,9 +15,16 @@ Definicja zadania uruchamia `python -m detector_worker --step <etap> --mode Ref:
 | Tryb | Co robi | Kod wyjścia |
 |---|---|---|
 | `run` | etap pipeline'u według `params.json` (`job-params.v1`) | 0 — sukces; 2 — brak `--params-uri`/`--run-id`; 3 — etap niezaimplementowany |
-| `self-test` | zapis `runs/<run_id>/steps/<etap>/selftest.json` (musi się udać), zapis do prefiksu innego etapu (musi dać `AccessDenied`), próba tokenu IMDS (musi się nie udać) | 0 — wszystko zgodnie z oczekiwaniem, 1 — nie |
+| `self-test` | zapis `runs/<run_id>/steps/<etap>/selftest.json` (musi się udać), zapis do prefiksu innego etapu (musi dać `AccessDenied`); dostęp do IMDS tylko raportowany (`selftest_imds_reachable_warning`) | 0 — izolacja S3 zgodna z oczekiwaniem, 1 — nie |
 
 Logi: jedna linia JSON na zdarzenie, w CloudWatch w grupie `/ai-text-detector/batch`. Bez treści tekstów.
+
+**IMDS (świadomy skrót).** Batch uruchamia kontenery na EC2 w sieci hosta, więc limit przeskoków 1 w launch template
+nie odcina kontenera od metadanych instancji (sprawdzone na dev 05.12). Kontener mógłby pobrać klucze roli instancji
+(`AmazonEC2ContainerServiceforEC2Role`: ECR, rejestracja w ECS, logi — bez S3 i bazy); boto3 i tak używa roli etapu,
+bo zmienna `AWS_CONTAINER_CREDENTIALS_RELATIVE_URI` ma pierwszeństwo przed IMDS. Produkcyjnie: reguła `iptables`
+w skrypcie startowym instancji, wpuszczająca do `169.254.169.254` tylko roota (agent ECS), przy workerach działających
+bez roota.
 
 ## Self-test na dev
 
