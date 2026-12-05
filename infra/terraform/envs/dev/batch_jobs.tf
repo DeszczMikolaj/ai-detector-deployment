@@ -26,11 +26,12 @@ locals {
       read       = ["runs/*/input/*", "runs/*/steps/validate/*"]
       write      = ["runs/*/steps/validate/*"]
     }
-    # llama.cpp na CPU, model 7–11B w Q4 (~7 GB wag); zasoby do korekty po pomiarze PO-05 (M05).
+    # llama.cpp na CPU, Bielik-11B Q4 (6,7 GB wag). Pomiar PO-05 (docs/spikes/2026-12-05-generacja-na-aws.md):
+    # 150–420 s na próbkę → porcja 25 próbek 1–3 h; limit 3 h (tab. 25 etapu IV zakładała 120 min).
     generate = {
       vcpus      = 8
       memory_mib = 14336
-      timeout_s  = 7200
+      timeout_s  = 10800
       attempts   = 5
       read       = ["runs/*/input/*", "runs/*/steps/generate/*", "llm/*", "generated/*"]
       write      = ["runs/*/steps/generate/*", "generated/*"]
