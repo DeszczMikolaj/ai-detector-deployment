@@ -1,0 +1,69 @@
+{
+  "schema_version": "1.0",
+  "run_id": 42,
+  "step_attempt": 1,
+  "image_digest": "sha256:aa962c5f0870a5523b57b99c31cb977cc3fe93bf9287d186b0dcb6989c9c9906",
+  "git_commit": "16e6ed9bd24ddf1ab9071aac6de2a4b7dbfdbe90",
+  "step": "VALIDATE",
+  "chunk_index": 0,
+  "aws_job_id": "b1f0c7e2-1111-4c8e-9a1e-000000000001",
+  "started_at": "2026-12-10T09:01:00Z",
+  "finished_at": "2026-12-10T09:04:30Z",
+  "counts": {
+    "total": 3,
+    "ok": 2,
+    "failed": 1
+  },
+  "items": [
+    {
+      "sample_id": 101,
+      "status": "ok",
+      "attempts": 1,
+      "token_count": 512,
+      "language": "pl",
+      "checks": [
+        {
+          "code": "TOKEN_RANGE",
+          "status": "passed"
+        },
+        {
+          "code": "LANGUAGE_PL",
+          "status": "passed"
+        },
+        {
+          "code": "ENCODING",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "sample_id": 102,
+      "status": "ok",
+      "attempts": 1,
+      "token_count": 287,
+      "language": "pl",
+      "checks": [
+        {
+          "code": "TOKEN_RANGE",
+          "status": "failed",
+          "detail": "287 tokenów < 300"
+        },
+        {
+          "code": "LANGUAGE_PL",
+          "status": "passed"
+        },
+        {
+          "code": "ENCODING",
+          "status": "passed"
+        }
+      ]
+    },
+    {
+      "sample_id": 103,
+      "status": "failed",
+      "attempts": 1,
+      "error_code": "HASH_MISMATCH",
+      "detail": "text_sha256 tekstu z pliku wejściowego różni się od rekordu"
+    }
+  ]
+}

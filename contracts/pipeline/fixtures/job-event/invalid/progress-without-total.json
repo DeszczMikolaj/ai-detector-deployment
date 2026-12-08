@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "source": "worker",
+  "run_id": 42,
+  "step": "GENERATE",
+  "aws_job_id": "b1f0c7e2-2222-4c8e-9a1e-000000000002:1",
+  "chunk_index": 1,
+  "attempt": 1,
+  "event_id": "0193b2a4-7c1e-7f00-8000-000000000002",
+  "type": "progress",
+  "emitted_at": "2026-12-10T09:40:00Z",
+  "done": 12
+}
