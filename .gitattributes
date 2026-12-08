@@ -1,0 +1,8 @@
+# Końce linii LF dla plików wykonywanych albo czytanych na Linuksie (EC2, kontenery, CI) — także po checkout na
+# Windows. Przy core.autocrlf=true Git zamienia LF na CRLF: bash nie uruchomi takiego skryptu („bad interpreter”),
+# a Terraform uruchomiony lokalnie wgrałby do S3 / user_data inne pliki niż CI (aws_s3_object, filemd5).
+*.sh                         text eol=lf
+*.tftpl                      text eol=lf
+mvnw                         text eol=lf
+**/Dockerfile                text eol=lf
+services/admin-api/deploy/** text eol=lf

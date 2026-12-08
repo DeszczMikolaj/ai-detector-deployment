@@ -108,6 +108,7 @@ Konwencja prefiksów:
 | `datasets/<nazwa>/<wersja>/` | `data.tsv`, `labels.tsv`, `manifest.json` | zapis raz; bez usuwania (polityka); najpierw sprawdzić licencję zbioru |
 | `llm/<rodzina>/<wersja>/` | wagi lokalnych LLM (ADR-0014) | zapis raz; bez usuwania (polityka) |
 | `runs/<id>/` | dane robocze przebiegów douczania (eksport, wyniki etapów) — zapisuje admin-api i workery | nadpisywalne |
+| `generated/<generator>/<szablon>/` | pamięć podręczna tekstów GENERATE (worker pomija gotowe klucze po przerwaniu Spot) | zapisuje tylko worker GENERATE |
 | `backups/` | `pg_dump` bazy (ADR-0005) | — |
 
 Zabezpieczenia: brak dostępu publicznego, wersjonowanie (poprzednie wersje znikają po 90 dniach — `artifacts_noncurrent_retention_days`), szyfrowanie SSE-S3, tylko HTTPS, `prevent_destroy`.
@@ -126,12 +127,89 @@ Niezmienność (ADR-0023, U-22): polityka bucketa zabrania usuwania obiektów w 
 - Rodziny instancji: `batch_instance_types` (`m7i`, `m7a`, `m6i`, `c7i`) z szybką pamięcią. Tylko rodziny dostępne w Batch w `eu-north-1`: przy niedostępnej rodzinie `apply` kończy się błędem `Instance type can only be one of [...]`.
 - Zadanie zablokowane w `RUNNABLE` (brak pojemności, błędna konfiguracja) jest anulowane po `batch_runnable_timeout_s` (15 min).
 - Sieć: domyślny VPC, publiczne podsieci, security group tylko z wyjściem HTTPS, bez ruchu przychodzącego. **Świadomy skrót:** pozwala uniknąć NAT Gateway. Produkcyjnie: prywatne podsieci i VPC endpoints.
-- Definicje zadań (obraz workera, zasoby, rola zadania z dostępem do S3) powstaną razem z kodem workera.
+- Instancje startują z launch template `ai-text-detector-batch-workers`: **IMDSv2** (tylko z tokenem), limit przeskoków 1 i szyfrowany dysk gp3 `batch_root_volume_gb` (50 GB: obrazy, wagi LLM, pliki robocze). **Świadomy skrót:** Batch uruchamia kontenery w sieci hosta, więc limit przeskoków nie odcina ich od IMDS (rola instancji ma tylko uprawnienia agenta ECS, bez S3 i bazy) — szczegóły w `services/worker/README.md`.
+
+### Etapy pipeline'u (`batch_jobs.tf`, #39)
+Definicja zadania `ai-text-detector-<etap>` i rola `ai-text-detector-worker-<etap>` na etap; obraz `ai-text-detector/worker` (`services/worker`). Workery nie mają poświadczeń bazy (zasada P1). Logi: `/ai-text-detector/batch` (30 dni).
+
+| Etap | vCPU / pamięć | Limit (próba) | Próby | Odczyt S3 | Zapis S3 |
+|---|---|---|---|---|---|
+| validate | 2 / 4 GiB | 20 min | 2 | `runs/*/input/`, `runs/*/steps/validate/` | `runs/*/steps/validate/` |
+| generate | 8 / 14 GiB | 120 min | 5 | jw. dla generate + `llm/`, `generated/` | `runs/*/steps/generate/`, `generated/` |
+| extract | 4 / 8 GiB | 60 min | 2 | `runs/*/input/`, `runs/*/steps/extract/` | `runs/*/steps/extract/` |
+| train | 4 / 8 GiB | `batch_train_timeout_s` | 2 | `datasets/`, `runs/*/steps/train/` | `runs/*/steps/train/`, `models/` |
+| evaluate | 2 / 4 GiB | `batch_evaluate_timeout_s` | 2 | `models/`, `datasets/`, `runs/*/steps/evaluate/` | `runs/*/steps/evaluate/` |
+
+Ponowienie tylko po przerwaniu instancji Spot (`Host EC2*`); błąd kodu kończy job (tab. 26). Parametry `SubmitJob`: `mode` (`run`/`self-test`), `params_uri`, `run_id`. Zasoby GENERATE do korekty po pomiarze PO-05 (M05); GENERATE dostanie własny obraz z llama.cpp (M09).
+
+**Wdrożenie dwuetapowe:** pierwszy apply tworzy repozytorium ECR, role, launch template i grupę logów; definicje zadań powstają dopiero przy `worker_image_tag`. Potem: Actions → Deploy → Run workflow z `build_worker=true` (build, push, definicje zadań). Kolejne zmiany w `services/worker` lub `packages/features` budują obraz automatycznie, a Terraform rejestruje nowe rewizje definicji.
+
+**Obraz GENERATE (#44):** etap `generate` ma własny obraz z llama.cpp (`services/generator`, repozytorium `ai-text-detector/generator`, zmienna `generator_image_tag`). Dopóki tagu nie ma, definicja `generate` używa obrazu workera. Pierwszy deploy tworzy repozytorium; potem Run workflow z `build_generator=true` — Terraform przełącza definicję `generate` na obraz generatora (nowa rewizja). Wagi modeli nie są w obrazie: lustro `llm/` (`scripts/mirror_llm.sh`), SHA-256 sprawdzany przed startem.
+
+**Self-test** (rola pisze tylko do swojego prefiksu; dostęp do IMDS tylko raportowany) — polecenia w `services/worker/README.md`. Oczekiwany wynik: job `SUCCEEDED`, w logu `selftest_passed` (i `selftest_imds_reachable_warning`), w S3 tylko `runs/selftest/steps/<etap>/selftest.json`.
+
+### Zdarzenia jobów (`events.tf`, #40)
+- **SQS `ai-text-detector-job-events`** (retencja 14 dni, long polling 20 s, SSE): zmiany stanu jobów z naszych kolejek (reguła EventBridge `ai-text-detector-batch-job-state`, surowe zdarzenie `source = aws.batch`) i postęp workerów (`source = worker`, `JOB_EVENTS_QUEUE_URL` w definicjach zadań). Format: `contracts/pipeline/job-event.v1.schema.json`. Konsument: admin-api (R. Rubaszek), deduplikacja po `event_id`.
+- **DLQ `ai-text-detector-job-events-dlq`**: po 5 nieudanych przetworzeniach albo gdy EventBridge nie dostarczy zdarzenia.
+- **Alarmy** (bez powiadomień — stan w konsoli CloudWatch → Alarms):
+  - `ai-text-detector-job-events-dlq-not-empty` — wiadomości w DLQ,
+  - `ai-text-detector-batch-job-stuck` — job anulowany po 15 min w `RUNNABLE` (`statusReason` zaczyna się od `Canceled by JobStateTimeLimit action`, powód `CAPACITY:…`/`MISCONFIGURATION:…`); szczegóły w logu `/aws/events/ai-text-detector-batch-job-stuck`.
+
+Podgląd zdarzeń (bez usuwania — wiadomość wraca do kolejki po 60 s):
+```powershell
+$q = terraform -chdir=infra\terraform\envs\dev output -raw job_events_queue_url
+aws sqs receive-message --queue-url $q --max-number-of-messages 10 --wait-time-seconds 10 --query "Messages[].Body" --output text
+```
 
 Sprawdzenie po wdrożeniu (oba środowiska `VALID`, kolejki `ENABLED`, zero instancji):
 ```powershell
 aws batch describe-compute-environments --query "computeEnvironments[].[computeEnvironmentName,status,state,computeResources.desiredvCpus]" --output table
 aws batch describe-job-queues --query "jobQueues[].[jobQueueName,status,state]" --output table
+```
+
+## Panel administratora (`admin_ec2.tf`, #45)
+EC2 `t3.medium` na żądanie (ADR-0024) z Docker Compose: `api` (admin-api z ECR `ai-text-detector/admin-api`), `db` (PostgreSQL `16.16`, bez publikowanego portu), `caddy` (`:80` → `api:8080`). Pliki Compose i Caddy: `services/admin-api/deploy/` → S3 `deploy/admin/` (Terraform).
+
+- **Dane bazy** na osobnym wolumenie EBS (`ai-text-detector-admin-data`, gp3, szyfrowany, `prevent_destroy`), zamontowanym w `/data`. Przetrwa wymianę instancji.
+- **Parametry SSM** `/ai-text-detector/admin/`: `api-image` (obraz), `db-password` (SecureString). Hasło generuje Terraform jako wartość *write-only* — nie trafia do stanu.
+- **Rola instancji:** polityka `admin_api` (`admin_api.tf`) + odczyt parametrów panelu, pobieranie obrazów admin-api, `AmazonSSMManagedInstanceCore`. IMDSv2, limit przeskoków 2 (kontener w sieci bridge pobiera poświadczenia roli).
+- **Sieć:** security group bez ruchu przychodzącego, Elastic IP pod rekord w Cloudflare (#46).
+- **Usługa systemd `admin`:** przy starcie i przeładowaniu pobiera Compose i Caddyfile z S3, obraz i hasło z SSM, identyfikator instancji z IMDS, loguje się do ECR i uruchamia `docker compose up -d`.
+- **Pliki hosta** (`services/admin-api/deploy/host/`: `prepare.sh`, `backup.sh`, jednostki systemd, `enable.list`) → S3 `deploy/admin/host/`. Instaluje je `sync-host.sh` (usługa `admin-host-sync`) przy każdym starcie i przy wdrożeniu — ich zmiany nie wymagają wymiany instancji. Bootstrap (`templates/admin-user-data.sh.tftpl`) robi tylko Dockera, Compose, wolumen i `sync-host.sh`; działa raz, a nowe AMI i jego zmiany nie wymieniają instancji same (`ignore_changes`).
+
+### Zatrzymywanie instancji (#47, U-29)
+| Kiedy | Kto | Warunek |
+|---|---|---|
+| 20:00, potem co 30 min do 01:30 | admin-api (`NightlyStopService`, `ec2:StopInstances` tylko na tę instancję) | nie trwa uruchomienie douczania ani promocja; instancja działa ≥ 60 min |
+| 02:00 | EventBridge Scheduler `ai-text-detector-admin-stop` (poza instancją) | bezwarunkowo — bezpiecznik kosztu |
+
+Godziny w strefie Europe/Warsaw. Zatrzymanie = zwykłe wyłączenie systemu: `docker compose down`, łagodne zamknięcie aplikacji i bazy. Odroczenia i błędy w logu admin-api: zdarzenia `instance_stop_deferred`, `instance_stop_failed`, `instance_stop_requested`. Do czasu R05 (stany uruchomień w bazie) admin-api zakłada, że nic nie trwa.
+
+### Kopie bazy (#47, U-28)
+`admin-backup.timer` codziennie o 19:30 (Europe/Warsaw); `Persistent=true` — gdy instancja była wtedy wyłączona, kopia powstaje zaraz po najbliższym starcie (raz na dzień pracy). `backup.sh`: `pg_dump -Fc` do pliku, sprawdzenie spisu treści (`pg_restore --list`), wysyłka do `s3://…/backups/db/<czas UTC>.dump`. Wygasanie po 30 dniach (`backups_retention_days`). Stan: `systemctl status admin-backup.service`, `journalctl -u admin-backup`.
+
+**Test odtworzenia (raz w miesiącu)** — w sesji SSM na instancji, do osobnej bazy (produkcyjna bez zmian):
+```bash
+sudo -i
+. /opt/admin/host.env && cd /opt/admin
+key=$(aws s3 ls "s3://$BUCKET/backups/db/" | sort | tail -1 | awk '{print $4}')
+aws s3 cp "s3://$BUCKET/backups/db/$key" /var/tmp/restore.dump
+docker compose exec -T db createdb -U detector_app restore_test
+docker compose exec -T db pg_restore -U detector_app -d restore_test --no-owner < /var/tmp/restore.dump
+docker compose exec -T db psql -U detector_app -d restore_test -c "select version, description from flyway_schema_history order by installed_rank desc limit 3"
+docker compose exec -T db dropdb -U detector_app restore_test && rm /var/tmp/restore.dump
+```
+**Odtworzenie właściwe** (awaria danych): `docker compose stop api`, potem `dropdb detector` + `createdb detector` i `pg_restore -d detector` jak wyżej, na końcu `docker compose start api`.
+
+**Wdrożenie dwuetapowe:** pierwszy apply tworzy repozytorium ECR. Potem Actions → Deploy → Run workflow z `build_admin_api=true` — build, push, instancja, wolumen, parametry. Kolejne zmiany w `services/admin-api` budują obraz automatycznie; deploy zmienia parametr `api-image` i robi `systemctl reload admin` przez SSM Run Command (baza działa dalej), potem sprawdza `/actuator/health`.
+
+**Dostęp** (wymaga [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html)):
+```powershell
+$id = aws ec2 describe-instances --filters "Name=tag:Name,Values=ai-text-detector-admin" "Name=instance-state-name,Values=running" --query "Reservations[0].Instances[0].InstanceId" --output text
+# panel pod http://localhost:8080
+aws ssm start-session --target $id --document-name AWS-StartPortForwardingSession --parameters "portNumber=80,localPortNumber=8080"
+# powłoka na instancji (np. sudo docker compose -f /opt/admin/docker-compose.yml ps)
+aws ssm start-session --target $id
 ```
 
 ## Sprzątanie

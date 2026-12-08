@@ -17,6 +17,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param apiCallTimeout    limit czasu jednego wywołania API AWS (z ponowieniami)
  * @param invokeTimeout     limit czasu wywołania wersji Lambdy w teście dymnym — pierwszy start nowego obrazu
  *                          z powtórzonym initem trwa do ~35 s
+ * @param instanceId        instancja EC2 panelu (z IMDS przez {@code prepare.sh}); {@code null} poza EC2
  */
 @ConfigurationProperties("detector.aws")
 public record AwsProperties(
@@ -28,5 +29,6 @@ public record AwsProperties(
         String spotQueue,
         String ondemandQueue,
         Duration apiCallTimeout,
-        Duration invokeTimeout) {
+        Duration invokeTimeout,
+        String instanceId) {
 }

@@ -1,5 +1,5 @@
-# Uprawnienia admin-api (etap IV, podrozdz. 6.3; issues #38, #36). Na razie sam dokument polityki — bez zasobów
-# w AWS. Rolę instancji EC2 i podpięcie tej polityki dodaje M06 (#45). Odczyt/usuwanie wiadomości SQS — M03, M07.
+# Uprawnienia admin-api (etap IV, podrozdz. 6.3; issues #38, #36). Polityka roli instancji panelu (admin_ec2.tf,
+# #45). Kolejka inference-log — M07.
 
 locals {
   account_id         = data.aws_caller_identity.current.account_id
@@ -72,5 +72,19 @@ data "aws_iam_policy_document" "admin_api" {
     sid       = "InferenceImages"
     actions   = ["ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer", "ecr:PutImage"]
     resources = [aws_ecr_repository.inference.arn]
+  }
+
+  # Konsument zdarzeń jobów (event-consumers, #40): odbiór, usunięcie po przetworzeniu, podgląd DLQ.
+  statement {
+    sid = "ConsumeJobEvents"
+
+    actions = [
+      "sqs:ReceiveMessage",
+      "sqs:DeleteMessage",
+      "sqs:ChangeMessageVisibility",
+      "sqs:GetQueueAttributes",
+    ]
+
+    resources = [aws_sqs_queue.job_events.arn, aws_sqs_queue.job_events_dlq.arn]
   }
 }

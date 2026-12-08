@@ -8,6 +8,7 @@ import detector.admin.application.port.BatchJobPort;
 import detector.admin.application.port.BatchJobRequest;
 import detector.admin.application.port.ChampionAliasPort;
 import detector.admin.application.port.InferenceReleasePort;
+import detector.admin.application.port.InstanceControlPort;
 import detector.admin.application.port.JobQueue;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -29,6 +30,7 @@ class AwsConfigurationTest {
             assertThat(context).getBean(ArtifactStorePort.class).isInstanceOf(S3ArtifactStoreAdapter.class);
             assertThat(context).getBean(ChampionAliasPort.class).isInstanceOf(LambdaChampionAliasAdapter.class);
             assertThat(context).getBean(InferenceReleasePort.class).isInstanceOf(LambdaReleaseClient.class);
+            assertThat(context).getBean(InstanceControlPort.class).isInstanceOf(Ec2InstanceControlAdapter.class);
             assertThat(context).doesNotHaveBean(AwsDisabledAdapter.class);
         });
     }
@@ -41,6 +43,7 @@ class AwsConfigurationTest {
             assertThat(context).getBean(ArtifactStorePort.class).isInstanceOf(AwsDisabledAdapter.class);
             assertThat(context).getBean(ChampionAliasPort.class).isInstanceOf(AwsDisabledAdapter.class);
             assertThat(context).getBean(InferenceReleasePort.class).isInstanceOf(AwsDisabledAdapter.class);
+            assertThat(context).getBean(InstanceControlPort.class).isInstanceOf(AwsDisabledAdapter.class);
         });
     }
 
@@ -57,6 +60,7 @@ class AwsConfigurationTest {
         assertThatThrownBy(() -> adapter.promote(new InferenceReleasePort.PromoteRequest("s3://b/models/v2/", null)))
                 .isInstanceOf(AwsDisabledException.class);
         assertThatThrownBy(() -> adapter.rollback("6")).isInstanceOf(AwsDisabledException.class);
+        assertThatThrownBy(adapter::stopSelf).isInstanceOf(AwsDisabledException.class);
         assertThatThrownBy(adapter::readChampion)
                 .isInstanceOf(AwsDisabledException.class)
                 .hasMessageContaining("detector.aws.enabled=false");
