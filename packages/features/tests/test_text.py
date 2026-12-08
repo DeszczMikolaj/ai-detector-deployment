@@ -6,13 +6,16 @@ Wektory: contracts/text/vectors.v1.json (reguła: contracts/text/normalization.v
 from __future__ import annotations
 
 import json
+import unicodedata
 from pathlib import Path
 
 import pytest
 
+import detector_features.text as text_module
 from detector_features.text import (
     NORMALIZATION_VERSION,
     SPLIT_SALT,
+    TRIM_CHARS,
     TextNormalizationError,
     char_count,
     normalize_text,
@@ -61,3 +64,18 @@ def test_normalization_is_idempotent() -> None:
     for case in VECTORS["normalization"]:
         if "normalized" in case:
             assert normalize_text(case["normalized"]) == case["normalized"], case["id"]
+
+
+def test_trim_chars_match_the_rule() -> None:
+    # Lista z kroku 4 reguły (contracts/text/normalization.v1.md): White_Space oraz U+FEFF.
+    expected = [*range(0x0009, 0x000E), 0x0020, 0x0085, 0x00A0, 0x1680, *range(0x2000, 0x200B),
+                0x2028, 0x2029, 0x202F, 0x205F, 0x3000, 0xFEFF]
+    assert sorted(ord(ch) for ch in TRIM_CHARS) == expected
+
+
+def test_text_module_has_no_invisible_literals() -> None:
+    # Znaki niewidoczne w źródle giną przy edycji i kopiowaniu, więc moduł zapisuje je sekwencjami \uXXXX.
+    source = Path(text_module.__file__).read_text(encoding="utf-8")
+    invisible = sorted({f"U+{ord(ch):04X}" for ch in source
+                        if ch not in " \n" and unicodedata.category(ch) in {"Zs", "Zl", "Zp", "Cc", "Cf"}})
+    assert invisible == []

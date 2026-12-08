@@ -18,10 +18,13 @@ SPLIT_SALT = "split-v1"
 # Znaki obcinane na początku i końcu tekstu: właściwość Unicode White_Space oraz U+FEFF.
 # Lista jest jawna, bo str.strip() w Pythonie i String.strip() w Javie obcinają różne znaki
 # (np. Python obcina U+001C–U+001F, Java nie obcina U+00A0, U+2007 i U+202F).
+# Wszystkie znaki zapisane sekwencjami \uXXXX: niewidoczne literały łatwo zgubić przy edycji (test w test_text.py).
 TRIM_CHARS = frozenset(
-    "\u0009\u000a\u000b\u000c\u000d \u0085  "
-    "           "
-    "    　﻿"
+    "\u0009\u000a\u000b\u000c\u000d"  # U+0009–U+000D
+    "\u0020\u0085\u00a0\u1680"
+    "\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"  # U+2000–U+200A
+    "\u2028\u2029\u202f\u205f\u3000"
+    "\ufeff"
 )
 
 _HEX64 = re.compile(r"[0-9a-f]{64}")

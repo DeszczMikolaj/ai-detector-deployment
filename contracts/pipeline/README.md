@@ -8,13 +8,13 @@ Reguła normalizacji tekstu, `text_sha256` i kubełka podziału jest osobnym kon
 
 | Kontrakt | Producent → konsument | Miejsce | Schemat |
 |---|---|---|---|
-| job-params.v1 | admin-api (pipeline-io) → worker etapu | `runs/{run_id}/steps/{step}/params.json`; job dostaje tylko `PARAMS_URI`, `RUN_ID`, `STEP` | [`job-params.v1.schema.json`](job-params.v1.schema.json) |
+| job-params.v1 | admin-api (pipeline-io) → worker etapu | `runs/{run_id}/steps/{step}/params.json`; job dostaje tylko parametry Batch `params_uri` i `run_id` (patrz „Uruchomienie etapu w AWS Batch”) | [`job-params.v1.schema.json`](job-params.v1.schema.json) |
 | sample-record.v1 | admin-api (pipeline-io) → workery VALIDATE, GENERATE, EXTRACT | wiersz pliku JSON Lines z `inputs.samples`, np. `runs/{run_id}/input/human.jsonl` | [`sample-record.v1.schema.json`](sample-record.v1.schema.json) |
 | step-result.v1 | worker → admin-api (pipeline-io, ingest) | `runs/{run_id}/steps/{step}/result-{chunk_index}.json` | [`step-result.v1.schema.json`](step-result.v1.schema.json) |
 | job-event.v1 | worker → SQS `job-events` → admin-api (event-consumers) | wiadomość SQS | [`job-event.v1.schema.json`](job-event.v1.schema.json) |
 | dataset-manifest.v1 | admin-api (pipeline-io) → workery TRAIN i EVALUATE | `datasets/{train\|test}/{snapshot}/manifest.json` i `features.csv` obok | [`dataset-manifest.v1.schema.json`](dataset-manifest.v1.schema.json) |
 | evaluation-report.v1 | worker EVALUATE → admin-api (ingest, karta modelu) | `runs/{run_id}/evaluate/report.json` | [`evaluation-report.v1.schema.json`](evaluation-report.v1.schema.json) |
-| inference-log.v1 | usługa oceny → SQS `inference-log` → admin-api | wiadomość SQS | **do dodania** po uzgodnieniu z M. Deszczem pola kodu odrzucenia i hasha tekstu (U-15) |
+| inference-log.v1 | usługa oceny → SQS `inference-log` → admin-api | wiadomość SQS | **do dodania** w osobnym PR; pola uzgodnione z M. Deszczem w #60 (U-15) |
 
 `{step}` w ścieżkach S3 to kod etapu małymi literami (`validate`, `generate`, `extract`, `train`, `evaluate`). `sample-record.v1` nie występuje w tab. 22 etapu IV, ale plik z tekstami próbek też przekracza granicę Java–Python, więc ma własny schemat.
 
@@ -34,6 +34,14 @@ Reguła normalizacji tekstu, `text_sha256` i kubełka podziału jest osobnym kon
 - **Błąd całej porcji** (np. bramka schematu cech w TRAIN) to pole `failure` zamiast wyniku etapu; worker kończy się wtedy kodem różnym od 0, a admin-api ustawia `FAILED (SCHEMA_GATE)`.
 - **Raport bez championa.** Raport artefaktu v1.1 (import, U-26) ma `run_id = null`, `champion = null` i nie ma bramek porównawczych G1 i G3; pola championa w metrykach są `null`.
 - **Klucz grupy** w manifeście to `text_sha256` próbki ludzkiej grupy (ADR-0026); służy do podziału i do bootstrapu grupowego (ADR-0021).
+
+## Uruchomienie etapu w AWS Batch
+
+- **Etap to jedno zlecenie `SubmitJob`.** Etap z kilkoma porcjami jest zadaniem tablicowym o rozmiarze `chunks.length` (ADR-0010), a porcję wyznacza indeks dziecka: `chunk_index` = `AWS_BATCH_JOB_ARRAY_INDEX`. AWS Batch przyjmuje zadanie tablicowe dopiero od 2 elementów, więc etap z jedną porcją (zawsze VALIDATE) jest zwykłym jobem; worker bez zmiennej `AWS_BATCH_JOB_ARRAY_INDEX` przetwarza porcję 0.
+- **Parametry joba.** admin-api podaje w `SubmitJob` parametry Batch `params_uri` i `run_id`, a definicja zadania wstawia je do polecenia kontenera przez `Ref::params_uri` i `Ref::run_id` (`infra/terraform/envs/dev/batch_jobs.tf`). Trzeci parametr, `mode`, ma domyślnie wartość `run`; `self-test` służy tylko do testu dymnego workera. Etap wynika z definicji zadania, bo każdy etap ma własną. Zmiennych środowiskowych joba (`containerOverrides`) nie nadpisujemy.
+- **`aws_job_id`** w `job-event` to identyfikator joba, który wysłał zdarzenie: w zadaniu tablicowym dziecka, z sufiksem `:{indeks}`, w zwykłym jobie bez sufiksu.
+- **Dwa rodzaje ponowień.** `attempt` w `job-event` to próba Batch (`AWS_BATCH_JOB_ATTEMPT`): ponowienie tej samej porcji po przerwaniu instancji Spot, bez nowego pliku params. `step_attempt` w `job-params` i `step-result` to ponowienie porcji zlecone przez admin-api (R05): nowy plik params i nowe zlecenie.
+- **Pamięć podręczna GENERATE** (`generate.cache_prefix`, prefiks `generated/{generator}/{szablon}/`) jest niezmienna: worker zapisuje każdy klucz raz, z nagłówkiem `If-None-Match: *`, i pomija klucze, które już istnieją. Tekst raz użyty w snapshocie nie zmieni się więc po cichu przy kolejnym uruchomieniu.
 
 ## Kody błędów
 
@@ -81,5 +89,5 @@ Ta sama walidacja po stronie Javy: `services/admin-api/src/test/java/detector/ad
 
 ## Otwarte
 
-- **inference-log.v1** — czeka na uzgodnienie z M. Deszczem dwóch pól: kodu odrzucenia (rozdz. 6.1, krok 8 etapu IV wymienia go, tab. 24 nie) i tego, czy `text_sha256` jest liczony z tekstu znormalizowanego.
+- **inference-log.v1** — uzgodnione z M. Deszczem w #60: pole `error_code` z kodem odrzucenia z kontraktu usługi oceny 1.1 (rozdz. 6.1, krok 8 etapu IV; tab. 24 go nie wymienia), przy odrzuceniu puste pola wyniku, a `text_sha256` liczony z tekstu znormalizowanego według `normalization.v1`. Schemat i fikstury powstaną w osobnym PR; kolumny w bazie dodaje #61.
 - **Ponowienie porcji** (`step_attempt ≥ 2`): nazwy plików params i wyników ponowionej porcji ustala R05, tak żeby wyniki pierwszej próby nie zostały nadpisane (P3).
