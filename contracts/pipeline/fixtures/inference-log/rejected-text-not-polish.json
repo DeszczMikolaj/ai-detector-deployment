@@ -1,0 +1,22 @@
+{
+  "schema_version": "1.0",
+  "request_id": "0193b2a4-7c1e-7f00-8000-000000000105",
+  "created_at": "2026-12-10T09:34:00Z",
+  "model_version": "v1.1",
+  "feature_schema_version": "2",
+  "text_sha256": "ec564984da3b82fa821d590c60fac1662b82b2b309c571624cf211de505cd238",
+  "char_count": 2159,
+  "token_count": 420,
+  "error_code": "TEXT_NOT_POLISH",
+  "ai_probability": null,
+  "logit": null,
+  "category": null,
+  "out_of_distribution": null,
+  "ood_features": [],
+  "top_features": [],
+  "features": null,
+  "window_count": null,
+  "mixed_content_flag": null,
+  "cold_start": false,
+  "processing_ms": 61
+}

@@ -2,6 +2,8 @@
 
 Schematy JSON (Draft 2020-12), fikstury i niezmienniki danych przekraczających granicę Java–Python w pipelinie douczania (OGR-05, ADR-0011, AGENTS.md zasada 8). Źródło projektu: etap IV, podrozdz. 7.3, tab. 22. Właściciel: R. Rubaszek; zmiany przegląda M. Deszcz (workery GENERATE, VALIDATE i EXTRACT).
 
+Katalog obejmuje też log ocen usługi oceny (`inference-log`, etap IV, tab. 24). Nie należy do pipeline'u, ale przekracza tę samą granicę i korzysta z tych samych testów; jego producentem jest usługa oceny (M04, M. Deszcz).
+
 Reguła normalizacji tekstu, `text_sha256` i kubełka podziału jest osobnym kontraktem: [`../text/normalization.v1.md`](../text/normalization.v1.md).
 
 ## Mapa
@@ -14,7 +16,7 @@ Reguła normalizacji tekstu, `text_sha256` i kubełka podziału jest osobnym kon
 | job-event.v1 | worker → SQS `job-events` → admin-api (event-consumers) | wiadomość SQS | [`job-event.v1.schema.json`](job-event.v1.schema.json) |
 | dataset-manifest.v1 | admin-api (pipeline-io) → workery TRAIN i EVALUATE | `datasets/{train\|test}/{snapshot}/manifest.json` i `features.csv` obok | [`dataset-manifest.v1.schema.json`](dataset-manifest.v1.schema.json) |
 | evaluation-report.v1 | worker EVALUATE → admin-api (ingest, karta modelu) | `runs/{run_id}/evaluate/report.json` | [`evaluation-report.v1.schema.json`](evaluation-report.v1.schema.json) |
-| inference-log.v1 | usługa oceny → SQS `inference-log` → admin-api | wiadomość SQS | **do dodania** w osobnym PR; pola uzgodnione z M. Deszczem w #60 (U-15) |
+| inference-log.v1 | usługa oceny → SQS `inference-log` → admin-api (event-consumers) | wiadomość SQS, wiersz `obs.inference_log` | [`inference-log.v1.schema.json`](inference-log.v1.schema.json) |
 
 `{step}` w ścieżkach S3 to kod etapu małymi literami (`validate`, `generate`, `extract`, `train`, `evaluate`). `sample-record.v1` nie występuje w tab. 22 etapu IV, ale plik z tekstami próbek też przekracza granicę Java–Python, więc ma własny schemat.
 
@@ -33,6 +35,7 @@ Reguła normalizacji tekstu, `text_sha256` i kubełka podziału jest osobnym kon
 - **`status` pozycji wyniku to powodzenie przetwarzania, a nie werdykt.** W VALIDATE próbka z nieudaną kontrolą `TOKEN_RANGE` ma `status = ok` i kontrolę `failed` w `checks`; `status = failed` oznacza, że próbki nie udało się sprawdzić.
 - **Błąd całej porcji** (np. bramka schematu cech w TRAIN) to pole `failure` zamiast wyniku etapu; worker kończy się wtedy kodem różnym od 0, a admin-api ustawia `FAILED (SCHEMA_GATE)`.
 - **Raport bez championa.** Raport artefaktu v1.1 (import, U-26) ma `run_id = null`, `champion = null` i nie ma bramek porównawczych G1 i G3; pola championa w metrykach są `null`.
+- **Log ocen ma jeden kształt dla oceny i odrzucenia.** Wszystkie pola `inference-log` są zawsze obecne: przy ocenie `error_code` jest `null`, przy odrzuceniu pola wyniku są `null`, a listy cech puste — tak jak ograniczenie `inference_log_outcome` w bazie. Do logu trafiają oceny i odrzucenia przypisane tekstowi klienta (`TEXT_TOO_LONG`, `TEXT_TOO_SHORT`, `TEXT_NOT_POLISH`). Nie trafiają: `INVALID_BODY` i `ORIGIN_NOT_ALLOWED` (nie ma tekstu do oceny), tekst pusty po normalizacji (nie ma hasha) ani `INTERNAL` (błędy usługi widać w metrykach CloudWatch). `text_sha256` i `char_count` dotyczą tekstu znormalizowanego (`normalization.v1`), więc log da się porównać z `core.sample`.
 - **Klucz grupy** w manifeście to `text_sha256` próbki ludzkiej grupy (ADR-0026); służy do podziału i do bootstrapu grupowego (ADR-0021).
 
 ## Uruchomienie etapu w AWS Batch
@@ -61,6 +64,7 @@ Zbiór kodów jest otwarty (wzorzec `^[A-Z][A-Z0-9_]*$`), więc nowy kod nie ła
 | `SCHEMA_GATE` | TRAIN | `failure` | bramka schematu cech: kolumny, kolejność, typy, NaN, kolumny stałe, hash pliku |
 | `TARGET_PREFIX_NOT_EMPTY` | TRAIN | `failure` | prefiks `models/vN/` nie jest pusty (zapis raz, ADR-0012) |
 | `ARTIFACT_INTEGRITY` | EVALUATE | `failure` | sumy kontrolne artefaktu championa albo challengera niezgodne |
+| `TEXT_TOO_LONG`, `TEXT_TOO_SHORT`, `TEXT_NOT_POLISH` | usługa oceny | `inference-log` | odrzucenie tekstu klienta; te same kody co w odpowiedzi API (kontrakt usługi oceny 1.1). Przy `TEXT_TOO_LONG` `token_count` jest `null`, bo limit działa przed tokenizacją |
 
 ## Niezmienniki poza JSON Schema
 
@@ -73,10 +77,11 @@ Zbiór kodów jest otwarty (wzorzec `^[A-Z][A-Z0-9_]*$`), więc nowy kod nie ła
 | dataset-manifest | `feature_names` = `FEATURE_NAMES` pakietu cech; `split_bucket` wynika z `group_key` (ADR-0026); w snapshocie treningowym brak rezerwy testowej, a `split` wynika z kubełka; grupa w jednej części; liczniki zgodne z członkami |
 | evaluation-report | `promotable` = zaliczone wszystkie bramki blokujące; G6 zawsze blokująca; `delta` = challenger − champion; bez championa brak G1 i G3 i pól porównania; macierze pomyłek dokładnie dla ocenianych modeli |
 | sample-record | `text_sha256` jest skrótem pola `text`; `char_count` = liczba punktów kodowych; kluczem próbki ludzkiej jest jej hash |
+| inference-log | wektor cech ma tyle wartości, ile `FEATURE_NAMES`, i tylko liczby skończone; `ood_features` i `top_features` tylko z `FEATURE_NAMES`; `token_count` jest `null` wtedy i tylko wtedy, gdy `error_code` = `TEXT_TOO_LONG` |
 
 ## Fikstury
 
-`fixtures/{kontrakt}/*.json` są poprawne (schemat zamknięty i niezmienniki), `fixtures/{kontrakt}/invalid/*.json` schemat musi odrzucić, każdą z jednego, opisanego nazwą powodu. Hashe i kubełki w fiksturach są prawdziwe; liczby metryk, progi i nazwy w S3 są ilustracyjne. Fikstury `job-params` i `step-result` obejmują każdy etap, a `evaluation-report` — porównanie z championem i import v1.1 bez championa.
+`fixtures/{kontrakt}/*.json` są poprawne (schemat zamknięty i niezmienniki), `fixtures/{kontrakt}/invalid/*.json` schemat musi odrzucić, każdą z jednego, opisanego nazwą powodu. Hashe i kubełki w fiksturach są prawdziwe; liczby metryk, progi i nazwy w S3 są ilustracyjne. Fikstury `job-params` i `step-result` obejmują każdy etap, `evaluation-report` — porównanie z championem i import v1.1 bez championa, a `inference-log` — ocenę całego tekstu, ocenę oknami i każdy kod odrzucenia. Liczby tokenów i okien w `inference-log` są przybliżone, ale zgodne z regułami usługi (próg 300 tokenów, tryb okien powyżej 800).
 
 ## Uruchomienie
 
@@ -89,5 +94,5 @@ Ta sama walidacja po stronie Javy: `services/admin-api/src/test/java/detector/ad
 
 ## Otwarte
 
-- **inference-log.v1** — uzgodnione z M. Deszczem w #60: pole `error_code` z kodem odrzucenia z kontraktu usługi oceny 1.1 (rozdz. 6.1, krok 8 etapu IV; tab. 24 go nie wymienia), przy odrzuceniu puste pola wyniku, a `text_sha256` liczony z tekstu znormalizowanego według `normalization.v1`. Schemat i fikstury powstaną w osobnym PR; kolumny w bazie dodaje #61.
+- **`INTERNAL` w logu ocen** — czy błąd usługi po policzeniu hasha ma trafiać do `inference-log`, decyduje M. Deszcz (M04). Dodanie kodu to zmiana addytywna 1.x.
 - **Ponowienie porcji** (`step_attempt ≥ 2`): nazwy plików params i wyników ponowionej porcji ustala R05, tak żeby wyniki pierwszej próby nie zostały nadpisane (P3).
