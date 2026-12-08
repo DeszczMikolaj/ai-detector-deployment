@@ -1,16 +1,24 @@
 # Lokalne środowisko admin-api: aplikacja + PostgreSQL 16 (ADR-0005, ADR-0024).
 # Na EC2: deploy/docker-compose.ec2.yml (Caddy, parametry z SSM; #45). Uruchomienie: cp .env.example .env && docker compose up --build
+#
+# Role bazy (etap IV, tab. 29) zakłada db/init/01-roles.sh przy PIERWSZYM starcie z pustym wolumenem.
+# Wolumen sprzed R02 nie ma ról: usuń go raz poleceniem `docker compose down -v`.
 services:
   db:
     image: postgres:16
     environment:
       POSTGRES_DB: detector
-      POSTGRES_USER: ${DB_USER:?ustaw DB_USER w .env}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:?ustaw DB_PASSWORD w .env}
+      # Superużytkownik tylko do inicjalizacji i administracji; aplikacja go nie używa.
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_SUPERUSER_PASSWORD:?ustaw DB_SUPERUSER_PASSWORD w .env}
+      TAI_MIGRATOR_PASSWORD: ${TAI_MIGRATOR_PASSWORD:?ustaw TAI_MIGRATOR_PASSWORD w .env}
+      TAI_APP_PASSWORD: ${TAI_APP_PASSWORD:?ustaw TAI_APP_PASSWORD w .env}
+      TAI_READONLY_PASSWORD: ${TAI_READONLY_PASSWORD:?ustaw TAI_READONLY_PASSWORD w .env}
     volumes:
       - db-data:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d detector"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d detector"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -23,8 +31,10 @@ services:
         condition: service_healthy
     environment:
       DB_URL: jdbc:postgresql://db:5432/detector
-      DB_USER: ${DB_USER}
-      DB_PASSWORD: ${DB_PASSWORD}
+      DB_USER: tai_app
+      DB_PASSWORD: ${TAI_APP_PASSWORD}
+      DB_MIGRATOR_USER: tai_migrator
+      DB_MIGRATOR_PASSWORD: ${TAI_MIGRATOR_PASSWORD}
     ports:
       - "127.0.0.1:8080:8080"
     stop_grace_period: 60s

@@ -9,7 +9,7 @@ Format: decyzja → uzasadnienie → konsekwencje / trade-offy. Przyjętych ADR 
 | [0003](0003-efemeryczny-pipeline.md) | Ciężki pipeline na efemerycznych zasobach | przyjęta co do zasady (doprecyzowana przez 0010) |
 | [0004](0004-inference-lambda.md) | Inference — Lambda (container image) za API Gateway | przyjęta („model w obrazie” zastąpiony przez 0012) |
 | [0005](0005-admin-ec2-compose.md) | Panel admina — EC2 + Docker Compose | przyjęta (wybór FastAPI zastąpiony przez 0011; typ i tryb instancji — przez 0024) |
-| [0006](0006-logowanie-sqs.md) | Logowanie zapytań przez SQS, bez surowego tekstu | przyjęta |
+| [0006](0006-logowanie-sqs.md) | Logowanie zapytań przez SQS, bez surowego tekstu | przyjęta (retencja przez usuwanie partycji miesięcznych zamiast codziennego czyszczenia — projekt etapu IV, D6) |
 | [0007](0007-drift-ood.md) | Monitoring driftu i flaga OOD | przyjęta |
 | [0008](0008-konto-koszty-aws.md) | Konto, region (`eu-north-1`) i koszty AWS | przyjęta |
 | [0009](0009-monorepo-repo-prywatne.md) | Monorepo na prywatnym koncie GitHub | przyjęta |
