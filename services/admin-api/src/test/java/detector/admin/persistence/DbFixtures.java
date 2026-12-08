@@ -85,11 +85,12 @@ final class DbFixtures {
 
     long model(String version, String status) {
         return jdbc.queryForObject("""
-                INSERT INTO ml.model_registry (model_version, status, artifact_s3_uri, model_sha256, feature_schema_id,
-                                               spacy_model, spacy_version, xgboost_version, features_package_version,
-                                               lambda_version, rejected_at, rejected_reason)
-                VALUES (?, ?, ?, ?, ?, 'pl_core_news_md', '3.8.0', '3.1.0', '0.1.0', ?, ?, ?) RETURNING id""",
-                Long.class, version, status, "s3://bucket/models/" + version + "/", sha256(version), featureSchemaV2(),
+                INSERT INTO ml.model_registry (model_version, status, artifact_s3_uri, model_sha256, artifact_sha256,
+                                               feature_schema_id, spacy_model, spacy_version, xgboost_version,
+                                               features_package_version, lambda_version, rejected_at, rejected_reason)
+                VALUES (?, ?, ?, ?, ?, ?, 'pl_core_news_md', '3.8.0', '3.1.0', '0.1.0', ?, ?, ?) RETURNING id""",
+                Long.class, version, status, "s3://bucket/models/" + version + "/", sha256(version),
+                sha256("checksums-" + version), featureSchemaV2(),
                 status.equals("champion") ? 7 : null,
                 status.equals("rejected") ? java.sql.Timestamp.valueOf("2026-12-01 10:00:00") : null,
                 status.equals("rejected") ? "G1" : null);

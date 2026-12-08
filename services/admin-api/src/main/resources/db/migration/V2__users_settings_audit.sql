@@ -7,9 +7,7 @@ CREATE TABLE core.app_user (
     username            text        NOT NULL CHECK (username <> ''),
     password_hash       text        NOT NULL,  -- Argon2id (M08)
     role                text        NOT NULL DEFAULT 'ADMIN' CHECK (role IN ('ADMIN')),
-    enabled             boolean     NOT NULL DEFAULT true,
-    failed_attempts     integer     NOT NULL DEFAULT 0 CHECK (failed_attempts >= 0),
-    locked_until        timestamptz,
+    enabled             boolean     NOT NULL DEFAULT true,  -- jedyna blokada per konto: wyłączenie przez administratora
     last_login_at       timestamptz,
     password_changed_at timestamptz,
     created_at          timestamptz NOT NULL DEFAULT now()
@@ -17,6 +15,8 @@ CREATE TABLE core.app_user (
 CREATE UNIQUE INDEX app_user_username_lower_key ON core.app_user (lower(username));
 
 -- Blokada logowania per para (login, IP), także dla nieistniejących loginów: bez klucza obcego (U-07).
+-- Jedyne źródło blokady po nieudanych próbach: licznik per konto w app_user pozwalałby atakującemu z dowolnego
+-- adresu zablokować administratora, więc tabela app_user go nie ma (odstępstwo od rys. 17 etapu IV, PR #61).
 CREATE TABLE core.login_attempt (
     username_lower text        NOT NULL CHECK (username_lower = lower(username_lower)),
     ip             inet        NOT NULL,

@@ -327,5 +327,43 @@ class SchemaConstraintsTest {
             assertThat(jdbc.update(insert + " ON CONFLICT DO NOTHING", hash)).isZero();
             assertRejected(UNIQUE_VIOLATION, "inference_log", () -> jdbc.update(insert, hash));
         }
+
+        private static final String REJECTION = """
+                INSERT INTO obs.inference_log (created_at, request_id, model_version, feature_schema_version,
+                    text_sha256, char_count, error_code, token_count, processing_ms)
+                VALUES (now(), gen_random_uuid(), 'v1.1', '2', ?, ?, ?, ?, 3)""";
+
+        @Test
+        void rejectionIsLoggedWithoutResult() {
+            jdbc.update(REJECTION, DbFixtures.sha256("za długi"), 20_001, "TEXT_TOO_LONG", null);
+            jdbc.update(REJECTION, DbFixtures.sha256(""), 0, "TEXT_TOO_SHORT", 0);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM obs.inference_log WHERE error_code IS NOT NULL",
+                    Integer.class)).isEqualTo(2);
+        }
+
+        @Test
+        void rejectionMustNotCarryAResult() {
+            assertRejected(CHECK_VIOLATION, "inference_log_outcome", () -> jdbc.update("""
+                    INSERT INTO obs.inference_log (created_at, request_id, model_version, feature_schema_version,
+                        text_sha256, char_count, error_code, token_count, ai_probability, processing_ms)
+                    VALUES (now(), gen_random_uuid(), 'v1.1', '2', ?, 900, 'TEXT_NOT_POLISH', 310, 0.4, 3)""",
+                    DbFixtures.sha256("tekst po angielsku")));
+        }
+
+        @Test
+        void evaluationNeedsTheWholeResult() {
+            assertRejected(CHECK_VIOLATION, "inference_log_outcome", () -> jdbc.update("""
+                    INSERT INTO obs.inference_log (created_at, request_id, model_version, feature_schema_version,
+                        text_sha256, char_count, token_count, ai_probability, logit, category, out_of_distribution,
+                        window_count, mixed_content_flag, processing_ms)
+                    VALUES (now(), gen_random_uuid(), 'v1.1', '2', ?, 2400, 512, 0.91, 2.3, 'ai_style', false,
+                            1, false, 120)""", DbFixtures.sha256("ocena bez wektora cech")));
+        }
+
+        @Test
+        void errorCodeIsUpperSnakeCase() {
+            assertRejected(CHECK_VIOLATION, "error_code_check",
+                    () -> jdbc.update(REJECTION, DbFixtures.sha256("x"), 1, "text_too_short", 1));
+        }
     }
 }

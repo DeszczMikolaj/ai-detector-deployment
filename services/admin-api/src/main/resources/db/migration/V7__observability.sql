@@ -3,6 +3,10 @@
 -- Retencja 90 dni przez odłączenie i usunięcie całych partycji (D6), a nie codzienny DELETE (ADR-0006).
 
 -- Treść wiadomości inference-log.v1 (tab. 24, U-15). Bez surowego tekstu klienta (ADR-0006, WN-10).
+-- Wiersz opisuje ocenę albo odrzucenie (etap IV, podrozdz. 6.1, krok 8; uzgodnione z M. Deszczem w PR #60):
+-- przy odrzuceniu error_code ma kod z kontraktu usługi oceny 1.1, a pól wyniku nie ma. text_sha256 i char_count
+-- dotyczą tekstu znormalizowanego (contracts/text/normalization.v1.md), więc tekst z samych białych znaków ma
+-- char_count = 0.
 CREATE TABLE obs.inference_log (
     created_at             timestamptz NOT NULL,  -- czas zapytania, klucz partycji
     request_id             uuid        NOT NULL,  -- X-Request-Id
@@ -10,19 +14,29 @@ CREATE TABLE obs.inference_log (
     model_version          text        NOT NULL,
     feature_schema_version text        NOT NULL,
     text_sha256            char(64)    NOT NULL CHECK (text_sha256 ~ '^[0-9a-f]{64}$'),
-    char_count             integer     NOT NULL CHECK (char_count > 0),
-    token_count            integer     NOT NULL CHECK (token_count >= 0),
-    ai_probability         float8      NOT NULL CHECK (ai_probability BETWEEN 0 AND 1),
-    logit                  float8      NOT NULL,
-    category               text        NOT NULL CHECK (category IN ('human_style', 'ambiguous', 'ai_style')),
-    out_of_distribution    boolean     NOT NULL,
+    char_count             integer     NOT NULL CHECK (char_count >= 0),
+    -- Kod odrzucenia, np. TEXT_TOO_LONG, TEXT_TOO_SHORT, TEXT_NOT_POLISH; zbiór otwarty jak w kontraktach (R01).
+    error_code             text        CHECK (error_code ~ '^[A-Z][A-Z0-9_]*$'),
+    token_count            integer     CHECK (token_count >= 0),  -- null tylko przy TEXT_TOO_LONG (przed tokenizacją)
+    ai_probability         float8      CHECK (ai_probability BETWEEN 0 AND 1),
+    logit                  float8,
+    category               text        CHECK (category IN ('human_style', 'ambiguous', 'ai_style')),
+    out_of_distribution    boolean,
     ood_features           text[]      NOT NULL DEFAULT '{}',  -- D4: nazwy cech zamiast tabeli z kluczem obcym
     top_features           text[]      NOT NULL DEFAULT '{}',
-    features               float8[]    NOT NULL,
-    window_count           integer     NOT NULL CHECK (window_count >= 1),
-    mixed_content_flag     boolean     NOT NULL,
+    features               float8[],
+    window_count           integer     CHECK (window_count >= 1),
+    mixed_content_flag     boolean,
     cold_start             boolean     NOT NULL DEFAULT false,
     processing_ms          integer     NOT NULL CHECK (processing_ms >= 0),
+    -- Ocena ma komplet pól wyniku, odrzucenie nie ma żadnego (agregaty driftu liczą tylko oceny, R07).
+    CONSTRAINT inference_log_outcome CHECK (CASE WHEN error_code IS NULL
+        THEN num_nulls(token_count, ai_probability, logit, category, out_of_distribution, features, window_count,
+                       mixed_content_flag) = 0
+        ELSE num_nonnulls(ai_probability, logit, category, out_of_distribution, features, window_count,
+                          mixed_content_flag) = 0
+             AND cardinality(ood_features) = 0 AND cardinality(top_features) = 0
+    END),
     -- Duplikaty z SQS odrzuca klucz główny (tab. 23); klucz partycji musi być jego częścią.
     PRIMARY KEY (created_at, request_id)
 ) PARTITION BY RANGE (created_at);

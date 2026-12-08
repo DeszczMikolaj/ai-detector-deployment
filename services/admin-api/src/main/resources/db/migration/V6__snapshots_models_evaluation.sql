@@ -47,6 +47,9 @@ CREATE TABLE ml.model_registry (
     status                   text        NOT NULL CHECK (status IN ('challenger', 'champion', 'archived', 'rejected')),
     artifact_s3_uri          text        NOT NULL UNIQUE CHECK (artifact_s3_uri LIKE 's3://%/'),  -- prefiks models/vN/
     model_sha256             char(64)    NOT NULL CHECK (model_sha256 ~ '^[0-9a-f]{64}$'),  -- SHA-256 model.ubj
+    -- SHA-256 checksums.json = MODEL_SHA256 wersji Lambdy (ADR-0023, pkt 6): przypina też metadata.json (progi)
+    -- i feature_profile.json (OOD), więc podmiana progów przy niezmienionym model.ubj nie przejdzie inicjalizacji.
+    artifact_sha256          char(64)    NOT NULL CHECK (artifact_sha256 ~ '^[0-9a-f]{64}$'),
     feature_schema_id        smallint    NOT NULL REFERENCES core.feature_schema (id) ON DELETE RESTRICT,
     train_snapshot_id        bigint      REFERENCES ml.dataset_snapshot (id) ON DELETE RESTRICT,
     pipeline_run_id          bigint      UNIQUE REFERENCES ml.pipeline_run (id) ON DELETE RESTRICT,  -- null dla v1 i v1.1
@@ -108,9 +111,9 @@ CREATE TABLE ml.model_promotion (
     from_model_id   bigint      REFERENCES ml.model_registry (id) ON DELETE RESTRICT,
     to_model_id     bigint      NOT NULL REFERENCES ml.model_registry (id) ON DELETE RESTRICT,
     run_id          bigint      REFERENCES ml.pipeline_run (id) ON DELETE RESTRICT,
-    step            text        NOT NULL DEFAULT 'CREATING_VERSION'
-        CHECK (step IN ('CREATING_VERSION', 'SMOKE_TEST', 'SWITCHING_ALIAS', 'DONE')),
-    status          text        NOT NULL DEFAULT 'RUNNING' CHECK (status IN ('RUNNING', 'DONE', 'FAILED')),
+    -- Bez kolumny kroku (tab. 28): release-client (InferenceReleasePort) zwraca wynik albo wyjątek dopiero po całej
+    -- procedurze, więc kroku pośredniego nie ma kto zapisać; miejsce przerwania opisuje error (PR #61).
+    status         text        NOT NULL DEFAULT 'RUNNING' CHECK (status IN ('RUNNING', 'DONE', 'FAILED')),
     lambda_version  integer     CHECK (lambda_version > 0),
     reason          text,
     error           text,
@@ -121,7 +124,6 @@ CREATE TABLE ml.model_promotion (
     CONSTRAINT model_promotion_import_has_no_source CHECK ((kind = 'import') = (from_model_id IS NULL)),
     CONSTRAINT model_promotion_distinct_models CHECK (from_model_id IS NULL OR from_model_id <> to_model_id),
     CONSTRAINT model_promotion_running_finished CHECK ((status = 'RUNNING') = (finished_at IS NULL)),
-    CONSTRAINT model_promotion_done_step CHECK (status <> 'DONE' OR step = 'DONE'),
     CONSTRAINT model_promotion_failed_has_error CHECK (status <> 'FAILED' OR error IS NOT NULL)
 );
 -- Promocja i rollback wykluczają się (tab. 23).
