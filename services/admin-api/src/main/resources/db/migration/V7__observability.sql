@@ -5,8 +5,8 @@
 -- Treść wiadomości inference-log.v1 (tab. 24, U-15). Bez surowego tekstu klienta (ADR-0006, WN-10).
 -- Wiersz opisuje ocenę albo odrzucenie (etap IV, podrozdz. 6.1, krok 8; uzgodnione z M. Deszczem w PR #60):
 -- przy odrzuceniu error_code ma kod z kontraktu usługi oceny 1.1, a pól wyniku nie ma. text_sha256 i char_count
--- dotyczą tekstu znormalizowanego (contracts/text/normalization.v1.md), więc tekst z samych białych znaków ma
--- char_count = 0.
+-- dotyczą tekstu znormalizowanego (contracts/text/normalization.v1.md). Tekst pusty po normalizacji jest według
+-- reguły błędem, nie ma więc hasha i usługa odrzuca go bez wpisu do logu; stąd char_count > 0 także przy odrzuceniu.
 CREATE TABLE obs.inference_log (
     created_at             timestamptz NOT NULL,  -- czas zapytania, klucz partycji
     request_id             uuid        NOT NULL,  -- X-Request-Id
@@ -14,7 +14,7 @@ CREATE TABLE obs.inference_log (
     model_version          text        NOT NULL,
     feature_schema_version text        NOT NULL,
     text_sha256            char(64)    NOT NULL CHECK (text_sha256 ~ '^[0-9a-f]{64}$'),
-    char_count             integer     NOT NULL CHECK (char_count >= 0),
+    char_count             integer     NOT NULL CHECK (char_count > 0),
     -- Kod odrzucenia, np. TEXT_TOO_LONG, TEXT_TOO_SHORT, TEXT_NOT_POLISH; zbiór otwarty jak w kontraktach (R01).
     error_code             text        CHECK (error_code ~ '^[A-Z][A-Z0-9_]*$'),
     token_count            integer     CHECK (token_count >= 0),  -- null tylko przy TEXT_TOO_LONG (przed tokenizacją)
