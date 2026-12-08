@@ -12,7 +12,10 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
-/** Promocja, rollback albo import modelu (tab. 28); najwyżej jedna w stanie RUNNING. */
+/**
+ * Promocja, rollback albo import modelu (tab. 28); najwyżej jedna w stanie RUNNING. Bez kroku pośredniego:
+ * release-client zwraca wynik dopiero po całej procedurze, a miejsce przerwania opisuje {@code error} (PR #61).
+ */
 @Entity
 @Table(schema = "ml", name = "model_promotion")
 public class ModelPromotion {
@@ -34,10 +37,6 @@ public class ModelPromotion {
 
     @Column(name = "run_id")
     private Long runId;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "step")
-    private PromotionStep step;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status")
@@ -73,7 +72,6 @@ public class ModelPromotion {
         this.fromModelId = fromModelId;
         this.toModelId = toModelId;
         this.idempotencyKey = idempotencyKey;
-        this.step = PromotionStep.CREATING_VERSION;
         this.status = PromotionStatus.RUNNING;
         this.startedAt = Instant.now();
     }
@@ -96,10 +94,6 @@ public class ModelPromotion {
 
     public Long getRunId() {
         return runId;
-    }
-
-    public PromotionStep getStep() {
-        return step;
     }
 
     public PromotionStatus getStatus() {

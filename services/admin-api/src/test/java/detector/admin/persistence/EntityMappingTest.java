@@ -70,7 +70,6 @@ import detector.admin.persistence.ml.PipelineStepId;
 import detector.admin.persistence.ml.PipelineStepRepository;
 import detector.admin.persistence.ml.PromotionKind;
 import detector.admin.persistence.ml.PromotionStatus;
-import detector.admin.persistence.ml.PromotionStep;
 import detector.admin.persistence.ml.PromptMode;
 import detector.admin.persistence.ml.PromptTemplate;
 import detector.admin.persistence.ml.PromptTemplateRepository;
@@ -163,7 +162,7 @@ class EntityMappingTest {
 
     private ModelRegistry model(String version, ModelStatus status) {
         return models.save(new ModelRegistry(version, status, "s3://bucket/models/" + version + "/",
-                DbFixtures.sha256(version), schemaV2().getId(), "pl_core_news_md", "3.8.0", "3.1.0", "0.1.0"));
+                DbFixtures.sha256(version), DbFixtures.sha256("checksums-" + version), schemaV2().getId(), "pl_core_news_md", "3.8.0", "3.1.0", "0.1.0"));
     }
 
     private DatasetSnapshot testSnapshot() {
@@ -182,8 +181,8 @@ class EntityMappingTest {
 
         AppUser u = users.findByUsernameIgnoreCase("ADMIN").orElseThrow();
         assertThat(u).extracting(AppUser::getUsername, AppUser::getPasswordHash, AppUser::getRole, AppUser::getEnabled,
-                AppUser::getFailedAttempts, AppUser::getLockedUntil, AppUser::getLastLoginAt, AppUser::getPasswordChangedAt)
-                .containsExactly("Admin", "$argon2id$hash", UserRole.ADMIN, true, 0, null, null, null);
+                AppUser::getLastLoginAt, AppUser::getPasswordChangedAt)
+                .containsExactly("Admin", "$argon2id$hash", UserRole.ADMIN, true, null, null);
 
         LoginAttempt attempt = loginAttempts.findById(new LoginAttemptId("admin", InetAddress.getByName("203.0.113.7"))).orElseThrow();
         assertThat(attempt.getId().ip().getHostAddress()).isEqualTo("203.0.113.7");
@@ -390,11 +389,13 @@ class EntityMappingTest {
 
         ModelRegistry m = models.findByModelVersion("v2").orElseThrow();
         assertThat(m).extracting(ModelRegistry::getStatus, ModelRegistry::getArtifactS3Uri, ModelRegistry::getModelSha256,
-                ModelRegistry::getTrainSnapshotId, ModelRegistry::getPipelineRunId, ModelRegistry::getSpacyModel,
+                ModelRegistry::getArtifactSha256, ModelRegistry::getTrainSnapshotId, ModelRegistry::getPipelineRunId,
+                ModelRegistry::getSpacyModel,
                 ModelRegistry::getSpacyVersion, ModelRegistry::getXgboostVersion, ModelRegistry::getFeaturesPackageVersion,
                 ModelRegistry::getGitCommit, ModelRegistry::getHyperparameters, ModelRegistry::getTrainMetrics,
                 ModelRegistry::getLambdaVersion, ModelRegistry::getRejectedAt, ModelRegistry::getRejectedReason)
-                .containsExactly(ModelStatus.CHALLENGER, "s3://bucket/models/v2/", DbFixtures.sha256("v2"), null, null,
+                .containsExactly(ModelStatus.CHALLENGER, "s3://bucket/models/v2/", DbFixtures.sha256("v2"),
+                        DbFixtures.sha256("checksums-v2"), null, null,
                         "pl_core_news_md", "3.8.0", "3.1.0", "0.1.0", null, "{}", "{}", null, null, null);
         assertThat(m.getFeatureSchemaId()).isNotNull();
         assertThat(m.getCreatedAt()).isNotNull();
@@ -417,10 +418,9 @@ class EntityMappingTest {
 
         ModelPromotion p = promotions.findAll().getFirst();
         assertThat(p).extracting(ModelPromotion::getKind, ModelPromotion::getFromModelId, ModelPromotion::getToModelId,
-                ModelPromotion::getRunId, ModelPromotion::getStep, ModelPromotion::getStatus, ModelPromotion::getLambdaVersion,
+                ModelPromotion::getRunId, ModelPromotion::getStatus, ModelPromotion::getLambdaVersion,
                 ModelPromotion::getReason, ModelPromotion::getError, ModelPromotion::getActorUserId, ModelPromotion::getFinishedAt)
-                .containsExactly(PromotionKind.PROMOTE, champion.getId(), challenger.getId(), null, PromotionStep.CREATING_VERSION,
-                        PromotionStatus.RUNNING, null, null, null, null, null);
+                .containsExactly(PromotionKind.PROMOTE, champion.getId(), challenger.getId(), null, PromotionStatus.RUNNING, null, null, null, null, null);
         assertThat(p.getIdempotencyKey()).isNotNull();
         assertThat(p.getStartedAt()).isNotNull();
     }

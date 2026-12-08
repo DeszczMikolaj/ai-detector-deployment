@@ -10,7 +10,10 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 
-/** Użytkownik panelu administratora (rys. 17; logowanie i blokada: M08). */
+/**
+ * Użytkownik panelu administratora (rys. 17; logowanie: M08). Blokada po nieudanych próbach jest tylko per para
+ * (login, IP) w {@link LoginAttempt} (U-07); konto wyłącza się przez {@code enabled}.
+ */
 @Entity
 @Table(schema = "core", name = "app_user")
 public class AppUser {
@@ -33,12 +36,6 @@ public class AppUser {
     @Column(name = "enabled")
     private Boolean enabled;
 
-    @Column(name = "failed_attempts")
-    private Integer failedAttempts;
-
-    @Column(name = "locked_until")
-    private Instant lockedUntil;
-
     @Column(name = "last_login_at")
     private Instant lastLoginAt;
 
@@ -57,7 +54,6 @@ public class AppUser {
         this.passwordHash = passwordHash;
         this.role = UserRole.ADMIN;
         this.enabled = Boolean.TRUE;
-        this.failedAttempts = 0;
         this.createdAt = Instant.now();
     }
 
@@ -79,14 +75,6 @@ public class AppUser {
 
     public Boolean getEnabled() {
         return enabled;
-    }
-
-    public Integer getFailedAttempts() {
-        return failedAttempts;
-    }
-
-    public Instant getLockedUntil() {
-        return lockedUntil;
     }
 
     public Instant getLastLoginAt() {

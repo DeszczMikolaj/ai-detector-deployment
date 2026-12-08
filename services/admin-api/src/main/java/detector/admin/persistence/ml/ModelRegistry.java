@@ -35,6 +35,11 @@ public class ModelRegistry {
     @Column(name = "model_sha256")
     private String modelSha256;
 
+    /** SHA-256 {@code checksums.json} = {@code MODEL_SHA256} wersji Lambdy (ADR-0023, pkt 6). */
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(name = "artifact_sha256")
+    private String artifactSha256;
+
     @Column(name = "feature_schema_id")
     private Short featureSchemaId;
 
@@ -83,11 +88,12 @@ public class ModelRegistry {
     protected ModelRegistry() {
     }
 
-    public ModelRegistry(String modelVersion, ModelStatus status, String artifactS3Uri, String modelSha256, Short featureSchemaId, String spacyModel, String spacyVersion, String xgboostVersion, String featuresPackageVersion) {
+    public ModelRegistry(String modelVersion, ModelStatus status, String artifactS3Uri, String modelSha256, String artifactSha256, Short featureSchemaId, String spacyModel, String spacyVersion, String xgboostVersion, String featuresPackageVersion) {
         this.modelVersion = modelVersion;
         this.status = status;
         this.artifactS3Uri = artifactS3Uri;
         this.modelSha256 = modelSha256;
+        this.artifactSha256 = artifactSha256;
         this.featureSchemaId = featureSchemaId;
         this.spacyModel = spacyModel;
         this.spacyVersion = spacyVersion;
@@ -116,6 +122,10 @@ public class ModelRegistry {
 
     public String getModelSha256() {
         return modelSha256;
+    }
+
+    public String getArtifactSha256() {
+        return artifactSha256;
     }
 
     public Short getFeatureSchemaId() {
