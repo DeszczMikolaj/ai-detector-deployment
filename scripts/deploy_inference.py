@@ -1,19 +1,31 @@
-"""Bezpieczne przełączenie aliasu `champion` Lambdy inference na nową wersję (ADR-0012, pkt 4).
+"""Wydanie usługi oceny: publikacja wersji Lambdy inference i bezpieczne przełączenie aliasu `champion`.
 
-Terraform publikuje nową wersję Lambdy, ale aliasu nie rusza (`ignore_changes`). Ten skrypt:
-  1. wywołuje nową wersję BEZPOŚREDNIO (z pominięciem API Gateway — klienci jej nie widzą),
+PRZEJŚCIOWE (ADR-0023, issue #51): docelowo procedurę wydania implementuje wyłącznie admin-api (#36).
+Terraform nie publikuje wersji i nie zmienia obrazu ani modelu (`publish = false`, `ignore_changes`).
+
+Z `--image-tag` skrypt najpierw publikuje wersję:
+  0. UpdateFunctionCode ($LATEST, z RevisionId) → czekanie na koniec aktualizacji → PublishVersion
+     (z CodeSha256 i RevisionId — nie opublikuje cudzej zmiany). Ten sam tag co champion = wydanie
+     konfiguracji: nowa wersja z konfiguracją $LATEST zmienioną przez Terraform.
+Potem, dla nowej albo wskazanej wersji:
+  1. wywołuje ją BEZPOŚREDNIO (z pominięciem API Gateway — klienci jej nie widzą),
      aż przejdzie cold start (pierwsze starty świeżego obrazu mogą trwać > 10 s),
-  2. robi test dymny: poprawna ocena tekstu, odrzucenie pustego wejścia, oczekiwana wersja modelu,
-  3. dopiero wtedy przełącza alias `champion` (z blokadą optymistyczną RevisionId).
-Przy niepowodzeniu alias zostaje bez zmian. Rollback = ten sam skrypt z `--version <poprzednia>`.
+  2. robi test dymny: poprawna ocena tekstu, odrzucenie pustego wejścia, oczekiwana wersja modelu
+     (domyślnie z MODEL_URI tej wersji),
+  3. dopiero wtedy przełącza alias `champion` (z blokadą optymistyczną RevisionId),
+  4. nadaje obrazowi wersji tag `champion-N` w ECR — reguła cyklu życia nie usunie go razem
+     ze zwykłymi obrazami, więc rollback do tej wersji zawsze ma obraz (ADR-0023, U-22).
+Przy niepowodzeniu kroków 0–3 alias zostaje bez zmian. Rollback = ten sam skrypt z `--version <poprzednia>`.
 
-Użycie (PowerShell, z katalogu głównego repo, po `terraform apply`):
-    python scripts/deploy_inference.py                     # najnowsza opublikowana wersja
-    python scripts/deploy_inference.py --version 5         # konkretna wersja (np. rollback)
-    python scripts/deploy_inference.py --no-switch         # tylko rozgrzanie i test
+Użycie (PowerShell, z katalogu głównego repo):
+    python scripts/deploy_inference.py --image-tag abc1234   # wydanie obrazu z ECR
+    python scripts/deploy_inference.py --version 5           # przełączenie na istniejącą wersję (rollback)
+    python scripts/deploy_inference.py                       # najnowsza opublikowana wersja
+    python scripts/deploy_inference.py --no-switch ...       # bez przełączania aliasu
 
 Wymaga: boto3[crt] (rozszerzenie crt obsługuje sesję z `aws login`) albo kluczy w zmiennych AWS_* (export-credentials).
-Uprawnienia: lambda:InvokeFunction, GetAlias, UpdateAlias, GetFunctionConfiguration, ListVersionsByFunction.
+Uprawnienia: lambda:InvokeFunction, GetAlias, UpdateAlias, GetFunction, GetFunctionConfiguration,
+ListVersionsByFunction, ecr:BatchGetImage, ecr:PutImage, a z --image-tag także UpdateFunctionCode i PublishVersion.
 """
 
 from __future__ import annotations
@@ -37,6 +49,10 @@ WARM_CALLS = 3  # ile udanych wywołań po rozgrzaniu (stabilność + czasy warm
 
 class DeployError(RuntimeError):
     pass
+
+
+class TagError(RuntimeError):
+    """Alias przełączony, ale obraz nie dostał tagu champion-N."""
 
 
 @dataclass
@@ -109,6 +125,71 @@ def latest_version(client, function: str) -> str:
     return str(max(int(v) for v in versions))
 
 
+def model_version_from_uri(model_uri: str | None) -> str | None:
+    """s3://bucket/models/v1/ → v1 (ostatni segment prefiksu modelu)."""
+    if not model_uri:
+        return None
+    return model_uri.rstrip("/").rsplit("/", 1)[-1] or None
+
+
+def publish_image(client, function: str, image_tag: str, log) -> str:
+    """Ustawia obraz `image_tag` w $LATEST i publikuje z niego niezmienną wersję. Zwraca jej numer."""
+    current = client.get_function(FunctionName=function)
+    image_uri = current["Code"]["ImageUri"]
+    repository = image_uri.split("@", 1)[0] if "@" in image_uri else image_uri.rsplit(":", 1)[0]
+    target_uri = f"{repository}:{image_tag}"
+    log(f"0/3 Publikacja wersji z obrazu {target_uri}")
+
+    client.update_function_code(FunctionName=function, ImageUri=target_uri,
+                                RevisionId=current["Configuration"]["RevisionId"])
+    client.get_waiter("function_updated_v2").wait(FunctionName=function, WaiterConfig={"Delay": 5, "MaxAttempts": 60})
+
+    latest = client.get_function_configuration(FunctionName=function)
+    if latest.get("LastUpdateStatus") != "Successful":
+        raise DeployError(f"Aktualizacja $LATEST nieudana: {latest.get('LastUpdateStatusReason')}")
+    published = client.publish_version(FunctionName=function, CodeSha256=latest["CodeSha256"],
+                                       RevisionId=latest["RevisionId"], Description=f"image {image_tag}")
+    version = published["Version"]
+    client.get_waiter("published_version_active").wait(FunctionName=function, Qualifier=version,
+                                                       WaiterConfig={"Delay": 5, "MaxAttempts": 60})
+    log(f"  opublikowano wersję {version}")
+    return version
+
+
+IMAGE_MANIFEST_TYPES = [
+    "application/vnd.docker.distribution.manifest.v2+json",
+    "application/vnd.oci.image.manifest.v1+json",
+    "application/vnd.docker.distribution.manifest.list.v2+json",
+    "application/vnd.oci.image.index.v1+json",
+]
+
+
+def tag_champion_image(lambda_client, ecr_client, function: str, version: str, log) -> str:
+    """Dokłada obrazowi wersji tag `champion-<wersja>` (tagi w ECR są niezmienne — istniejący pomijamy)."""
+    code = lambda_client.get_function(FunctionName=function, Qualifier=version)["Code"]
+    resolved = code["ResolvedImageUri"]  # <konto>.dkr.ecr.<region>.amazonaws.com/<repozytorium>@sha256:...
+    host, _, path = resolved.partition("/")
+    repository, _, digest = path.partition("@")
+    registry_id = host.split(".", 1)[0]
+    tag = f"champion-{version}"
+
+    images = ecr_client.batch_get_image(registryId=registry_id, repositoryName=repository,
+                                        imageIds=[{"imageDigest": digest}],
+                                        acceptedMediaTypes=IMAGE_MANIFEST_TYPES)["images"]
+    if not images:
+        raise TagError(f"obrazu {repository}@{digest[:19]}… nie ma w ECR")
+    image = images[0]
+    try:
+        ecr_client.put_image(registryId=registry_id, repositoryName=repository, imageTag=tag, imageDigest=digest,
+                             imageManifest=image["imageManifest"],
+                             imageManifestMediaType=image.get("imageManifestMediaType", IMAGE_MANIFEST_TYPES[0]))
+    except (ecr_client.exceptions.ImageAlreadyExistsException, ecr_client.exceptions.ImageTagAlreadyExistsException):
+        log(f"Tag ECR: obraz ma już tag {tag}")
+        return tag
+    log(f"Tag ECR: obraz {repository}@{digest[7:19]}… otagowany jako {tag} (chroniony przed regułą cyklu życia ECR)")
+    return tag
+
+
 def warm_up(client, function: str, version: str, attempts: int, wait_s: float, log) -> Invocation:
     """Wywołuje wersję, aż odpowie 200. Pierwsze próby po wdrożeniu mogą kończyć się timeoutem init."""
     for attempt in range(1, attempts + 1):
@@ -141,16 +222,23 @@ def smoke_test(client, function: str, version: str, expect_model_version: str | 
 
 
 def deploy(client, *, function: str, alias: str, version: str | None, expect_model_version: str | None,
-           attempts: int, wait_s: float, switch: bool, log=print) -> str:
-    target = version or latest_version(client, function)
+           attempts: int, wait_s: float, switch: bool, image_tag: str | None = None, ecr=None,
+           log=print) -> str:
+    if version and image_tag:
+        raise DeployError("Podaj --version albo --image-tag, nie oba")
+    if image_tag:
+        target = publish_image(client, function, image_tag, log)
+    else:
+        target = version or latest_version(client, function)
     current = client.get_alias(FunctionName=function, Name=alias)
     log(f"Alias {alias} → wersja {current['FunctionVersion']}; cel: wersja {target}")
 
     config = client.get_function_configuration(FunctionName=function, Qualifier=target)
     if config.get("State") != "Active":
         raise DeployError(f"Wersja {target} nie jest aktywna (State={config.get('State')})")
-    log(f"Wersja {target}: obraz {config.get('CodeSha256', '')[:12]}…, "
-        f"MODEL_URI={config.get('Environment', {}).get('Variables', {}).get('MODEL_URI')}")
+    model_uri = config.get("Environment", {}).get("Variables", {}).get("MODEL_URI")
+    log(f"Wersja {target}: obraz {config.get('CodeSha256', '')[:12]}…, MODEL_URI={model_uri}")
+    expect_model_version = expect_model_version or model_version_from_uri(model_uri)
 
     log("1/3 Rozgrzewanie (wywołania bezpośrednio wersji, poza API Gateway)")
     warm_up(client, function, target, attempts, wait_s, log)
@@ -163,22 +251,32 @@ def deploy(client, *, function: str, alias: str, version: str | None, expect_mod
         return target
     if current["FunctionVersion"] == target:
         log(f"3/3 Alias {alias} już wskazuje wersję {target} — bez zmian")
-        return target
+    else:
+        # RevisionId: jeśli ktoś przestawił alias w międzyczasie, AWS odrzuci zmianę zamiast ją nadpisać.
+        client.update_alias(FunctionName=function, Name=alias, FunctionVersion=target,
+                            RevisionId=current["RevisionId"])
+        log(f"3/3 Alias {alias}: wersja {current['FunctionVersion']} → {target}")
+        log(f"Rollback: python scripts/deploy_inference.py --version {current['FunctionVersion']}")
 
-    # RevisionId: jeśli ktoś przestawił alias w międzyczasie, AWS odrzuci zmianę zamiast ją nadpisać.
-    client.update_alias(FunctionName=function, Name=alias, FunctionVersion=target, RevisionId=current["RevisionId"])
-    log(f"3/3 Alias {alias}: wersja {current['FunctionVersion']} → {target}")
-    log(f"Rollback: python scripts/deploy_inference.py --version {current['FunctionVersion']}")
+    if ecr is not None:
+        try:
+            tag_champion_image(client, ecr, function, target, log)
+        except TagError:
+            raise
+        except Exception as exc:  # noqa: BLE001 — alias już przełączony; błąd tagu raportujemy osobno
+            raise TagError(f"{type(exc).__name__}: {exc}") from exc
     return target
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--version", help="wersja Lambdy (domyślnie najnowsza opublikowana)")
+    parser.add_argument("--version", help="istniejąca wersja Lambdy (domyślnie najnowsza opublikowana)")
+    parser.add_argument("--image-tag", help="tag obrazu w ECR — opublikuj z niego nową wersję i ją wydaj")
     parser.add_argument("--function", default=DEFAULT_FUNCTION)
     parser.add_argument("--alias", default=DEFAULT_ALIAS)
     parser.add_argument("--region", default=DEFAULT_REGION)
-    parser.add_argument("--expect-model-version", help="np. v1 — test sprawdzi model_version w odpowiedzi")
+    parser.add_argument("--expect-model-version",
+                        help="np. v1 — test sprawdzi model_version w odpowiedzi (domyślnie z MODEL_URI wersji)")
     parser.add_argument("--attempts", type=int, default=6, help="maks. prób rozgrzania")
     parser.add_argument("--wait", type=float, default=5.0, help="przerwa między próbami (s)")
     parser.add_argument("--no-switch", action="store_true", help="tylko rozgrzanie i test, bez przełączania aliasu")
@@ -190,13 +288,18 @@ def main(argv: list[str] | None = None) -> int:
     # read_timeout > timeout Lambdy: przy pierwszym starcie nowego obrazu init + wywołanie trwa do ~35 s.
     client = boto3.client("lambda", region_name=args.region,
                           config=Config(read_timeout=150, connect_timeout=10, retries={"max_attempts": 1}))
+    ecr = boto3.client("ecr", region_name=args.region)
     try:
         deploy(client, function=args.function, alias=args.alias, version=args.version,
                expect_model_version=args.expect_model_version, attempts=args.attempts, wait_s=args.wait,
-               switch=not args.no_switch)
+               switch=not args.no_switch, image_tag=args.image_tag, ecr=ecr)
     except DeployError as exc:
         print(f"PRZERWANO: {exc}. Alias bez zmian.", file=sys.stderr)
         return 1
+    except TagError as exc:
+        print(f"UWAGA: alias przełączony, ale obraz nie dostał tagu champion-N ({exc}). "
+              "Rollback do tej wersji może stracić obraz — powtórz skrypt z --version tej wersji.", file=sys.stderr)
+        return 2
     return 0
 
 

@@ -1,0 +1,10 @@
+# Profil do pracy lokalnej: szablony JTE odświeżane bez restartu (wymaga uruchomienia z katalogu services/admin-api).
+gg:
+  jte:
+    use-precompiled-templates: false
+    development-mode: true
+    template-location: src/main/jte
+logging:
+  structured:
+    format:
+      console: ""
