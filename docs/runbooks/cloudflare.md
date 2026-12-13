@@ -80,6 +80,27 @@ gh secret list --env production --repo DeszczMikolaj/ai-detector-deployment   # 
 ```
 Workflowy działają w obu wariantach: job z `environment:` widzi sekrety środowiska, a gdy ich nie ma — sekrety repozytorium.
 
+**Kolejność:** środowiska `preview` i `production` zakładamy **przed** merge'em workflowu `.github/workflows/web.yml` (P07). Jeśli workflow odwoła się do nieistniejącego środowiska, GitHub założy je sam i **bez ochrony**: bez zatwierdzania i bez ograniczenia do `main`.
+
+### Kompromis: token Cloudflare w podglądach PR (P07)
+
+Job `preview` w `web.yml` uruchamia `wrangler versions upload --preview-alias pr-<nr>` na kodzie gałęzi PR, z tokenem Cloudflare (sekret środowiska `preview` albo repozytorium). Każdy PR z gałęzi tego repozytorium może więc użyć tokenu, np. w skrypcie npm albo teście. Taki PR może utworzyć tylko osoba z prawem zapisu.
+
+Uprawnienie „Workers Scripts: Edit” w Cloudflare obejmuje całe konto. Nie da się go zawęzić do jednego Workera.
+
+Co ogranicza ryzyko:
+- wyzwalacz `pull_request`, nigdy `pull_request_target`: PR z forków nie dostają sekretów, a job podglądu dodatkowo je pomija;
+- prawo zapisu do repozytorium ma tylko zespół, a akcje są przypięte do SHA;
+- `versions upload` nie przełącza ruchu produkcyjnego. Produkcję wdraża wyłącznie job z `main` przez środowisko `production` z zatwierdzaniem;
+- podgląd nie ma sekretów Workera (`ORIGIN_VERIFY_SECRET`, `EVALUATE_URL`), więc nie dociera do usługi oceny.
+
+Decyzja: akceptujemy ten kompromis na czas prototypu.
+
+Wzmocnienie (zalecane):
+- osobny token dla środowiska `preview`, który można unieważnić niezależnie od produkcyjnego;
+- przegląd Cloudflare Audit Logs po nietypowych PR;
+- rotacja tokenów po zakończeniu prototypu.
+
 ## 7. Sekrety Workera `web` (po pierwszym wdrożeniu P07; Piotr + Mikołaj)
 
 1. Mikołaj generuje wspólny sekret i zapisuje go w SSM po stronie Lambdy (M07):
