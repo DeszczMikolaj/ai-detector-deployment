@@ -169,10 +169,11 @@ data "aws_iam_policy_document" "deploy_iam" {
     actions   = ["iam:PassRole"]
     resources = ["arn:aws:iam::${local.account_id}:role/${var.project}-*"]
 
+    # scheduler.amazonaws.com: bezpiecznik zatrzymania EC2 panelu o 02:00 (#47, U-29).
     condition {
       test     = "StringEquals"
       variable = "iam:PassedToService"
-      values   = ["lambda.amazonaws.com", "batch.amazonaws.com", "ecs-tasks.amazonaws.com", "ec2.amazonaws.com"]
+      values   = ["lambda.amazonaws.com", "batch.amazonaws.com", "ecs-tasks.amazonaws.com", "ec2.amazonaws.com", "scheduler.amazonaws.com"]
     }
   }
 

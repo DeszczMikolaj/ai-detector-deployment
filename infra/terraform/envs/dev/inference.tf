@@ -75,7 +75,7 @@ resource "aws_lambda_function" "inference" {
 
   memory_size = var.inference_memory_mb
   timeout     = var.inference_timeout_s
-  publish     = true # każda zmiana = nowa, niezmienna wersja (ADR-0012)
+  publish     = false # wersje publikuje wyłącznie procedura wydania (ADR-0023); Terraform zmienia tylko $LATEST
 
   environment {
     variables = {
@@ -91,12 +91,22 @@ resource "aws_lambda_function" "inference" {
     aws_iam_role_policy.inference_models,
     aws_ecr_repository_policy.inference,
   ]
+
+  # Obraz i model należą do procedury wydania (ADR-0023, issue #51): Terraform ustawia je tylko przy
+  # tworzeniu funkcji. Bez tego apply przywracałby obraz i model z kodu, nadpisując wydanie lub promocję.
+  lifecycle {
+    ignore_changes = [
+      image_uri,
+      environment[0].variables["MODEL_URI"],
+      environment[0].variables["MODEL_SHA256"],
+    ]
+  }
 }
 
 # Alias `champion` — API zawsze woła alias, nigdy wersję bezpośrednio (ADR-0004, ADR-0012).
-# Terraform tworzy alias, ale NIE przełącza go przy kolejnych `apply`: nowa wersja trafia do klientów
-# dopiero po rozgrzaniu i teście dymnym — `scripts/deploy_inference.py` (docelowo także admin-api przy
-# promocji modelu). Źródłem prawdy o wersji championa jest więc AWS, nie ten plik.
+# Terraform tworzy alias, ale NIE przełącza go przy kolejnych `apply`. Wersje publikuje i alias przełącza
+# procedura wydania (ADR-0023): przejściowo `scripts/deploy_inference.py`, docelowo admin-api (#36).
+# Źródłem prawdy o obrazie, modelu i wersji championa jest AWS (alias), nie ten plik.
 resource "aws_lambda_alias" "champion" {
   count            = local.inference_enabled ? 1 : 0
   name             = "champion"

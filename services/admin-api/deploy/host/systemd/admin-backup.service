@@ -1,0 +1,9 @@
+[Unit]
+Description=Kopia bazy panelu administratora do S3
+Requires=admin.service
+After=admin.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/admin/bin/backup.sh
+TimeoutStartSec=1800
