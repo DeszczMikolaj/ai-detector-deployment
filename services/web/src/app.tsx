@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { evaluationConfig } from "./config.ts";
 import type { AppEnv } from "./env.ts";
-import { logEvent } from "./log.ts";
+import { logEvent } from "@tai-detektor/worker-shared/log";
 import { messages } from "./messages-pl.ts";
 import { accessLog } from "./middleware/access-log.ts";
 import { evaluationBodyLimit } from "./middleware/body-limit.ts";
