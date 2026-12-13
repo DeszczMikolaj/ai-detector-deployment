@@ -6,8 +6,8 @@ Wynik to dwa pliki CSS z tego samego źródła:
 
 | Plik | Skanowane szablony (`@source`) | Kto kopiuje |
 | --- | --- | --- |
-| `dist/web.css` | `services/web/src` | P05 (build Workera) |
-| `dist/admin.css` | `services/admin-api/src/main/jte` | P07 (build admin-api) |
+| `dist/web.css` | `services/web/src` | P07 (build Workera, `services/web/scripts/build-assets.mjs`) |
+| `dist/admin.css` | `services/admin-api/src/main/jte` | P05 (build admin-api) |
 
 Usługi nie potrzebują Node.js: kopiują katalog `dist/` (CSS + `fonts/`) jako pliki statyczne. Node jest tylko narzędziem deweloperskim tego pakietu i CI.
 
