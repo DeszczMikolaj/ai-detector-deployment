@@ -8,6 +8,7 @@ Instrukcje dla agentów AI (Codex, Claude Code, Cursor) i dla ludzi pracujących
 - `docs/architecture/` — diagramy architektury (Mermaid).
 - `docs/spikes/` — wyniki eksperymentów technicznych (pomiary, wnioski).
 - `docs/design/` — briefy projektowe dla części w trakcie projektowania (np. pipeline retrainingu).
+- `docs/runbooks/` — procedury operacyjne wykonywane ręcznie przez ludzi (np. konfiguracja Cloudflare: `cloudflare.md`, ADR-0027).
 - `docs/etapy/` — ostateczne dokumenty kamieni milowych oddane prowadzącemu (PDF, niezmienne), np. projekt prototypu (etap IV) i harmonogram realizacji prototypu (etap V).
 - Jeśli zadanie jest sprzeczne z najświeższą udokumentowaną decyzją — **zatrzymaj się i zgłoś konflikt**, nie rozwiązuj go po cichu.
 - **Każdą sprzeczność** (między dokumentami albo między zmianą a dokumentem) podkreśl w trzech miejscach: w odpowiedzi modelu, w treści commita (blok `Conflicts:`) i w opisie PR (sekcja `## Sprzeczności w dokumentacji`). Format: `docs/agents/domain.md`.

@@ -27,9 +27,10 @@ Format: decyzja → uzasadnienie → konsekwencje / trade-offy. Przyjętych ADR 
 | [0021](0021-protokol-ewaluacji-i-promocji.md) | Protokół ewaluacji i reguła promocji | przyjęta |
 | [0022](0022-renderowanie-hybrydowe-paneli.md) | Renderowanie hybrydowe — panel klienta w Cloudflare Workers, panel administratora jako SSR w admin-api | przyjęta |
 | [0023](0023-procedura-wydania-uslugi-oceny.md) | Jedna procedura wydania usługi oceny (CI i admin-api); Terraform nie publikuje wersji Lambdy | przyjęta (częściowo zastępuje konsekwencję 0012; pkt 5 „dwie implementacje” zastąpiony przez 0025) |
-| [0024](0024-ec2-panelu-na-zadanie.md) | EC2 panelu administratora (t3.medium) uruchamiane na żądanie | przyjęta (częściowo zastępuje 0005: typ i tryb instancji) |
+| [0024](0024-ec2-panelu-na-zadanie.md) | EC2 panelu administratora (t3.medium) uruchamiane na żądanie | przyjęta (częściowo zastępuje 0005: typ i tryb instancji; pkt 2 i 5 — po przyjęciu 0027) |
 | [0025](0025-procedura-wydania-jedna-implementacja.md) | Procedura wydania usługi oceny — jedna implementacja w admin-api | przyjęta (częściowo zastępuje 0023: pkt 5) |
 | [0026](0026-klucz-podzialu-grupowego.md) | Klucz podziału grupowego — hash treści próbki ludzkiej zamiast identyfikatora z bazy | przyjęta (częściowo zastępuje 0020: pkt 1 i 0019: pkt 7) |
+| [0027](0027-hosting-cloudflare-workers-free.md) | Hosting paneli na darmowym planie Cloudflare Workers (`workers.dev`); wejście do panelu administratora przez Workers VPC i Cloudflare Tunnel | proponowana (częściowo zastępuje 0022: hosty i wejście; 0024: pkt 2 i 5) |
 
 Lustro do przeglądania: Confluence, przestrzeń TAI-DETEKTOR → Architektura → Decyzje architektoniczne (ADR). **Źródłem prawdy jest to repozytorium.**
 
