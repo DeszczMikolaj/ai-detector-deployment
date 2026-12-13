@@ -3,7 +3,7 @@
 Panel administratora i backend ścieżki administracyjnej: Spring Boot 4.1, Java 21, Maven, szablony JTE (SSR) z htmx,
 PostgreSQL 16 z migracjami Flyway (ADR-0011, ADR-0022, ADR-0024).
 
-Stan: szkielet (M01) + klienci AWS i uzgadnianie aliasu championa (#38) + procedura wydania usługi oceny (#36). Bez Spring Security (M08) i widoków panelu (P05–P10).
+Stan: szkielet (M01) + klienci AWS i uzgadnianie aliasu championa (#38) + procedura wydania usługi oceny (#36) + porty i widoki admin-ui (P03). Bez Spring Security (M08) i widoków panelu (P05–P10).
 
 ## Uruchomienie
 
@@ -30,6 +30,8 @@ Bazowy pakiet `detector.admin`. Zależności tylko w kierunku `web → applicati
 | `detector.admin.persistence`, `.pipeline`, `.events`, `.maintenance` | encje, repozytoria, moduł danych i douczania | R. Rubaszek |
 | `detector.admin.aws` | klienci AWS SDK, procedura wydania (ADR-0023) | M. Deszcz (M02) |
 | `detector.admin.security` | Spring Security (M08) | M. Deszcz |
+
+Porty admin-ui (P03): `SamplePort`, `RunPort`, `ModelPort`, `OverviewPort`, `CatalogPort`, `AuditPort` w `application.port`, rekordy i wyliczenia widoków w `application.view`. Kontrakt (sygnatury, błędy 404/409/422, polling z `sinceVersion`) — [`docs/design/frontend/porty-i-widoki.md`](../../docs/design/frontend/porty-i-widoki.md). Kierunek zależności pilnuje `ArchitectureTest` (ArchUnit): `view` zależy tylko od JDK, `port` bez Spring Web/JPA/AWS SDK, `web` bez encji i adapterów AWS.
 
 Szablony: `src/main/jte/`, prekompilowane w buildzie (`jte-maven-plugin`), więc błąd w szablonie przerywa `./mvnw verify`.
 
