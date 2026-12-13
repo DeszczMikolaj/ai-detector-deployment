@@ -1,0 +1,43 @@
+/* Element defaults on top of Tailwind preflight. */
+@layer base {
+  html {
+    @apply bg-paper-0 font-ui text-base text-ink-1;
+  }
+
+  a {
+    @apply text-ink-1 underline;
+
+    text-underline-offset: 0.15em;
+  }
+
+  a:hover {
+    text-decoration-thickness: 2px;
+  }
+
+  /* Outline 2 px ink-1, 2 px gap, 3 px glow outside the outline (2 + 2 + 3 = 7 px). */
+  :focus-visible {
+    outline: 2px solid var(--color-ink-1);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 7px var(--color-focus);
+  }
+
+  code,
+  kbd,
+  samp {
+    @apply font-mono;
+  }
+
+  ::selection {
+    @apply bg-paper-2 text-ink-1;
+  }
+
+  /* Honest motion: with reduced motion only state changes remain. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation: none !important;
+      transition: none !important;
+    }
+  }
+}

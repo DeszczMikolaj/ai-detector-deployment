@@ -1,0 +1,33 @@
+/*
+ * Native <dialog> (opened with showModal(), focus trap and Esc from the browser).
+ *   <dialog class="dialog" aria-labelledby="…"> header / body / actions </dialog>
+ */
+@layer components {
+  .dialog {
+    @apply p-0 bg-paper-0 text-ink-1 border border-ink-1;
+
+    width: min(36rem, calc(100vw - --spacing(8)));
+  }
+
+  /* Flat scrim, no blur (anti-slop). Derived from the ink-1 token. */
+  .dialog::backdrop {
+    /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- color-mix of a token */
+    background: color-mix(in oklab, var(--color-ink-1) 40%, transparent);
+  }
+
+  .dialog__header {
+    @apply px-6 py-3 border-b border-line-1;
+  }
+
+  .dialog__title {
+    @apply m-0 font-ui text-lg font-semibold;
+  }
+
+  .dialog__body {
+    @apply px-6 py-4 text-base;
+  }
+
+  .dialog__actions {
+    @apply flex justify-end gap-2 px-6 py-3 border-t border-line-1;
+  }
+}

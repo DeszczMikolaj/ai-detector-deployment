@@ -23,7 +23,7 @@ Projekt wdrożeniowy (studencki, ale ze standardami produkcyjnymi):
 docs/                     # kontekst + ADR
 contracts/                # JSON Schema + fikstury + testy kontraktów między komponentami (contracts/README.md)
 packages/features/        # preprocessing + ekstrakcja cech — JEDYNE źródło dla treningu i inference
-packages/design-system/   # tokeny i komponenty CSS obu paneli (ADR-0022)
+packages/design-system/   # tokeny i komponenty CSS obu paneli (Tailwind CSS 4, ADR-0022)
 services/inference/       # obraz Lambdy
 services/worker/          # workery pipeline'u douczania w AWS Batch (etapy, self-test)
 services/web/             # Cloudflare Worker: panel klienta, SSR (TypeScript, Hono, htmx) — ADR-0022
@@ -45,7 +45,7 @@ infra/terraform/          # IaC
 
 ## Konwencje
 - Dokumentacja i ADR: po polsku. Kod, nazwy, commity: po angielsku.
-- Języki: Java (Spring Boot) w `services/admin-api/`; Python w `services/inference/`, `services/worker/`, `pipelines/`, `packages/`.
+- Języki: Java (Spring Boot) w `services/admin-api/`; Python w `services/inference/`, `services/worker/`, `pipelines/`, `packages/features/`; CSS w `packages/design-system/` (Node.js tylko jako narzędzie deweloperskie tego pakietu i CI, nie w buildzie usług).
 - Commity: Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`).
 - Gałęzie: `feat/...`, `fix/...`, `docs/...`. **Nigdy nie pushuj bezpośrednio na `main`** — zmiany wyłącznie przez PR z co najmniej jednym review (ADR-0009).
 - **Nowa decyzja architektoniczna = nowy plik ADR** (`docs/adr/NNNN-krotki-tytul.md`, format jak istniejące) + wpis w `docs/adr/README.md`. Nie edytuj treści przyjętego ADR — zastąp go nowym (status `zastąpiona przez ADR-XXXX`).
@@ -53,12 +53,13 @@ infra/terraform/          # IaC
 ## Komendy
 - **Kontrakty:** `pip install -r contracts/requirements-test.txt`, potem `pytest -q -c contracts/pytest.ini contracts/tests`. Zmiana kontraktu = osobny PR przed kodem producenta i konsumenta (`contracts/README.md`).
 - **Pakiet cech:** `pip install -e packages/features[test]` + model `pl_core_news_md` 3.8.0 (link w `packages/features/README.md`); testy: `cd packages/features && pytest -q`.
+- **System projektowy:** `cd packages/design-system && npm ci && npm run check` (lint tokenów, testy kontrastu i CSP, build `dist/web.css` + `dist/admin.css` przez Tailwind standalone CLI z weryfikacją SHA-256, budżet ≤ 25 KB gzip na panel). Tokeny zmieniamy najpierw w `docs/design/frontend/system-projektowy.md`. Szczegóły: `packages/design-system/README.md`.
 - **Trening + artefakt modelu:** `pip install -r pipelines/retraining/requirements.txt`, potem `python pipelines/retraining/train.py --data ... --labels ... --out artifacts/<nazwa>` (szczegóły: `pipelines/retraining/README.md`).
 - **Inference:** testy `cd services/inference && pytest -q`; obraz z katalogu głównego repo: `docker build --platform linux/amd64 --provenance=false -f services/inference/Dockerfile -t <ecr>:<tag> .` (szczegóły: `services/inference/README.md`, `infra/terraform/envs/dev/README.md`).
 - **Wydanie Lambdy (ADR-0023):** Terraform nie publikuje wersji i nie zmienia obrazu ani modelu (`publish = false`, `ignore_changes`) — zmienia tylko konfigurację `$LATEST`. Wydanie: `python scripts/deploy_inference.py --image-tag <tag>` (publikacja wersji → rozgrzanie → test dymny → alias `champion`); rollback: `--version N`. Skrypt jest przejściowy — docelowo procedurę wykonuje admin-api (#36). Źródło prawdy o wersji championa: alias w AWS. Testy: `pytest -q scripts/tests`.
 - **Worker pipeline'u (AWS Batch):** testy `cd services/worker && pytest -q`; obraz z katalogu głównego repo: `docker build --platform linux/amd64 -f services/worker/Dockerfile -t <ecr>:<tag> .`; self-test na dev: `services/worker/README.md`. Definicje zadań i role etapów: `infra/terraform/envs/dev/batch_jobs.tf`. Zdarzenia jobów (SQS `job-events`, EventBridge, alarmy): `infra/terraform/envs/dev/events.tf`.
 - **admin-api (Java 21, Maven):** `cd services/admin-api && ./mvnw verify` (testy na Testcontainers — wymaga Dockera; bramka JaCoCo ≥ 80 % linii). Lokalnie z bazą w kontenerze: `./mvnw spring-boot:test-run`. Migracje Flyway w `src/main/resources/db/migration/` (szczegóły: `services/admin-api/README.md`).
-- **CI (GitHub Actions, `.github/workflows/ci.yml`):** na każdym PR i pushu do `main` — testy trzech pakietów Pythona, testy kontraktów (`contracts`), `./mvnw verify` i build obrazu admin-api oraz `terraform fmt -check` i `validate`. Przed pushem: `terraform fmt -recursive infra/terraform`.
+- **CI (GitHub Actions, `.github/workflows/ci.yml`):** na każdym PR i pushu do `main` — testy trzech pakietów Pythona, testy kontraktów (`contracts`), `./mvnw verify` i build obrazu admin-api, job `design-system` (lint, testy z pokryciem, build, budżet CSS, artefakt `design-system-dist`) oraz `terraform fmt -check` i `validate`. Przed pushem: `terraform fmt -recursive infra/terraform`.
 - **Plan na PR (`.github/workflows/terraform-plan.yml`):** PR zmieniający `infra/terraform/envs/**` dostaje komentarz z `terraform plan` dla `envs/dev` (rola tylko do odczytu, ADR-0017). Komentarz jest aktualizowany przy każdym pushu.
 - **Wdrożenie (`.github/workflows/deploy.yml`):** po merge'u do `main` (zmiany w obrazach inference i workera lub `infra/terraform/envs/**`) albo ręcznie; czeka na zatwierdzenie w Environment `dev`; build → plan → bezpiecznik „0 to destroy” → apply → `scripts/deploy_inference.py --image-tag` (tylko gdy obraz jest nowy albo plan zmienił konfigurację funkcji) → test `POST /evaluate`.
 - **Role CI w AWS (`infra/terraform/ci/`, ADR-0017):** stosuje wyłącznie człowiek, nigdy CI. Role IAM i profile instancji tworzone w `envs/*` muszą mieć prefiks `ai-text-detector-` — inaczej rola wdrożeniowa CI nie może nimi zarządzać.
