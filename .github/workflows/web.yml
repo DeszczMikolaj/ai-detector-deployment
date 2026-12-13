@@ -1,0 +1,301 @@
+# Worker `web` (panel klienta): build, testy, budżety, podgląd PR i wdrożenie produkcyjne.
+# Hosting: darmowe Cloudflare Workers, web.plai-detektor.workers.dev (ADR-0027).
+#
+# Warunki bezpieczeństwa:
+# - wyzwalacz `pull_request`, nigdy `pull_request_target`: PR z forków nie dostają sekretów,
+#   a job podglądu i tak pomija forki;
+# - akcje przypięte do SHA, minimalne `permissions` na job;
+# - token Cloudflare widzą tylko joby z `environment:` (preview / production);
+# - brak sekretów = ostrzeżenie `::warning::` i sukces bez wdrożenia (np. przed konfiguracją konta).
+name: web
+
+on:
+  pull_request:
+    paths:
+      - "services/web/**"
+      - "packages/design-system/**"
+      - ".github/workflows/web.yml"
+  push:
+    branches: [main]
+    paths:
+      - "services/web/**"
+      - "packages/design-system/**"
+      - ".github/workflows/web.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  WRANGLER_SEND_METRICS: "false"
+  PRODUCTION_URL: https://web.plai-detektor.workers.dev
+
+jobs:
+  build:
+    name: Build, testy, budżety
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: services/web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: packages/design-system/.nvmrc
+          cache: npm
+          cache-dependency-path: |
+            packages/design-system/package-lock.json
+            services/web/package-lock.json
+
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: packages/design-system/.cache/tailwind-*
+          key: tailwind-${{ runner.os }}-${{ hashFiles('packages/design-system/scripts/tailwind.sha256', 'packages/design-system/scripts/tailwind.sh') }}
+
+      - name: CSS systemu projektowego (Tailwind CLI, weryfikacja SHA-256)
+        working-directory: packages/design-system
+        run: npm ci && npm run build
+
+      - name: Instalacja zależności
+        run: npm ci
+
+      - name: Zasoby z hashem, _headers, manifest
+        run: npm run assets
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Testy w workerd z pokryciem (próg 80 %)
+        run: npm run test:coverage
+
+      - name: Budżet JS/CSS (≤ 25 KB gzip)
+        run: npm run check:budget
+
+      # Bez poświadczeń: tylko bundlowanie. Limit planu darmowego to 3 MB po kompresji.
+      - name: Rozmiar paczki Workera
+        run: |
+          npx wrangler deploy --dry-run --outdir dist > /dev/null
+          bytes=$(gzip -9 -c dist/index.js | wc -c)
+          echo "Worker bundle: $((bytes / 1024)) KiB gzip" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$bytes" -gt $((3 * 1024 * 1024)) ]; then
+            echo "::error::Worker bundle exceeds the 3 MB free-plan limit"
+            exit 1
+          fi
+
+      # Wdrożenie używa dokładnie tych zasobów, które przeszły testy.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-assets
+          path: |
+            services/web/public/
+            services/web/src/generated/
+          if-no-files-found: error
+          retention-days: 7
+
+  preview:
+    name: Podgląd PR (versions upload)
+    needs: build
+    # Tylko PR z gałęzi tego repozytorium: PR z forków nie dostają sekretów.
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: preview
+      url: ${{ steps.upload.outputs.url }}
+    permissions:
+      contents: read
+      pull-requests: write
+    defaults:
+      run:
+        working-directory: services/web
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      ALIAS: pr-${{ github.event.pull_request.number }}
+    steps:
+      - name: Sekrety Cloudflare
+        id: secrets
+        working-directory: .
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::warning::CLOUDFLARE_API_TOKEN/CLOUDFLARE_ACCOUNT_ID not set - preview skipped"
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.secrets.outputs.enabled == 'true'
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: steps.secrets.outputs.enabled == 'true'
+        with:
+          node-version-file: packages/design-system/.nvmrc
+          cache: npm
+          cache-dependency-path: services/web/package-lock.json
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: steps.secrets.outputs.enabled == 'true'
+        with:
+          name: web-assets
+          path: services/web/
+
+      - name: Instalacja zależności
+        if: steps.secrets.outputs.enabled == 'true'
+        run: npm ci
+
+      # `versions upload` wymaga istniejącego Workera; ten powstaje przy pierwszym
+      # wdrożeniu produkcyjnym po merge'u do main.
+      - name: Czy Worker istnieje
+        id: exists
+        if: steps.secrets.outputs.enabled == 'true'
+        run: |
+          if out=$(npx wrangler deployments list --json 2>&1); then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          elif grep -qiE "10007|does not exist|not found" <<<"$out"; then
+            echo "::warning::Worker 'web' does not exist yet (first production deploy pending) - preview skipped"
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "$out" | tail -20
+            exit 1
+          fi
+
+      - name: Wgranie wersji z aliasem podglądu
+        id: wrangler
+        if: steps.exists.outputs.exists == 'true'
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: services/web
+          wranglerVersion: "4.173.1"
+          packageManager: npm
+          command: >-
+            versions upload
+            --preview-alias ${{ env.ALIAS }}
+            --message "PR #${{ github.event.pull_request.number }} ${{ github.event.pull_request.head.sha }}"
+
+      - name: Adres podglądu
+        id: upload
+        if: steps.exists.outputs.exists == 'true'
+        env:
+          OUTPUT: ${{ steps.wrangler.outputs.command-output }}
+        run: |
+          url=$(grep -oE "https://${ALIAS}-web\.[a-z0-9-]+\.workers\.dev" <<<"$OUTPUT" | head -1)
+          if [ -z "$url" ]; then
+            echo "::error::Preview alias URL not found in wrangler output"
+            exit 1
+          fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "Podgląd: $url" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Test dymny podglądu
+        if: steps.exists.outputs.exists == 'true'
+        env:
+          URL: ${{ steps.upload.outputs.url }}
+        run: |
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --max-time 10 "$URL/healthz" \
+            | jq -e '.status == "ok"' > /dev/null
+
+      - name: Komentarz z adresem
+        if: steps.exists.outputs.exists == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          URL: ${{ steps.upload.outputs.url }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          body=$(printf 'Podgląd Workera `web`: %s\n\nWersja dla commita `%s`. Adres podglądu jest publiczny (ADR-0027) i nie ma sekretów Workera, więc ocena odpowiada 503.' "$URL" "$SHA")
+          gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --edit-last --create-if-none --body "$body"
+
+  production:
+    name: Wdrożenie produkcyjne
+    needs: build
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # Środowisko `production`: zatwierdzanie (Piotr, Mikołaj) i tylko gałąź main.
+    environment:
+      name: production
+      url: ${{ env.PRODUCTION_URL }}
+    # Kolejne wdrożenia czekają; trwające nigdy nie jest przerywane.
+    concurrency:
+      group: web-production
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: services/web
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - name: Sekrety Cloudflare
+        id: secrets
+        working-directory: .
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::warning::CLOUDFLARE_API_TOKEN/CLOUDFLARE_ACCOUNT_ID not set - production deploy skipped"
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.secrets.outputs.enabled == 'true'
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: steps.secrets.outputs.enabled == 'true'
+        with:
+          node-version-file: packages/design-system/.nvmrc
+          cache: npm
+          cache-dependency-path: services/web/package-lock.json
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: steps.secrets.outputs.enabled == 'true'
+        with:
+          name: web-assets
+          path: services/web/
+
+      - name: Instalacja zależności
+        if: steps.secrets.outputs.enabled == 'true'
+        run: npm ci
+
+      - name: Wdrożenie
+        if: steps.secrets.outputs.enabled == 'true'
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: services/web
+          wranglerVersion: "4.173.1"
+          packageManager: npm
+          command: deploy --message "main ${{ github.sha }}"
+
+      - name: Test dymny produkcji
+        if: steps.secrets.outputs.enabled == 'true'
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --max-time 10 "$PRODUCTION_URL/healthz" \
+            | jq -e '.status == "ok"' > /dev/null
+          headers=$(curl --fail --silent --show-error --max-time 10 -D - -o page.html "$PRODUCTION_URL/")
+          grep -qi "^content-security-policy: default-src 'none'" <<<"$headers"
+          grep -qi "^cache-control: no-store" <<<"$headers"
+          css=$(grep -oE '/assets/web\.[0-9a-f]{10}\.css' page.html | head -1)
+          curl --fail --silent --show-error --max-time 10 -D - -o /dev/null "$PRODUCTION_URL$css" \
+            | grep -qi "^cache-control: public, max-age=31536000, immutable"
+          echo "Produkcja: $PRODUCTION_URL ✓" >> "$GITHUB_STEP_SUMMARY"
