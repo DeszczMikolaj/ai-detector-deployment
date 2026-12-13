@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:tai-detektor:contracts:inference:problem:v1",
+  "title": "POST /evaluate — błąd (kontrakt C2, RFC 9457 application/problem+json, wersja 1.x)",
+  "description": "Błędy zwracane przez handler usługi oceny. Odpowiedzi generowane przez samo API Gateway (429 throttlingu, 503 limitu integracji, 5xx błędu inicjalizacji) NIE są problem+json — Worker traktuje je jako błąd upstreamu (FE-07, 7.4). Model otwarty: konsument ignoruje nieznane pola.",
+  "type": "object",
+  "required": ["type", "title", "status", "code", "request_id"],
+  "properties": {
+    "type": { "type": "string", "pattern": "^urn:tai-detektor:error:[a-z0-9-]+$" },
+    "title": { "type": "string", "minLength": 1, "description": "Krótki opis po polsku; Worker używa własnego katalogu komunikatów." },
+    "status": { "type": "integer", "enum": [400, 403, 413, 422, 500] },
+    "code": {
+      "type": "string",
+      "enum": ["INVALID_BODY", "ORIGIN_NOT_ALLOWED", "TEXT_TOO_LONG", "TEXT_TOO_SHORT", "TEXT_NOT_POLISH", "INTERNAL"]
+    },
+    "request_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "token_count": { "type": "integer", "minimum": 0 },
+    "min_tokens": { "type": "integer", "minimum": 1 },
+    "char_count": { "type": "integer", "minimum": 0 },
+    "max_chars": { "type": "integer", "minimum": 1 },
+    "detected_language": {
+      "type": "string",
+      "pattern": "^[a-z]{2,3}$|^und$",
+      "description": "Kod ISO 639 wykrytego języka albo und (nieustalony)."
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "code": { "const": "INVALID_BODY" } } },
+      "then": { "properties": { "status": { "const": 400 }, "type": { "const": "urn:tai-detektor:error:invalid-body" } } }
+    },
+    {
+      "if": { "properties": { "code": { "const": "ORIGIN_NOT_ALLOWED" } } },
+      "then": { "properties": { "status": { "const": 403 }, "type": { "const": "urn:tai-detektor:error:origin-not-allowed" } } }
+    },
+    {
+      "if": { "properties": { "code": { "const": "TEXT_TOO_LONG" } } },
+      "then": {
+        "required": ["char_count", "max_chars"],
+        "properties": { "status": { "const": 413 }, "type": { "const": "urn:tai-detektor:error:text-too-long" } }
+      }
+    },
+    {
+      "if": { "properties": { "code": { "const": "TEXT_TOO_SHORT" } } },
+      "then": {
+        "required": ["token_count", "min_tokens"],
+        "properties": { "status": { "const": 422 }, "type": { "const": "urn:tai-detektor:error:text-too-short" } }
+      }
+    },
+    {
+      "if": { "properties": { "code": { "const": "TEXT_NOT_POLISH" } } },
+      "then": {
+        "required": ["detected_language"],
+        "properties": { "status": { "const": 422 }, "type": { "const": "urn:tai-detektor:error:text-not-polish" } }
+      }
+    },
+    {
+      "if": { "properties": { "code": { "const": "INTERNAL" } } },
+      "then": { "properties": { "status": { "const": 500 }, "type": { "const": "urn:tai-detektor:error:internal" } } }
+    }
+  ]
+}

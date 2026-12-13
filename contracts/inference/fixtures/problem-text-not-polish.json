@@ -1,0 +1,8 @@
+{
+  "type": "urn:tai-detektor:error:text-not-polish",
+  "title": "Tekst nie jest po polsku",
+  "status": 422,
+  "code": "TEXT_NOT_POLISH",
+  "detected_language": "en",
+  "request_id": "0193f2c4-7b1e-7c3a-9d2e-5f1a2b3c4e02"
+}

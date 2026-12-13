@@ -1,0 +1,9 @@
+{
+  "type": "urn:tai-detektor:error:text-too-long",
+  "title": "Tekst jest za długi",
+  "status": 413,
+  "code": "TEXT_TOO_LONG",
+  "char_count": 20431,
+  "max_chars": 20000,
+  "request_id": "0193f2c4-7b1e-7c3a-9d2e-5f1a2b3c4e03"
+}
