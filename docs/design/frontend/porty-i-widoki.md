@@ -6,16 +6,18 @@
 
 ## Rozmieszczenie w kodzie
 
-Pakiet bazowy ustala szkielet admin-api (M01). Względem niego:
+Pakiet bazowy z szkieletu admin-api (M01, PR #32): `detector.admin` (Spring Boot 4.1.2, Java 21, Maven, JTE 3.2.4). Potwierdzone przez M. Deszcza w review PR #29.
 
 | Pakiet | Zawartość |
 | --- | --- |
-| `…admin.application.port` | interfejsy portów, polecenia (`NewSample`, `StartRun`, filtry), wyjątki `ConflictException`, `ValidationException` |
-| `…admin.application.view` | rekordy widoków i wyliczenia (typy parametrów szablonów JTE) |
-| `…admin.application.fake` | atrapy portów z profilem `fake` (dane demonstracyjne, bez bazy) |
-| `…admin.web` | kontrolery, `@ControllerAdvice` (web-errors), obsługa htmx |
+| `detector.admin.application.port` | porty admin-ui (obok istniejących portów AWS: `BatchJobPort`, `ArtifactStorePort`, `ChampionAliasPort`, `InferenceReleasePort`, `InstanceControlPort`…), polecenia (`NewSample`, `StartRun`, filtry), `ConflictException`, `ValidationException` |
+| `detector.admin.application.view` | rekordy widoków i wyliczenia (typy parametrów szablonów JTE) |
+| `detector.admin.application.fake` | atrapy portów admin-ui z profilem `fake` (dane demonstracyjne, bez bazy i bez AWS) |
+| `detector.admin.web` | kontrolery, `@ControllerAdvice` (web-errors), obsługa htmx (obok istniejącego `StatusController`) |
 
-Rekordy w FE-07 były w pakiecie `…admin.web.view`. Przenosimy je do `application`, bo zwraca je `application`, a `web` tylko je renderuje (kierunek zależności `web → application`).
+Rekordy w FE-07 były w pakiecie `…admin.web.view`. Są w `application`, bo zwraca je `application`, a `web` tylko je renderuje (kierunek zależności `web → application`). Warstwa `web` nie zna encji JPA (`detector.admin` → R02/R03 Roberta) ani adapterów AWS (`detector.admin.aws`).
+
+Nazwy portów admin-ui nie mogą kolidować z portami AWS: porty AWS opisują systemy zewnętrzne (Batch, S3, Lambda, EC2), porty admin-ui — przypadki użycia panelu (`SamplePort`, `RunPort`, `ModelPort`, `OverviewPort`, `CatalogPort`, `AuditPort`). Realizacje portów admin-ui korzystają z portów AWS, nigdy odwrotnie.
 
 ## Porty
 
