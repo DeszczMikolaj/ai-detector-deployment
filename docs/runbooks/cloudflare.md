@@ -92,7 +92,7 @@ Co ogranicza ryzyko:
 - wyzwalacz `pull_request`, nigdy `pull_request_target`: PR z forków nie dostają sekretów, a job podglądu dodatkowo je pomija;
 - prawo zapisu do repozytorium ma tylko zespół, a akcje są przypięte do SHA;
 - `versions upload` nie przełącza ruchu produkcyjnego. Produkcję wdraża wyłącznie job z `main` przez środowisko `production` z zatwierdzaniem;
-- podgląd nie ma sekretów Workera (`ORIGIN_VERIFY_SECRET`, `EVALUATE_URL`), więc nie dociera do usługi oceny.
+- **uwaga:** wersja podglądu należy do tego samego Workera `web`, więc dziedziczy jego sekrety (`ORIGIN_VERIFY_SECRET`, `EVALUATE_URL`) — po ich ustawieniu w M07 podgląd może wywołać usługę oceny (chroni ją ten sam `EVAL_LIMITER` i throttling API Gateway), a kod gałęzi PR mógłby sekret odczytać. Dlatego zmiany w `services/web/**` przechodzą review przed wypchnięciem podglądu do recenzji zewnętrznej, a przy podejrzeniu wycieku rotujemy `ORIGIN_VERIFY_SECRET` (krok 7, dwie wartości na czas zmiany).
 
 Decyzja: akceptujemy ten kompromis na czas prototypu.
 
