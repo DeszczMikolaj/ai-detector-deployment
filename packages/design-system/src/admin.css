@@ -9,3 +9,4 @@
 @import "./components/index.css";
 
 @source "../../../services/admin-api/src/main/jte";
+@source "../../../services/admin-gateway/src";
