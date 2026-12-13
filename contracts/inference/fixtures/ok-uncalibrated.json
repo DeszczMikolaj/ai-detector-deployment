@@ -1,0 +1,72 @@
+{
+  "schema_version": "1.1",
+  "request_id": "0193f2c4-7b1e-7c3a-9d2e-5f1a2b3c4d05",
+  "model": {
+    "version": "v1",
+    "feature_schema_version": "2",
+    "spacy_model": "pl_core_news_md-3.8.0",
+    "calibration": {
+      "calibrated": false,
+      "method": "none"
+    },
+    "thresholds": {
+      "human_max": 0.35,
+      "ai_min": 0.78,
+      "policy": "ai_min: najmniejszy próg z FPR <= 0.04 na zbiorze walidacyjnym (split_bucket 0-9); human_max: największy próg z FNR <= 0.05 na tym samym zbiorze; wartości ilustracyjne — docelowe z artefaktu v1.1"
+    },
+    "ood_min_features": 3
+  },
+  "document": {
+    "mode": "whole",
+    "token_count": 512,
+    "char_count": 3390,
+    "sentence_count": 26,
+    "logit": 1.1,
+    "ai_probability": 0.7503,
+    "category": "ambiguous",
+    "out_of_distribution": false,
+    "ood_features": []
+  },
+  "explanation": {
+    "method": "shap_exact",
+    "scale": "log_odds",
+    "base_value": -0.18,
+    "top_features": [
+      {
+        "name": "Zipf_KS_Stat",
+        "value": 0.093,
+        "shap": 0.44,
+        "percentile": 86
+      },
+      {
+        "name": "CRQA_Laminarity",
+        "value": 0.67,
+        "shap": 0.29,
+        "percentile": 74
+      },
+      {
+        "name": "Dot_Ratio",
+        "value": 0.041,
+        "shap": -0.2,
+        "percentile": 28
+      },
+      {
+        "name": "Metric_R",
+        "value": 0.88,
+        "shap": 0.17,
+        "percentile": 69
+      },
+      {
+        "name": "Adj_Ratio",
+        "value": 0.11,
+        "shap": 0.09,
+        "percentile": 61
+      }
+    ],
+    "rest_shap_sum": 0.49
+  },
+  "timing": {
+    "processing_ms": 412.6,
+    "cold_start": false
+  }
+}

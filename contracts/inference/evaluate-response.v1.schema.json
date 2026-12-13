@@ -1,0 +1,239 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:tai-detektor:contracts:inference:evaluate-response:v1",
+  "title": "POST /evaluate — odpowiedź 200 (kontrakt C1, wersja 1.x)",
+  "description": "Wynik oceny tekstu. Producent: Lambda inference (M. Deszcz). Konsument: Worker web (P. Stangret). Wersja 1.1 według rys. 7 projektu prototypu (etap IV, podrozdz. 5.5). Model otwarty (tolerant reader): konsument ignoruje nieznane pola, więc wersje 1.x dodają wyłącznie nowe pola opcjonalne lub nowe wartości. Zmiana łamiąca = nowy plik *.v2.schema.json. Niezmienniki I5, I7–I10 sprawdzają testy w contracts/tests i testy usługi oceny.",
+  "type": "object",
+  "required": ["schema_version", "request_id", "model", "document", "explanation", "timing"],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$",
+      "description": "Wersja kontraktu w obrębie wersji głównej 1. Bieżąca: 1.1."
+    },
+    "request_id": { "$ref": "#/$defs/uuid" },
+    "model": { "$ref": "#/$defs/Model" },
+    "document": { "$ref": "#/$defs/Document" },
+    "explanation": { "$ref": "#/$defs/Explanation" },
+    "segmentation": {
+      "$ref": "#/$defs/Segmentation",
+      "description": "Poza prototypem (U-24). Pole opcjonalne zarezerwowane dla mapy tekstu."
+    },
+    "timing": { "$ref": "#/$defs/Timing" }
+  },
+  "$defs": {
+    "uuid": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "probability": { "type": "number", "minimum": 0, "maximum": 1 },
+    "Category": {
+      "type": "string",
+      "enum": ["human_style", "ambiguous", "ai_style"],
+      "description": "I5: ai_probability ≤ human_max → human_style; ≥ ai_min → ai_style; pomiędzy → ambiguous."
+    },
+    "HeatBin": { "type": "string", "enum": ["h2", "h1", "n", "a1", "a2"] },
+    "FeatureName": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_]*$",
+      "description": "I8: nazwa z listy cech schematu feature_schema_version (contracts/features/feature-schema.v<N>.json)."
+    },
+    "Model": {
+      "type": "object",
+      "required": ["version", "feature_schema_version", "spacy_model", "calibration", "thresholds", "ood_min_features"],
+      "properties": {
+        "version": {
+          "type": "string",
+          "pattern": "^v[0-9]+(\\.[0-9]+)*$",
+          "description": "Prefiks wersji w MODEL_URI (models/v1.1/ → v1.1), ADR-0012."
+        },
+        "feature_schema_version": { "type": "string", "pattern": "^[0-9]+$" },
+        "spacy_model": {
+          "type": "string",
+          "pattern": "^[a-z_]+-[0-9]+(\\.[0-9]+)*$",
+          "description": "Nazwa i wersja modelu spaCy, np. pl_core_news_md-3.8.0 (ADR-0015)."
+        },
+        "calibration": {
+          "type": "object",
+          "required": ["calibrated", "method"],
+          "properties": {
+            "calibrated": { "type": "boolean" },
+            "method": { "type": "string", "enum": ["platt", "isotonic", "none"] }
+          },
+          "if": { "properties": { "calibrated": { "const": false } } },
+          "then": { "properties": { "method": { "const": "none" } } },
+          "else": { "properties": { "method": { "enum": ["platt", "isotonic"] } } },
+          "description": "U-19: bez kalibracji UI pisze „wynik modelu”, nie „prawdopodobieństwo”."
+        },
+        "thresholds": {
+          "type": "object",
+          "required": ["human_max", "ai_min", "policy"],
+          "properties": {
+            "human_max": { "$ref": "#/$defs/probability" },
+            "ai_min": { "$ref": "#/$defs/probability" },
+            "policy": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Opis doboru progów na zbiorze walidacyjnym (WF-M-01, ADR-0021)."
+            },
+            "heat_edges": {
+              "type": "array",
+              "items": { "$ref": "#/$defs/probability" },
+              "minItems": 4,
+              "maxItems": 4,
+              "description": "Poza prototypem (U-24): granice przedziałów mapy tekstu."
+            }
+          }
+        },
+        "ood_min_features": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Liczba m cech poza p1–p99, od której zapala się flaga OOD (WF-C-09, U-09)."
+        },
+        "mixed_content_threshold": {
+          "type": "number",
+          "description": "Poza prototypem (U-24)."
+        },
+        "card": {
+          "type": "object",
+          "description": "Opcjonalne metryki modelu na zamrożonym zbiorze testowym (ADR-0020).",
+          "properties": {
+            "test_set": { "type": "string" },
+            "roc_auc": { "$ref": "#/$defs/probability" },
+            "fpr_at_ai_min": { "$ref": "#/$defs/probability" },
+            "tpr_at_ai_min": { "$ref": "#/$defs/probability" }
+          }
+        }
+      }
+    },
+    "OodFeature": {
+      "type": "object",
+      "required": ["name", "value", "p1", "p99"],
+      "properties": {
+        "name": { "$ref": "#/$defs/FeatureName" },
+        "value": { "type": "number" },
+        "p1": { "type": "number" },
+        "p99": { "type": "number" }
+      }
+    },
+    "Document": {
+      "type": "object",
+      "required": ["mode", "token_count", "char_count", "sentence_count", "logit", "ai_probability", "category", "out_of_distribution", "ood_features"],
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["whole", "windows"],
+          "description": "whole: tekst do 800 tokenów oceniany w całości; windows: dłuższy, średnia ocen okien ważona liczbą tokenów (WF-C-05, U-30)."
+        },
+        "token_count": {
+          "type": "integer",
+          "minimum": 300,
+          "description": "Tokeny niebiałe według tokenizera spaCy (jak parse_doc)."
+        },
+        "char_count": { "type": "integer", "minimum": 1, "maximum": 20000 },
+        "sentence_count": { "type": "integer", "minimum": 1 },
+        "logit": { "type": "number", "description": "Surowy margines modelu (log-szanse przed kalibracją)." },
+        "ai_probability": { "$ref": "#/$defs/probability" },
+        "category": { "$ref": "#/$defs/Category" },
+        "out_of_distribution": { "type": "boolean" },
+        "ood_features": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/OodFeature" },
+          "description": "Cechy poza p1–p99 profilu treningu. W trybie windows: suma cech z okien spełniających regułę, bez cech długości (U-31)."
+        },
+        "mixed_content": {
+          "type": "object",
+          "description": "Poza prototypem (U-24).",
+          "properties": {
+            "evaluated": { "type": "boolean" },
+            "flag": { "type": "boolean" },
+            "window_logit_std": { "type": "number", "minimum": 0 }
+          }
+        }
+      }
+    },
+    "TopFeature": {
+      "type": "object",
+      "required": ["name", "value", "shap", "percentile"],
+      "properties": {
+        "name": { "$ref": "#/$defs/FeatureName" },
+        "value": { "type": "number" },
+        "shap": { "type": "number", "description": "Wkład w log-szansach; dodatni = w stronę AI." },
+        "percentile": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "I9: położenie wartości względem profilu cech zbioru treningowego."
+        }
+      }
+    },
+    "Explanation": {
+      "type": "object",
+      "required": ["method", "scale", "base_value", "top_features", "rest_shap_sum"],
+      "properties": {
+        "method": { "type": "string", "minLength": 1, "description": "Np. shap_exact (TreeSHAP), shap_approx (ADR-0016)." },
+        "scale": { "const": "log_odds" },
+        "base_value": { "type": "number" },
+        "top_features": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/TopFeature" },
+          "minItems": 5,
+          "maxItems": 5,
+          "description": "I7: malejąco według |shap|; base_value + Σ shap + rest_shap_sum = document.logit (±1e-4)."
+        },
+        "rest_shap_sum": { "type": "number" }
+      }
+    },
+    "Segmentation": {
+      "type": "object",
+      "required": ["window_tokens", "stride_tokens", "sentences", "windows"],
+      "properties": {
+        "window_tokens": { "const": 300 },
+        "stride_tokens": { "type": "integer", "minimum": 150 },
+        "sentences": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["i", "text", "token_count", "window_ids", "logit", "ai_probability", "heat_bin"],
+            "properties": {
+              "i": { "type": "integer", "minimum": 0 },
+              "text": { "type": "string" },
+              "token_count": { "type": "integer", "minimum": 0 },
+              "window_ids": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "minItems": 1 },
+              "logit": { "type": "number" },
+              "ai_probability": { "$ref": "#/$defs/probability" },
+              "heat_bin": { "$ref": "#/$defs/HeatBin" }
+            }
+          }
+        },
+        "windows": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["i", "sentence_start", "sentence_end", "token_count", "logit", "ai_probability", "heat_bin", "category"],
+            "properties": {
+              "i": { "type": "integer", "minimum": 0 },
+              "sentence_start": { "type": "integer", "minimum": 0 },
+              "sentence_end": { "type": "integer", "minimum": 1 },
+              "token_count": { "type": "integer", "minimum": 300 },
+              "logit": { "type": "number" },
+              "ai_probability": { "$ref": "#/$defs/probability" },
+              "heat_bin": { "$ref": "#/$defs/HeatBin" },
+              "category": { "$ref": "#/$defs/Category" }
+            }
+          }
+        }
+      }
+    },
+    "Timing": {
+      "type": "object",
+      "required": ["processing_ms", "cold_start"],
+      "properties": {
+        "processing_ms": { "type": "number", "minimum": 0 },
+        "cold_start": { "type": "boolean" }
+      }
+    }
+  }
+}
