@@ -23,6 +23,8 @@
         <jte.version>3.2.4</jte.version>
         <aws-sdk.version>2.56.0</aws-sdk.version>
         <jacoco.version>0.8.14</jacoco.version>
+        <htmx-spring-boot.version>6.0.2</htmx-spring-boot.version>
+        <jsoup.version>1.24.1</jsoup.version>
         <!-- Wymóg kamienia milowego VI: pokrycie testami co najmniej 80 % linii. -->
         <coverage.minimum>0.80</coverage.minimum>
     </properties>
@@ -153,6 +155,12 @@
             <artifactId>jte-spring-boot-starter-4</artifactId>
             <version>${jte.version}</version>
         </dependency>
+        <!-- Nagłówki i odpowiedzi htmx w Spring MVC (HX-Request, HX-Refresh, 286); wersja dla Spring Boot 4.1 (P05). -->
+        <dependency>
+            <groupId>io.github.wimdeblauwe</groupId>
+            <artifactId>htmx-spring-boot</artifactId>
+            <version>${htmx-spring-boot.version}</version>
+        </dependency>
 
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -177,6 +185,13 @@
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>testcontainers-postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Parsowanie HTML w testach widoków (struktura stron i fragmentów htmx). -->
+        <dependency>
+            <groupId>org.jsoup</groupId>
+            <artifactId>jsoup</artifactId>
+            <version>${jsoup.version}</version>
             <scope>test</scope>
         </dependency>
     </dependencies>
