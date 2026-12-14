@@ -48,6 +48,11 @@ public interface ModelPort {
      */
     void reject(String version, String reason, UUID idempotencyKey);
 
-    /** @throws NotFoundException brak procedury */
+    /**
+     * Stan procedury wydania (polling co 2 s). Kroków pośrednich nie ma — tylko {@code RUNNING}, {@code DONE},
+     * {@code FAILED} (review PR #61, 05.12).
+     *
+     * @throws NotFoundException brak procedury
+     */
     PromotionStatusView promotion(long id);
 }

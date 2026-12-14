@@ -88,12 +88,59 @@ class ViewRecordsTest {
     }
 
     @ParameterizedTest
-    @EnumSource(PromotionStep.class)
-    void promotionTerminalFlagFollowsStep(PromotionStep step) {
-        var view = new PromotionStatusView(1, "1", "2", step, step.terminal(), null, Optional.empty());
-        assertThat(view.terminal()).isEqualTo(step == PromotionStep.DONE || step == PromotionStep.FAILED);
-        assertThatThrownBy(() -> new PromotionStatusView(1, "1", "2", step, !step.terminal(), null, Optional.empty()))
+    @EnumSource(PromotionStatus.class)
+    void promotionTerminalFlagFollowsStatus(PromotionStatus status) {
+        var finished = status == PromotionStatus.RUNNING ? Optional.<java.time.OffsetDateTime>empty()
+                : Optional.of(T0.plusSeconds(40));
+        var error = status == PromotionStatus.FAILED ? Optional.of("smoke test failed") : Optional.<String>empty();
+
+        var view = promotion(PromotionKind.PROMOTE, "1", status, status.terminal(), error, finished);
+
+        assertThat(view.terminal()).isEqualTo(status != PromotionStatus.RUNNING);
+        assertThatThrownBy(() -> promotion(PromotionKind.PROMOTE, "1", status, !status.terminal(), error, finished))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void promotionFinishedAtPresentExactlyWhenTerminal() {
+        assertThatThrownBy(() -> promotion(PromotionKind.PROMOTE, "1", PromotionStatus.RUNNING, false,
+                Optional.empty(), Optional.of(T0.plusSeconds(5)))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> promotion(PromotionKind.PROMOTE, "1", PromotionStatus.DONE, true,
+                Optional.empty(), Optional.empty())).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> promotion(PromotionKind.PROMOTE, "1", PromotionStatus.DONE, true,
+                Optional.empty(), Optional.of(T0.minusSeconds(1)))).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void failedPromotionCarriesError() {
+        assertThatThrownBy(() -> promotion(PromotionKind.ROLLBACK, "1", PromotionStatus.FAILED, true,
+                Optional.empty(), Optional.of(T0.plusSeconds(5)))).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void importHasNoSourceVersionAndOthersDo() {
+        assertThat(promotion(PromotionKind.IMPORT, null, PromotionStatus.RUNNING, false, Optional.empty(),
+                Optional.empty()).fromVersion()).isNull();
+        assertThatThrownBy(() -> promotion(PromotionKind.IMPORT, "1", PromotionStatus.RUNNING, false,
+                Optional.empty(), Optional.empty())).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> promotion(PromotionKind.PROMOTE, null, PromotionStatus.RUNNING, false,
+                Optional.empty(), Optional.empty())).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> promotion(PromotionKind.ROLLBACK, "2", PromotionStatus.RUNNING, false,
+                Optional.empty(), Optional.empty())).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void promotionLambdaVersionIsPositiveWhenKnown() {
+        assertThatThrownBy(() -> new PromotionStatusView(1, PromotionKind.PROMOTE, "1", "2", PromotionStatus.RUNNING,
+                false, 0, Optional.empty(), T0, Optional.empty())).isInstanceOf(IllegalArgumentException.class);
+        assertThat(new PromotionStatusView(1, PromotionKind.PROMOTE, "1", "2", PromotionStatus.DONE, true, 15,
+                Optional.empty(), T0, Optional.of(T0.plusSeconds(40))).lambdaVersion()).isEqualTo(15);
+    }
+
+    private static PromotionStatusView promotion(PromotionKind kind, String from, PromotionStatus status,
+                                                 boolean terminal, Optional<String> error,
+                                                 Optional<java.time.OffsetDateTime> finishedAt) {
+        return new PromotionStatusView(1, kind, from, "2", status, terminal, null, error, T0, finishedAt);
     }
 
     @Test

@@ -131,8 +131,10 @@ record GlobalImportance(String feature, String labelPl, double meanAbsShapChampi
 record DatasetSummary(int samplesTotal, int samplesHuman, int samplesAi, List<GeneratorShare> generators,
                       String testSet, int testSetSize, String manifestUri) {}
 record GeneratorShare(String generator, double share) {}
-record PromotionStatusView(long id, String fromVersion, String toVersion, PromotionStep step, boolean terminal,
-                           Integer lambdaVersion, Optional<String> error) {}  // lambdaVersion: null, dopóki wersja nie powstanie
+record PromotionStatusView(long id, PromotionKind kind, String fromVersion, String toVersion, PromotionStatus status,
+                           boolean terminal, Integer lambdaVersion, Optional<String> error, OffsetDateTime startedAt,
+                           Optional<OffsetDateTime> finishedAt) {}
+        // wiersz ml.model_promotion; fromVersion null tylko dla IMPORT; lambdaVersion null, dopóki release-client jej nie zwróci
 
 record DriftWeek(LocalDate weekStart, String modelVersion, long requests, double oodRate, List<Long> histogram10,
                  List<FeatureCount> topOodFeatures) {}
@@ -155,7 +157,9 @@ Uwagi do implementacji:
 - `DriftWeek` i `FeatureCount` zostają w typach (karta przeglądu), ale monitoring driftu jest poza prototypem (U-17): atrapa i realizacja zwracają `Optional.empty()`.
 - `histogram10` to `List<Long>` (liczności, jak `integer[10]` w `ml.drift_week`), dokładnie 10 przedziałów — decyzja P03; `double[]` nie miało semantyki wartości.
 - Rekordy z kolekcjami kopiują je w konstruktorze kompaktowym (`List.copyOf`, `Map.copyOf`), żeby były niezmienne. Pola `Optional` nigdy nie są `null`.
-- `RunStatusView.terminal` i `PromotionStatusView.terminal` muszą się zgadzać z `RunStatus.terminal()` / `PromotionStep.terminal()` — konstruktor odrzuca niespójny rekord.
+- `RunStatusView.terminal` i `PromotionStatusView.terminal` muszą się zgadzać z `RunStatus.terminal()` / `PromotionStatus.terminal()` — konstruktor odrzuca niespójny rekord.
+- `PromotionStatusView` powtarza ograniczenia `ml.model_promotion` (schemat R02): `finishedAt` obecne dokładnie w stanie końcowym i nie wcześniej niż `startedAt`, `FAILED` ma `error`, `IMPORT` nie ma `fromVersion`, `fromVersion ≠ toVersion`, `lambdaVersion > 0`.
+- **Postęp procedury wydania (P06):** release-client (`InferenceReleasePort`) zwraca wynik albo wyjątek dopiero po całej procedurze, więc panel nie zna bieżącego kroku. Widok pokazuje nieokreśloną linię oczekiwania, czas od `startedAt` i statyczny opis etapów z ADR-0023 pkt 4 (utworzenie wersji → test dymny → przełączenie aliasu) **bez wskazywania bieżącego** — zasada „uczciwego ruchu” (`system-projektowy.md`). Po `FAILED` widok pokazuje `error` (komunikat mówi, gdzie procedura stanęła) i „champion bez zmian”.
 - Reguły ArchUnit (`ArchitectureTest`): `view` zależy tylko od JDK; `port` bez Spring Web, JPA, Spring Data, Hibernate i AWS SDK; `web` bez encji, repozytoriów i `detector.admin.aws`; atrapy (`fake`) zna tylko profil `fake`.
 
 ## Wyliczenia (z poprawkami FE-12 rozdz. 9)
@@ -169,7 +173,8 @@ Uwagi do implementacji:
 | `CheckCode` | `TOKEN_RANGE`, `LANGUAGE_PL`, `ENCODING`, `EXACT_DUPLICATE`, `TEST_SET_DUPLICATE`, `LICENSE_DECLARED`, `MANUAL_REVIEW` (schemat R02, `core.sample_check`) |
 | `CheckStatus` | `PASSED`, `FAILED`, `WARNING`, `PENDING` |
 | `CheckSource` | `AUTO`, `MANUAL` |
-| `PromotionStep` | `CREATING_VERSION`, `SMOKE_TEST`, `SWITCHING_ALIAS`, `DONE`, `FAILED` (ADR-0012, ADR-0023) |
+| `PromotionStatus` | `RUNNING`; końcowe: `DONE`, `FAILED` (`ml.model_promotion.status`, schemat R02) |
+| `PromotionKind` | `PROMOTE`, `ROLLBACK`, `IMPORT` (`ml.model_promotion.kind`, schemat R02) |
 | `ModelStatus` | `CHAMPION`, `CHALLENGER`, `ARCHIVED`, `REJECTED` |
 | `JobKind` | `VALIDATE`, `GENERATE`, `EXTRACT`, `TRAIN`, `EVALUATE` |
 | `StepCode` | `VALIDATE`, `GENERATE`, `EXTRACT`, `TRAIN`, `EVALUATE`, `DECIDE` |
@@ -193,4 +198,4 @@ Metody z `sinceVersion` zwracają `Optional.empty()`, gdy wersja stanu się nie 
 | `Rejection.reasonCode` | `String` | `RejectionReason reason` | jw. |
 | `DriftWeek.histogram10` | `double[]` | `List<Long>` | liczności `integer[10]` w bazie, semantyka wartości rekordu |
 | `NotFoundException` | brak | 404 | `detail(id)` dla nieistniejącego obiektu |
-| `PromotionStep` | — | bez zmian (ADR-0023) | PR #61 nie ma kolumny kroku w `ml.model_promotion` — prośba o kolumnę `step` (FE-11 R8); w P09 krok zapisuje admin-api, które prowadzi procedurę (ADR-0025) |
+| `PromotionStep` → `PromotionStatus` + `PromotionKind` | `PromotionStep` (`CREATING_VERSION`, `SMOKE_TEST`, `SWITCHING_ALIAS`, `DONE`, `FAILED`) | `PromotionStatus` (`RUNNING`, `DONE`, `FAILED`), `PromotionKind`; `PromotionStatusView` z `kind`, `startedAt`, `finishedAt` | review M. Deszcza w PR #61 (05.12): release-client nie raportuje kroków pośrednich, kolumna `step` usunięta ze schematu R02; decyzja D1 z 14.12. Prośba o kolumnę `step` wycofana. Kroki ADR-0023 pkt 4 zostają opisem procedury, nie stanem w panelu |
