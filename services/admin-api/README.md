@@ -3,7 +3,7 @@
 Panel administratora i backend ścieżki administracyjnej: Spring Boot 4.1, Java 21, Maven, szablony JTE (SSR) z htmx,
 PostgreSQL 16 z migracjami Flyway (ADR-0011, ADR-0022, ADR-0024).
 
-Stan: szkielet (M01) + klienci AWS i uzgadnianie aliasu championa (#38) + procedura wydania usługi oceny (#36). Bez Spring Security (M08) i widoków panelu (P05–P10).
+Stan: szkielet (M01) + klienci AWS i uzgadnianie aliasu championa (#38) + procedura wydania usługi oceny (#36). + układ panelu, logowanie i nagłówki bezpieczeństwa (P05). Bez Spring Security (M08) i widoków P06–P10.
 
 ## Uruchomienie
 
@@ -16,6 +16,8 @@ przypiętą w `.mvn/wrapper/maven-wrapper.properties` (na Windowsie `.\mvnw.cmd`
 | Aplikacja z bazą w kontenerze (bez instalowania Postgresa) | `./mvnw spring-boot:test-run` → http://localhost:8080 |
 | Jak wyżej, z odświeżaniem szablonów bez restartu | `./mvnw spring-boot:test-run -Dspring-boot.run.profiles=local` |
 | Pełny stos jak na EC2 (bez Caddy) | `cp .env.example .env && docker compose up --build` |
+| CSS panelu lokalnie (bez Node.js) | `bash scripts/sync-admin-css.sh` → `src/main/resources/static/assets/admin.css` (poza gitem) |
+| Sam obraz (kontekst = katalog główny repo) | z katalogu głównego: `docker build -f services/admin-api/Dockerfile -t admin-api .` |
 
 Health check: `GET /actuator/health` (oraz `/actuator/health/liveness`, `/readiness`).
 
@@ -32,6 +34,30 @@ Bazowy pakiet `detector.admin`. Zależności tylko w kierunku `web → applicati
 | `detector.admin.security` | Spring Security (M08) | M. Deszcz |
 
 Szablony: `src/main/jte/`, prekompilowane w buildzie (`jte-maven-plugin`), więc błąd w szablonie przerywa `./mvnw verify`.
+
+## Widoki panelu (P05)
+
+- **Układ:** `layout/page.jte` (nagłówek z oznaczeniem środowiska `detector.ui.environment-label`, nawigacja, region
+  toastów), `layout/bare.jte` (logowanie). Wspólne dane stron (`LayoutContext`: teksty, CSRF, nawigacja,
+  `request_id`) dokłada `LayoutAdvice`. Teksty wyłącznie z `src/main/resources/messages.properties`.
+- **Logowanie:** `GET /login`; formularz `POST /login` z polami `username` i `password` oraz parametry `?error`,
+  `?logout`, `?expired` obsługuje Spring Security z M08 (#50). Token CSRF (atrybut `_csrf`) trafia do meta tagów i
+  ukrytego pola; `admin.js` dokłada go jako nagłówek do żądań htmx. Wygasła sesja: 401 z `HX-Refresh: true` dla żądań
+  htmx (M08), `admin.js` przeładowuje stronę jako zapas.
+- **Nagłówki (`web.http`):** `SecurityHeadersFilter` — CSP `default-src 'none'` + tylko własny host, bez
+  `unsafe-inline`/`unsafe-eval`, `frame-ancestors 'none'`, `nosniff`, `Referrer-Policy: same-origin`,
+  `Cache-Control: no-store` (zasoby `/assets/**`: `no-cache`). `RequestIdFilter` — `X-Request-Id` (poprawny UUID od
+  klienta albo UUIDv7), `request_id` w MDC i jedna linia logu `http_request` (metoda, wzorzec trasy, status, czas;
+  bez ścieżki z wartościami, parametrów i treści).
+- **htmx 2.0.11** z własnego hosta: `static/assets/htmx-2.0.11.min.js` z paczki npm `htmx.org@2.0.11`
+  (integralność paczki sprawdzona `sha512` z rejestru), SHA-256 pliku
+  `d6fdc75f204e6bdefa99b69bf1e6d4ac69b8a364f77929f45c13476b4000f717` (sprawdza `StaticAssetsTest`, razem z budżetem
+  JS ≤ 25 KB gzip). Konfiguracja w `<meta name="htmx-config">`: `selfRequestsOnly`, bez `eval` i skryptów z
+  odpowiedzi, `includeIndicatorStyles: false` (htmx nie wstrzykuje `<style>`, którego CSP by nie przepuściła),
+  `historyCacheSize: 0` (treść stron nie trafia do `localStorage`).
+- **CSS:** `packages/design-system/src/admin.css` (Tailwind zbiera klasy z `src/main/jte` przez `@source`).
+  W obrazie buduje go etap `css` w `Dockerfile` (Tailwind standalone CLI ze sprawdzoną sumą SHA-256, budżet ≤ 25 KB
+  gzip); lokalnie `scripts/sync-admin-css.sh`. Bez pliku CSS strony działają, tylko bez stylów.
 
 ## Integracja z AWS (`detector.aws.*`)
 

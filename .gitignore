@@ -34,6 +34,8 @@ venv/
 node_modules/
 packages/design-system/.cache/
 packages/design-system/dist/
+# CSS panelu administratora budowany lokalnie (services/admin-api/scripts/sync-admin-css.sh) i w obrazie
+services/admin-api/src/main/resources/static/assets/admin.css
 
 # Java / Gradle / Maven
 target/
