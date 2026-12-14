@@ -44,11 +44,17 @@ class AdminApiApplicationTests {
     }
 
     @Test
-    void rendersStatusPageFromPrecompiledTemplate() throws Exception {
-        mockMvc.perform(get("/"))
+    void rendersPagesFromPrecompiledTemplates() throws Exception {
+        mockMvc.perform(get("/login"))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith("text/html"))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString(">admin-api</h1>")));
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(">Logowanie</h1>")));
+    }
+
+    @Test
+    void overviewWithoutPortImplementationIsUnavailable() throws Exception {
+        // Domyślny profil nie ma jeszcze realizacji portów admin-ui (R03/P09) — widok odpowiada 503, kontekst startuje.
+        mockMvc.perform(get("/admin")).andExpect(status().isServiceUnavailable());
     }
 
     @Test

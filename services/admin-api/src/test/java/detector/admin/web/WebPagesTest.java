@@ -21,8 +21,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import tools.jackson.databind.json.JsonMapper;
 
 /** Układ stron panelu i strona logowania: struktura, dostępność, CSP bez wyjątków, CSRF, konfiguracja htmx. */
-@WebMvcTest(controllers = {LoginController.class, StatusController.class})
-@Import(Texts.class)
+@WebMvcTest
+@Import({Texts.class, StubOverviewPort.class})
 @ImportAutoConfiguration({JteAutoConfiguration.class, ServletJteAutoConfiguration.class,
         MessageSourceAutoConfiguration.class})
 class WebPagesTest {
@@ -68,14 +68,14 @@ class WebPagesTest {
 
     @Test
     void layoutHasLanguageEnvironmentNavigationAndOwnAssets() throws Exception {
-        Document doc = page(get("/"));
+        Document doc = page(get("/admin"));
 
         assertThat(doc.select("html").attr("lang")).isEqualTo("pl");
-        assertThat(doc.title()).isEqualTo("Stan aplikacji · Panel administratora TAI-DETEKTOR");
+        assertThat(doc.title()).isEqualTo("Przegląd stanu · Panel administratora TAI-DETEKTOR");
         assertThat(doc.select(".badge--env").text()).isEqualTo("DEV");
         assertThat(doc.select("nav[aria-label] a[aria-current=page]").text()).isEqualTo("Przegląd");
         assertThat(doc.select("a[href=#main]")).hasSize(1);
-        assertThat(doc.select("main#main h1").text()).isEqualTo("admin-api");
+        assertThat(doc.select("main#main h1").text()).isEqualTo("Przegląd stanu");
         assertThat(doc.select("#toasts[role=status][aria-live=polite]")).hasSize(1);
         assertThat(doc.select("script[src]").eachAttr("src"))
                 .containsExactly("/assets/htmx-2.0.11.min.js", "/assets/admin.js");
@@ -85,7 +85,7 @@ class WebPagesTest {
 
     @Test
     void htmxIsHardened() throws Exception {
-        Document doc = page(get("/"));
+        Document doc = page(get("/login"));
 
         var config = JsonMapper.builder().build().readTree(doc.select("meta[name=htmx-config]").attr("content"));
         assertThat(config.get("selfRequestsOnly").asBoolean()).isTrue();
@@ -93,6 +93,11 @@ class WebPagesTest {
         assertThat(config.get("allowScriptTags").asBoolean()).isFalse();
         assertThat(config.get("includeIndicatorStyles").asBoolean()).as("htmx nie wstrzykuje <style>").isFalse();
         assertThat(config.get("historyCacheSize").asInt()).as("treść stron nie trafia do localStorage").isZero();
+        var errors = config.get("responseHandling").get(2);
+        assertThat(errors.get("code").asString()).isEqualTo("[45]..");
+        assertThat(errors.get("swap").asBoolean()).as("toast błędu 4xx/5xx jest podmieniany").isTrue();
+        assertThat(errors.get("error").asBoolean()).isTrue();
+        assertThat(config.get("responseHandling").get(0).get("swap").asBoolean()).as("204 bez podmiany").isFalse();
     }
 
     @Test

@@ -154,6 +154,7 @@ record Failure(long id, String code) {}                                  // np. 
 
 Uwagi do implementacji:
 
+- `AlertItem.href` i `ValidationException.Violation.href` to bezwzględne ścieżki panelu z prefiksem `/admin` (np. `/admin/runs/3/jobs`, `/admin/samples/4`) albo `null` — widok wstawia je bez przeróbek (P05).
 - `DriftWeek` i `FeatureCount` zostają w typach (karta przeglądu), ale monitoring driftu jest poza prototypem (U-17): atrapa i realizacja zwracają `Optional.empty()`.
 - `histogram10` to `List<Long>` (liczności, jak `integer[10]` w `ml.drift_week`), dokładnie 10 przedziałów — decyzja P03; `double[]` nie miało semantyki wartości.
 - Rekordy z kolekcjami kopiują je w konstruktorze kompaktowym (`List.copyOf`, `Map.copyOf`), żeby były niezmienne. Pola `Optional` nigdy nie są `null`.

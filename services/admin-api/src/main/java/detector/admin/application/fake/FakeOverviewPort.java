@@ -56,18 +56,18 @@ final class FakeOverviewPort implements OverviewPort {
         state.activeRun().ifPresent(run -> {
             if (run.failedChunks > 0) {
                 alerts.add(new AlertItem(Severity.ERROR, "FAILED_CHUNKS", "Nieudane fragmenty generacji: "
-                        + run.failedChunks, state.now(), "/runs/" + run.id + "/jobs"));
+                        + run.failedChunks, state.now(), "/admin/runs/" + run.id + "/jobs"));
             }
             if (run.status == RunStatus.AWAITING_DECISION) {
                 state.models.values().stream().filter(m -> run.id == (m.runId == null ? -1 : m.runId)).findFirst()
                         .ifPresent(m -> alerts.add(new AlertItem(Severity.INFO, "AWAITING_DECISION",
                                 "Challenger v" + m.version + " czeka na decyzję", state.now(),
-                                "/models/" + m.version)));
+                                "/admin/models/" + m.version)));
             }
         });
         if (pending > 0) {
             alerts.add(new AlertItem(Severity.INFO, "PENDING_SAMPLES", "Próbki czekające na decyzję: " + pending,
-                    state.now(), "/samples?status=PENDING"));
+                    state.now(), "/admin/samples?status=PENDING"));
         }
         return alerts;
     }

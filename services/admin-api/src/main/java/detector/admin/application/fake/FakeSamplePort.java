@@ -95,7 +95,7 @@ final class FakeSamplePort implements SamplePort {
         synchronized (state) {
             var existing = state.sampleByHash.get(FakeAdminState.sha256(sample.text()));
             if (existing != null) {
-                throw ValidationException.withLink("text", "DUPLICATE", "/samples/" + existing);
+                throw ValidationException.withLink("text", "DUPLICATE", "/admin/samples/" + existing);
             }
             long id = create(sample);
             state.audit("SAMPLE_ADDED", "sample:" + id, null);
