@@ -1,6 +1,12 @@
 spring:
   application:
     name: admin-api
+  web:
+    resources:
+      cache:
+        cachecontrol:
+          # Zasoby /assets/** bez skrótu w nazwie (admin.css): przeglądarka sprawdza ETag/Last-Modified przy każdym użyciu.
+          no-cache: true
   # Połączenie z bazą wyłącznie ze zmiennych środowiskowych (AGENTS.md, zasada 2: zero sekretów w repo).
   # Lokalnie: docker-compose.yml + .env (wzór w .env.example). Na EC2: parametry SSM (ADR-0024).
   datasource:
@@ -14,12 +20,6 @@ spring:
       ddl-auto: validate
   flyway:
     locations: classpath:db/migration
-  web:
-    resources:
-      cache:
-        cachecontrol:
-          # Zasoby /assets/** bez skrótu w nazwie (admin.css): przeglądarka sprawdza ETag/Last-Modified przy każdym użyciu.
-          no-cache: true
 
 gg:
   jte:

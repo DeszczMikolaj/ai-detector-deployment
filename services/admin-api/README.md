@@ -3,7 +3,7 @@
 Panel administratora i backend ścieżki administracyjnej: Spring Boot 4.1, Java 21, Maven, szablony JTE (SSR) z htmx,
 PostgreSQL 16 z migracjami Flyway (ADR-0011, ADR-0022, ADR-0024).
 
-Stan: szkielet (M01) + klienci AWS i uzgadnianie aliasu championa (#38) + procedura wydania usługi oceny (#36). + układ panelu, logowanie i nagłówki bezpieczeństwa (P05). Bez Spring Security (M08) i widoków P06–P10.
+Stan: szkielet (M01) + klienci AWS i uzgadnianie aliasu championa (#38) + procedura wydania usługi oceny (#36) + układ panelu, logowanie i nagłówki bezpieczeństwa (P05). Bez Spring Security (M08) i widoków P06–P10.
 
 ## Uruchomienie
 
