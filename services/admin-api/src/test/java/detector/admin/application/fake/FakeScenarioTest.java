@@ -14,7 +14,9 @@ import detector.admin.application.view.BatchState;
 import detector.admin.application.view.JobKind;
 import detector.admin.application.view.ModelRow;
 import detector.admin.application.view.ModelStatus;
-import detector.admin.application.view.PromotionStep;
+import detector.admin.application.view.PromotionKind;
+import detector.admin.application.view.PromotionStatus;
+import detector.admin.application.view.PromotionStatusView;
 import detector.admin.application.view.RunStatus;
 import detector.admin.application.view.RunStatusView;
 import detector.admin.application.view.SampleType;
@@ -71,18 +73,19 @@ class FakeScenarioTest {
                 .map(RunStatusView::status).toList());
     }
 
-    private List<PromotionStep> pollPromotion(long id) {
-        List<PromotionStep> steps = new ArrayList<>();
-        for (int i = 0; i < 20; i++) {
+    /** Kolejne różne stany procedury aż do końcowego (polling jak w widoku co 2 s). */
+    private List<PromotionStatusView> pollPromotion(long id) {
+        List<PromotionStatusView> seen = new ArrayList<>();
+        for (int i = 0; i < 40; i++) {
             var view = models.promotion(id);
-            if (steps.isEmpty() || steps.getLast() != view.step()) {
-                steps.add(view.step());
+            if (seen.isEmpty() || seen.getLast().status() != view.status()) {
+                seen.add(view);
             }
             if (view.terminal()) {
-                return steps;
+                return seen;
             }
         }
-        throw new AssertionError("Procedura nie zakończyła się: " + steps);
+        throw new AssertionError("Procedura nie zakończyła się: " + seen);
     }
 
     private String champion() {
@@ -172,9 +175,15 @@ class FakeScenarioTest {
         assertThat(runs.status(runId, 0).orElseThrow().status()).isEqualTo(RunStatus.PROMOTING);
         assertThat(models.detail("1").rollbackTarget()).as("w trakcie procedury").isFalse();
 
-        assertThat(pollPromotion(promotionId)).containsExactly(PromotionStep.CREATING_VERSION,
-                PromotionStep.SMOKE_TEST, PromotionStep.SWITCHING_ALIAS, PromotionStep.DONE);
-        assertThat(models.promotion(promotionId).lambdaVersion()).isEqualTo(15);
+        var promotion = pollPromotion(promotionId);
+        assertThat(promotion).extracting(PromotionStatusView::status)
+                .containsExactly(PromotionStatus.RUNNING, PromotionStatus.DONE);
+        assertThat(promotion.getFirst().lambdaVersion()).as("release-client zwraca wersję dopiero na końcu").isNull();
+        assertThat(promotion.getFirst().finishedAt()).isEmpty();
+        var done = models.promotion(promotionId);
+        assertThat(done.kind()).isEqualTo(PromotionKind.PROMOTE);
+        assertThat(done.lambdaVersion()).isEqualTo(15);
+        assertThat(done.finishedAt()).hasValueSatisfying(f -> assertThat(f).isAfter(done.startedAt()));
         assertThat(champion()).isEqualTo("3");
         var finished = runs.status(runId, 0).orElseThrow();
         assertThat(finished.status()).isEqualTo(RunStatus.PROMOTED);
@@ -183,8 +192,9 @@ class FakeScenarioTest {
 
         // Przywrócenie poprzedniego championa: test dymny istniejącej wersji, bez tworzenia nowej.
         long rollbackId = models.rollback("2", UUID.randomUUID());
-        assertThat(pollPromotion(rollbackId)).containsExactly(PromotionStep.SMOKE_TEST,
-                PromotionStep.SWITCHING_ALIAS, PromotionStep.DONE);
+        assertThat(pollPromotion(rollbackId)).extracting(PromotionStatusView::status)
+                .containsExactly(PromotionStatus.RUNNING, PromotionStatus.DONE);
+        assertThat(models.promotion(rollbackId).kind()).isEqualTo(PromotionKind.ROLLBACK);
         assertThat(models.promotion(rollbackId).lambdaVersion()).isEqualTo(14);
         assertThat(champion()).isEqualTo("2");
         assertThat(models.detail("3").rollbackTarget()).isTrue();
@@ -193,6 +203,39 @@ class FakeScenarioTest {
                 .extracting(AuditEntry::action)
                 .startsWith("MODEL_ROLLED_BACK", "MODEL_ROLLBACK_STARTED", "MODEL_PROMOTED")
                 .contains("RUN_STARTED", "RUN_CHUNKS_RETRIED", "MODEL_REGISTERED", "SAMPLE_APPROVED");
+    }
+
+    @Test
+    void rollbackToTheOldestModelFailsAndLeavesTheChampion() {
+        long rollbackId = models.rollback("1", UUID.randomUUID());
+
+        var seen = pollPromotion(rollbackId);
+
+        assertThat(seen).extracting(PromotionStatusView::status)
+                .containsExactly(PromotionStatus.RUNNING, PromotionStatus.FAILED);
+        var failed = seen.getLast();
+        assertThat(failed.error()).hasValueSatisfying(e -> assertThat(e).contains("Test dymny", "11"));
+        assertThat(failed.lambdaVersion()).isNull();
+        assertThat(failed.finishedAt()).isPresent();
+        assertThat(champion()).isEqualTo("2");
+        assertThat(models.detail("1").rollbackTarget()).as("po błędzie można spróbować ponownie").isTrue();
+        assertThat(audit.audit(AuditFilter.all(), new Pageable(0, 1, "at,desc")).items())
+                .extracting(AuditEntry::action).containsExactly("MODEL_ROLLBACK_FAILED");
+    }
+
+    @Test
+    void failedPromotionReturnsTheRunToDecision() {
+        long runId = runToDecision();
+        state.model("3").smokeTestFailure = "Test dymny wersji Lambdy 15 nie przeszedł: oczekiwano modelu v3.";
+
+        long promotionId = models.promote("3", "2", "3", UUID.randomUUID());
+
+        assertThat(pollPromotion(promotionId).getLast().status()).isEqualTo(PromotionStatus.FAILED);
+        assertThat(champion()).isEqualTo("2");
+        assertThat(runs.status(runId, 0).orElseThrow().status()).isEqualTo(RunStatus.AWAITING_DECISION);
+        assertThat(models.detail("3").promotable()).as("decyzję można podjąć ponownie").isTrue();
+        assertThat(audit.audit(AuditFilter.all(), new Pageable(0, 1, "at,desc")).items())
+                .extracting(AuditEntry::action).containsExactly("MODEL_PROMOTION_FAILED");
     }
 
     @Test

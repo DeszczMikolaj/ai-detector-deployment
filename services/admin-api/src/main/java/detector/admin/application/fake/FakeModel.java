@@ -21,6 +21,8 @@ final class FakeModel {
     Integer lambdaVersion;
     Double rocAuc;
     Double fprAtAiMin;
+    /** Komunikat błędu testu dymnego przy wydaniu tego modelu; {@code null} — wydanie się udaje. */
+    String smokeTestFailure;
 
     FakeModel(String version, ModelStatus status, OffsetDateTime createdAt, Long runId, EvaluationReport report) {
         this.version = version;

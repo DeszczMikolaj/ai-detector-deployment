@@ -10,6 +10,7 @@ import detector.admin.application.port.ModelPort;
 import detector.admin.application.port.NotFoundException;
 import detector.admin.application.view.ModelRow;
 import detector.admin.application.view.ModelStatus;
+import detector.admin.application.view.PromotionKind;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -75,8 +76,10 @@ public abstract class ModelPortContractTest {
 
         assertThat(port.rollback(target, key)).isEqualTo(id);
         var status = port.promotion(id);
+        assertThat(status.kind()).isEqualTo(PromotionKind.ROLLBACK);
         assertThat(status.fromVersion()).isEqualTo(champion);
         assertThat(status.toVersion()).isEqualTo(target);
+        assertThat(status.finishedAt().isPresent()).isEqualTo(status.terminal());
         assertConflict(() -> port.rollback(champion, key), ConflictException.IDEMPOTENCY_KEY_REUSED);
     }
 

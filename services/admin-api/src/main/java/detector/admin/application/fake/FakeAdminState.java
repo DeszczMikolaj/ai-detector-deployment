@@ -173,7 +173,7 @@ final class FakeAdminState {
     }
 
     Optional<FakePromotion> activePromotion() {
-        return promotions.values().stream().filter(p -> !p.step.terminal()).findFirst();
+        return promotions.values().stream().filter(p -> !p.status.terminal()).findFirst();
     }
 
     Optional<FakeModel> champion() {

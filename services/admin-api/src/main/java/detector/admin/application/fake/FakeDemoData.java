@@ -147,6 +147,9 @@ final class FakeDemoData {
         v1.championFrom = state.ago(60 * 24);
         v1.championTo = state.ago(20 * 24);
         v1.lambdaVersion = 11;
+        // Scenariusz błędu (D1): przywrócenie v1 kończy się FAILED, champion zostaje bez zmian.
+        v1.smokeTestFailure = "Test dymny wersji Lambdy 11 nie przeszedł: przekroczony czas rozgrzewania (30 s). "
+                + "Alias champion bez zmian.";
         v1.rocAuc = 0.912;
         v1.fprAtAiMin = 0.061;
         var v2 = new FakeModel("2", ModelStatus.CHAMPION, state.ago(21 * 24), 1L, report("1", "2", true));
