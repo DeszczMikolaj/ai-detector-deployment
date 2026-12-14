@@ -1,32 +1,29 @@
 import type { EvaluateResponse } from "../evaluation/contract.ts";
 import type { ErrorMessage } from "../messages-pl.ts";
 import { messages } from "../messages-pl.ts";
+import { Flags } from "./result/Flags.tsx";
+import { ProbabilityScale } from "./result/ProbabilityScale.tsx";
+import { ShapList } from "./result/ShapList.tsx";
+import { TechDetails } from "./result/TechDetails.tsx";
+import { VerdictBand } from "./result/VerdictBand.tsx";
 
 /**
- * Minimal result of P11: category with symbol and label, evaluation mode and the
- * disclaimer. The scale, SHAP list and flags arrive with P12. The Worker maps the
- * category computed by the service to text; it never compares probabilities itself.
+ * Result of an evaluation (P12): verdict, scale with the thresholds of the response, the
+ * "tekst nietypowy" flag, five features by |SHAP|, the fixed disclaimer and collapsed
+ * technical details. The Worker maps what the service computed to text and graphics;
+ * it never compares the score with thresholds itself.
  */
 export function EvaluationResult({ response, requestId }: { response: EvaluateResponse; requestId: string }) {
-  const m = messages.result;
-  const category = m.categories[response.document.category];
   return (
-    <section class="panel flex flex-col gap-3" aria-labelledby="result-title">
-      <h2 class="section-title" id="result-title" tabindex={-1} data-focus>
-        {m.title}
-      </h2>
-      <p>
-        <span class="text-help">{m.categoryLabel}: </span>
-        <strong data-category={response.document.category}>
-          <span aria-hidden="true">{category.symbol} </span>
-          {category.label}
-        </strong>
+    <section class="panel flex flex-col gap-5" aria-labelledby="result-title">
+      <VerdictBand response={response} />
+      <ProbabilityScale response={response} />
+      <Flags response={response} />
+      <ShapList response={response} />
+      <p class="prose-read" data-disclaimer>
+        {messages.result.disclaimer}
       </p>
-      <p>
-        <span class="text-help">{m.modeLabel}: </span>
-        {m.modes[response.document.mode]}
-      </p>
-      <p class="prose-read">{m.disclaimer}</p>
+      <TechDetails response={response} />
       <p class="text-help">
         {messages.site.requestIdLabel}: <code>{requestId}</code>
       </p>
