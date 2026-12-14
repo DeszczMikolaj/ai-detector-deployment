@@ -14,6 +14,12 @@ spring:
       ddl-auto: validate
   flyway:
     locations: classpath:db/migration
+  web:
+    resources:
+      cache:
+        cachecontrol:
+          # Zasoby /assets/** bez skrótu w nazwie (admin.css): przeglądarka sprawdza ETag/Last-Modified przy każdym użyciu.
+          no-cache: true
 
 gg:
   jte:
@@ -21,6 +27,9 @@ gg:
     use-precompiled-templates: true
 
 detector:
+  ui:
+    # Oznaczenie środowiska w nagłówku każdej strony (badge--env, ink-1 na warn). Prototyp ma tylko DEV.
+    environment-label: DEV
   aws:
     # false: adaptery „AWS wyłączone” — start bez poświadczeń (testy, praca lokalna). Na EC2: DETECTOR_AWS_ENABLED=true.
     enabled: false
