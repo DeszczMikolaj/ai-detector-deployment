@@ -17,7 +17,10 @@ services:
     # Bez publikowanego portu: baza dostępna tylko w sieci Compose.
 
   api:
-    build: .
+    # Kontekst = katalog główny repo: obraz buduje CSS panelu z packages/design-system (P05).
+    build:
+      context: ../..
+      dockerfile: services/admin-api/Dockerfile
     depends_on:
       db:
         condition: service_healthy
