@@ -3,12 +3,14 @@ package detector.admin.application.fake;
 import detector.admin.application.port.ChampionStatePort;
 import detector.admin.application.port.ChampionStatePort.RecordedChampion;
 import java.util.Arrays;
+import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.beans.factory.support.BeanDefinitionRegistry;
 import org.springframework.beans.factory.support.BeanDefinitionRegistryPostProcessor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
 import org.springframework.context.annotation.Profile;
+import org.springframework.core.env.Environment;
 
 /**
  * Profil {@code demo} (D5): panel na atrapach bez bazy danych. {@code application-demo.yaml} wyłącza autokonfiguracje
@@ -50,11 +52,17 @@ class DemoConfiguration {
         };
     }
 
-    /** {@code demo} bez {@code fake} nie ma portów admin-ui ani bazy — zatrzymujemy start z jasnym komunikatem. */
-    @Configuration(proxyBeanMethods = false)
-    @Profile("demo & !fake")
-    static class RequiresFake {
-        RequiresFake() {
+    /**
+     * {@code demo} bez {@code fake} nie ma portów admin-ui ani bazy. Sprawdzenie w post-procesorze fabryki beanów
+     * działa przed utworzeniem jakiegokolwiek singletona, więc start kończy się tym komunikatem, a nie brakiem beana.
+     */
+    @Bean
+    static BeanFactoryPostProcessor demoRequiresFake(Environment environment) {
+        return beanFactory -> requireFake(environment);
+    }
+
+    static void requireFake(Environment environment) {
+        if (!environment.matchesProfiles("fake")) {
             throw new IllegalStateException(
                     "Profil demo działa tylko z profilem fake: -Dspring-boot.run.profiles=fake,demo");
         }

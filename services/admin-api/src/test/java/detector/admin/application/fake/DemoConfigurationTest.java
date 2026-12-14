@@ -30,11 +30,22 @@ class DemoConfigurationTest {
     }
 
     @Test
+    void guardAcceptsFakeProfile() {
+        var environment = new org.springframework.mock.env.MockEnvironment();
+        environment.setActiveProfiles("fake", "demo");
+        DemoConfiguration.requireFake(environment);
+
+        environment.setActiveProfiles("demo");
+        assertThatThrownBy(() -> DemoConfiguration.requireFake(environment))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
     void demoWithoutFakeStopsWithClearMessage() {
         var app = new SpringApplicationBuilder(AdminApiApplication.class).profiles("demo")
                 .web(WebApplicationType.NONE);
 
-        assertThatThrownBy(app::run).rootCause().isInstanceOf(IllegalStateException.class)
+        assertThatThrownBy(app::run).isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("fake,demo");
     }
 }
