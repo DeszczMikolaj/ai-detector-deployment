@@ -44,5 +44,15 @@ aws s3 ls "s3://$bucket/models/$version/"     # oczekiwane 4 pliki
 ```
 Błąd `PreconditionFailed` (412) = plik pod tym kluczem już istnieje — wersji nie nadpisujemy, użyj nowej. `AccessDenied` = brak nagłówka `--if-none-match`. Kod zapisujący do `models/` (worker treningu) ustawia ten sam nagłówek: `IfNoneMatch="*"` w boto3; ponowienie po przerwaniu (Spot) traktuje 412 jako sukces tylko wtedy, gdy suma SHA-256 istniejącego pliku się zgadza. Wysyłka w częściach (multipart) jest dziś w `models/` zablokowana: `CreateMultipartUpload` i `UploadPart` nie przyjmują nagłówków warunkowych, więc reguła polityki odrzuca je jako zapis bez `If-None-Match`. Pliki modelu są małe i idą jednym `PutObject`; gdyby worker treningu wysyłał w częściach, polityka potrzebuje wyjątku dla tych operacji (klucz warunku `s3:ObjectCreationOperation`, dokumentacja S3 „Enforce conditional writes”). Z tego samego powodu w `models/` nie działa `CopyObject` bez nagłówka.
 
+## Punkt pracy i metryki ewaluacji (`evaluation.py`)
+Biblioteka wspólna dla artefaktu v1.1 (R04) i workerów TRAIN / EVALUATE (R06): kalibracja Platta, progi `ai_min` i `human_max`, parametr `m` reguły OOD (ADR-0028) oraz metryki raportu (ADR-0021: TPR przy ustalonym FPR, ROC-AUC, PR-AUC, ECE z 10 przedziałów, Brier, F1-macro, MCC). Operuje wyłącznie na tablicach numpy, a wynik ma nazwy pól z kontraktów `model-metadata.v1` i `evaluation-report.v1`; test integracyjny wstawia go do fikstury kontraktu i sprawdza schemat oraz niezmienniki z `contracts/tests/`.
+
+Testy (dane syntetyczne, bez spaCy i XGBoosta; w CI krok „Pipeline douczania” joba „Testy Pythona”):
+```bash
+cd pipelines/retraining
+pip install -r requirements-dev.txt   # plus pakiet cech albo samo numpy
+pytest -q
+```
+
 ## Metryki
 Stratyfikowany podział 80/20 (`--test-size`, `--seed`), metryki na holdout: accuracy, F1 macro, MCC, ROC-AUC — zapisane w `metadata.json`. Protokół porównania champion vs challenger (stały zbiór testowy, próg promocji) — do ustalenia w briefie retrainingu (pytania 18–22).
