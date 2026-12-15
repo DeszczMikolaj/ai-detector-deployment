@@ -35,7 +35,9 @@ Reguła normalizacji tekstu, `text_sha256` i kubełka podziału jest osobnym kon
 - **`status` pozycji wyniku to powodzenie przetwarzania, a nie werdykt.** W VALIDATE próbka z nieudaną kontrolą `TOKEN_RANGE` ma `status = ok` i kontrolę `failed` w `checks`; `status = failed` oznacza, że próbki nie udało się sprawdzić.
 - **Błąd całej porcji** (np. bramka schematu cech w TRAIN) to pole `failure` zamiast wyniku etapu; worker kończy się wtedy kodem różnym od 0, a admin-api ustawia `FAILED (SCHEMA_GATE)`.
 - **Raport bez championa.** Raport artefaktu v1.1 (import, U-26) ma `run_id = null`, `champion = null` i nie ma bramek porównawczych G1 i G3; pola championa w metrykach są `null`.
-- **Log ocen ma jeden kształt dla oceny i odrzucenia.** Wszystkie pola `inference-log` są zawsze obecne: przy ocenie `error_code` jest `null`, przy odrzuceniu pola wyniku są `null`, a listy cech puste — tak jak ograniczenie `inference_log_outcome` w bazie. Do logu trafiają oceny i odrzucenia przypisane tekstowi klienta (`TEXT_TOO_LONG`, `TEXT_TOO_SHORT`, `TEXT_NOT_POLISH`). Nie trafiają: `INVALID_BODY` i `ORIGIN_NOT_ALLOWED` (nie ma tekstu do oceny), tekst pusty po normalizacji (nie ma hasha) ani `INTERNAL` (błędy usługi widać w metrykach CloudWatch). `text_sha256` i `char_count` dotyczą tekstu znormalizowanego (`normalization.v1`), więc log da się porównać z `core.sample`.
+- **Log ocen ma jeden kształt dla oceny i odrzucenia.** Wszystkie pola `inference-log` są zawsze obecne: przy ocenie `error_code` jest `null`, przy odrzuceniu pola wyniku są `null`, a listy cech puste — tak jak ograniczenie `inference_log_outcome` w bazie. Do logu trafiają oceny i odrzucenia przypisane tekstowi klienta (`TEXT_TOO_LONG`, `TEXT_TOO_SHORT`, `TEXT_NOT_POLISH`). Nie trafiają: `INVALID_BODY` i `ORIGIN_NOT_ALLOWED` (nie ma tekstu do oceny), tekst pusty po normalizacji (nie ma hasha) ani `INTERNAL` (błędy usługi widać w metrykach i logach CloudWatch, a wiersz bez wyniku zaburzałby agregaty dryfu; decyzja M. Deszcza w #75). `text_sha256` i `char_count` dotyczą tekstu znormalizowanego (`normalization.v1`), więc log da się porównać z `core.sample`.
+- **Log ocen nie zawiera tekstu klienta** (ADR-0006), tylko `text_sha256`. Schemat zostaje otwarty jak pozostałe (zasada 2), a przed doklejeniem tekstu chronią dwa miejsca: testy producenta (M04) sprawdzają wysyłane wiadomości wersją zamkniętą schematu, tak jak fikstury, a konsument zapisuje w `obs.inference_log` tylko znane kolumny, więc dodatkowe pole nie trafi do bazy.
+- **Ponowienie wysyłki nie dubluje wiersza:** producent wysyła ponownie tę samą wiadomość, z tym samym `request_id` i `created_at`, a konsument pomija duplikat z SQS dzięki kluczowi głównemu `(created_at, request_id)` w `obs.inference_log`.
 - **Klucz grupy** w manifeście to `text_sha256` próbki ludzkiej grupy (ADR-0026); służy do podziału i do bootstrapu grupowego (ADR-0021).
 
 ## Uruchomienie etapu w AWS Batch
@@ -94,5 +96,4 @@ Ta sama walidacja po stronie Javy: `services/admin-api/src/test/java/detector/ad
 
 ## Otwarte
 
-- **`INTERNAL` w logu ocen** — czy błąd usługi po policzeniu hasha ma trafiać do `inference-log`, decyduje M. Deszcz (M04). Dodanie kodu to zmiana addytywna 1.x.
 - **Ponowienie porcji** (`step_attempt ≥ 2`): nazwy plików params i wyników ponowionej porcji ustala R05, tak żeby wyniki pierwszej próby nie zostały nadpisane (P3).
