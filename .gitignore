@@ -41,6 +41,11 @@ services/web/.wrangler/
 services/web/coverage/
 services/web/dist/
 packages/worker-shared/coverage/
+services/admin-gateway/public/
+services/admin-gateway/src/generated/
+services/admin-gateway/.wrangler/
+services/admin-gateway/coverage/
+services/admin-gateway/dist/
 .dev.vars
 .dev.vars.*
 
