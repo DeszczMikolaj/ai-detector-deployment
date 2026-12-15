@@ -22,7 +22,8 @@ PIPELINE = ROOT / "contracts" / "pipeline"
 FIXTURES = PIPELINE / "fixtures"
 SCHEMA_PY = ROOT / "packages" / "features" / "src" / "detector_features" / "schema.py"
 
-CONTRACTS = ["job-params", "step-result", "job-event", "dataset-manifest", "evaluation-report", "sample-record"]
+CONTRACTS = ["job-params", "step-result", "job-event", "dataset-manifest", "evaluation-report", "sample-record",
+             "inference-log"]
 
 
 def _load(path: Path) -> Any:
@@ -82,6 +83,7 @@ INVARIANTS = {
     "dataset-manifest": lambda d: inv.check_dataset_manifest(d, FEATURE_NAMES),
     "evaluation-report": inv.check_evaluation_report,
     "sample-record": inv.check_sample_record,
+    "inference-log": lambda d: inv.check_inference_log(d, FEATURE_NAMES),
 }
 
 
@@ -226,3 +228,35 @@ def test_invariant_sample_record_hash() -> None:
     doc = _fixture("sample-record", "human.json")
     doc["text"] += " "
     assert any("text_sha256" in e for e in inv.check_sample_record(doc))
+
+
+def test_invariant_inference_log_feature_vector() -> None:
+    doc = _fixture("inference-log", "evaluated-whole.json")
+    doc["features"] = doc["features"][:-1]
+    assert any("cech zamiast" in e for e in inv.check_inference_log(doc, FEATURE_NAMES))
+
+
+def test_invariant_inference_log_rejects_nan() -> None:
+    doc = _fixture("inference-log", "evaluated-whole.json")
+    doc["features"][0] = float("nan")  # json w Pythonie przepuszcza NaN, a schemat go nie odrzuci
+    assert _errors("inference-log", doc) == []
+    assert any("NaN" in e for e in inv.check_inference_log(doc, FEATURE_NAMES))
+
+
+def test_invariant_inference_log_feature_names() -> None:
+    doc = _fixture("inference-log", "evaluated-windows-ood.json")
+    doc["ood_features"].append("Not_A_Feature")
+    assert any("ood_features" in e for e in inv.check_inference_log(doc, FEATURE_NAMES))
+
+
+def test_invariant_inference_log_token_count_only_missing_when_too_long() -> None:
+    doc = _fixture("inference-log", "rejected-text-not-polish.json")
+    doc["token_count"] = None
+    assert _errors("inference-log", doc) == []
+    assert any("token_count" in e for e in inv.check_inference_log(doc, FEATURE_NAMES))
+
+
+def test_inference_log_codes_are_api_error_codes() -> None:
+    """Kody odrzucenia w fiksturach pochodzą z kontraktu usługi oceny 1.1 (problem.v1, P02)."""
+    codes = {_load(p)["error_code"] for p in _valid("inference-log")} - {None}
+    assert codes == {"TEXT_TOO_LONG", "TEXT_TOO_SHORT", "TEXT_NOT_POLISH"}

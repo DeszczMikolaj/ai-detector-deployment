@@ -187,3 +187,22 @@ def check_sample_record(doc: dict[str, Any]) -> list[str]:
     if doc["label"] == "human" and doc["group_key"] != doc["text_sha256"]:
         errors.append("kluczem grupy próbki ludzkiej jest jej text_sha256 (ADR-0026)")
     return errors
+
+
+def check_inference_log(doc: dict[str, Any], feature_names: list[str]) -> list[str]:
+    errors: list[str] = []
+    known = set(feature_names)
+    feats = doc["features"]
+    if feats is not None:
+        if len(feats) != len(feature_names):
+            errors.append(f"{len(feats)} cech zamiast {len(feature_names)}")
+        if not all(math.isfinite(v) for v in feats):
+            errors.append("cechy nieskończone albo NaN")
+    for field in ("ood_features", "top_features"):
+        unknown = [n for n in doc[field] if n not in known]
+        if unknown:
+            errors.append(f"{field}: nazwy spoza FEATURE_NAMES: {unknown}")
+    # Limit długości działa przed tokenizacją, więc tylko TEXT_TOO_LONG nie ma liczby tokenów.
+    if (doc["token_count"] is None) != (doc["error_code"] == "TEXT_TOO_LONG"):
+        errors.append("token_count jest null wtedy i tylko wtedy, gdy error_code = TEXT_TOO_LONG")
+    return errors

@@ -22,8 +22,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 /**
  * Kontrakty pipeline'u (R01) widziane od strony Javy: te same schematy i fikstury co w
  * {@code contracts/tests} (Python) muszą dawać ten sam werdykt walidatora w admin-api, które jest
- * producentem job-params, dataset-manifest i sample-record oraz konsumentem step-result, job-event
- * i evaluation-report (ADR-0011, AGENTS.md zasada 8).
+ * producentem job-params, dataset-manifest i sample-record oraz konsumentem step-result, job-event,
+ * evaluation-report i inference-log (ADR-0011, AGENTS.md zasada 8).
  *
  * <p>Niezmienniki spoza JSON Schema sprawdza tylko strona Pythona ({@code pipeline_invariants.py});
  * admin-api pilnuje ich w kodzie ingestu (R05, R07).
@@ -33,7 +33,8 @@ class PipelineContractFixturesTest {
     private static final Path CONTRACTS = Path.of(System.getProperty("user.dir"), "..", "..", "contracts", "pipeline")
             .normalize();
     private static final List<String> NAMES = List.of(
-            "job-params", "step-result", "job-event", "dataset-manifest", "evaluation-report", "sample-record");
+            "job-params", "step-result", "job-event", "dataset-manifest", "evaluation-report", "sample-record",
+            "inference-log");
     private static final SchemaRegistry REGISTRY = SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12);
 
     @Test
