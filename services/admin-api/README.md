@@ -28,12 +28,20 @@ Bazowy pakiet `detector.admin`. Zależności tylko w kierunku `web → applicati
 | `detector.admin.web` | kontrolery, htmx, mapowanie błędów | P. Stangret |
 | `detector.admin.application.port` / `.view` / `.fake` | porty, rekordy widoków, atrapy (profil `fake`) | P. Stangret (P03) |
 | `detector.admin.persistence`, `.pipeline`, `.events`, `.maintenance` | encje, repozytoria, moduł danych i douczania | R. Rubaszek |
+| `detector.admin.application.text`, `.sample`, `detector.admin.language` | reguła tekstu (normalizacja, SHA-256, kubełek), wstępna walidacja próbek, adapter wykrywania języka | R. Rubaszek (R03) |
 | `detector.admin.aws` | klienci AWS SDK, procedura wydania (ADR-0023) | M. Deszcz (M02) |
 | `detector.admin.security` | Spring Security (M08) | M. Deszcz |
 
 Porty admin-ui (P03): `SamplePort`, `RunPort`, `ModelPort`, `OverviewPort`, `CatalogPort`, `AuditPort` w `application.port`, rekordy i wyliczenia widoków w `application.view`. Kontrakt (sygnatury, błędy 404/409/422, polling z `sinceVersion`) — [`docs/design/frontend/porty-i-widoki.md`](../../docs/design/frontend/porty-i-widoki.md). Kierunek zależności pilnuje `ArchitectureTest` (ArchUnit): `view` zależy tylko od JDK, `port` bez Spring Web/JPA/AWS SDK, `web` bez encji i adapterów AWS.
 
 Szablony: `src/main/jte/`, prekompilowane w buildzie (`jte-maven-plugin`), więc błąd w szablonie przerywa `./mvnw verify`.
+
+## Tekst próbki i wstępna walidacja (R03)
+
+- **Normalizacja, `text_sha256`, `char_count` i `split_bucket`** (`application.text`) według reguły v1 z [`contracts/text/normalization.v1.md`](../../contracts/text/normalization.v1.md). `TextRulesVectorsTest` odtwarza wszystkie wektory `contracts/text/vectors.v1.json`, te same co Python (`detector_features.text`), bo rozjazd psuje kontrolę duplikatów i podział grupowy (U-27, ADR-0026). Nigdy `String.strip()` ani `trim()` na tekście próbki: obcinają inne znaki niż reguła. `NewSample` normalizuje tekst w konstruktorze.
+- **Wstępna walidacja przy przyjęciu** (`AdmissionChecks`, U-05, U-33) daje wynik w czasie żądania: `TOKEN_RANGE` z szacunku tokenów (`warning` w odległości ≤ 15 % od 300 i 800), `LANGUAGE_PL`, `ENCODING` (U+FFFD, znaki sterujące), `LICENSE_DECLARED` (brak → `warning`), `MANUAL_REVIEW` (`pending` do decyzji administratora). Duplikaty odrzuca serwis przed zapisem. Wiążąco liczbę tokenów sprawdza etap VALIDATE.
+- **Szacunek tokenów** (`TokenEstimator`) przybliża token spaCy bez znaków białych, tak jak liczy go `detector_features`. Pomiar na 1000 losowych tekstach korpusu Śmigiel (15.12.2026): mediana błędu 0, 95 % tekstów z błędem ≤ 5,6 %, maksymalnie 31,7 %; żaden tekst z zakresu 300–800 wg spaCy nie dostał `failed` i żaden spoza zakresu nie dostał `passed`. Powtórzenie: `python scripts/spacy_token_counts.py --data …/data.tsv --out /tmp/token-counts.jsonl`, potem `./mvnw test -Dtest=TokenEstimateMeasurement -Dtoken.counts=/tmp/token-counts.jsonl` (plik zawiera teksty korpusu, więc trzymaj go poza repozytorium).
+- **Wykrywanie języka** (`detector.admin.language.LinguaLanguageDetector`, biblioteka Lingua 1.2.2) za portem `LanguageDetector`: polski, angielski, niemiecki, czeski, słowacki, rosyjski i ukraiński w trybie niskiej dokładności. Na tych samych 1000 tekstach: 999 rozpoznanych jako polskie z pewnością ≥ 0,8, 2,7 ms na tekst, +7 MB sterty po wczytaniu modeli; jar ma ok. 77 MB.
 
 ## Integracja z AWS (`detector.aws.*`)
 
