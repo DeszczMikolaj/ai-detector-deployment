@@ -8,6 +8,7 @@ Instrukcje dla agentów AI (Codex, Claude Code, Cursor) i dla ludzi pracujących
 - `docs/architecture/` — diagramy architektury (Mermaid).
 - `docs/spikes/` — wyniki eksperymentów technicznych (pomiary, wnioski).
 - `docs/design/` — briefy projektowe dla części w trakcie projektowania (np. pipeline retrainingu).
+- `docs/runbooks/` — procedury operacyjne wykonywane ręcznie przez ludzi (np. konfiguracja Cloudflare: `cloudflare.md`, ADR-0027).
 - `docs/etapy/` — ostateczne dokumenty kamieni milowych oddane prowadzącemu (PDF, niezmienne), np. projekt prototypu (etap IV) i harmonogram realizacji prototypu (etap V).
 - Jeśli zadanie jest sprzeczne z najświeższą udokumentowaną decyzją — **zatrzymaj się i zgłoś konflikt**, nie rozwiązuj go po cichu.
 - **Każdą sprzeczność** (między dokumentami albo między zmianą a dokumentem) podkreśl w trzech miejscach: w odpowiedzi modelu, w treści commita (blok `Conflicts:`) i w opisie PR (sekcja `## Sprzeczności w dokumentacji`). Format: `docs/agents/domain.md`.
@@ -21,9 +22,13 @@ Projekt wdrożeniowy (studencki, ale ze standardami produkcyjnymi):
 ## Struktura repo
 ```
 docs/                     # kontekst + ADR
+contracts/                # JSON Schema + fikstury + testy kontraktów między komponentami (contracts/README.md)
 packages/features/        # preprocessing + ekstrakcja cech — JEDYNE źródło dla treningu i inference
+packages/design-system/   # tokeny i komponenty CSS obu paneli (Tailwind CSS 4, ADR-0022)
 services/inference/       # obraz Lambdy
-services/admin-api/       # Spring Boot (Java): panel admina, auth, consumer SQS, zlecanie jobów Batch
+services/worker/          # workery pipeline'u douczania w AWS Batch (etapy, self-test)
+services/web/             # Cloudflare Worker: panel klienta, SSR (TypeScript, Hono, htmx) — ADR-0022
+services/admin-api/       # Spring Boot (Java): panel admina (SSR, JTE), auth, consumer SQS, zlecanie jobów Batch
 pipelines/retraining/     # generacja, trening, ewaluacja, promocja
 infra/terraform/          # IaC
 .github/workflows/        # CI/CD
@@ -41,20 +46,24 @@ infra/terraform/          # IaC
 
 ## Konwencje
 - Dokumentacja i ADR: po polsku. Kod, nazwy, commity: po angielsku.
-- Języki: Java (Spring Boot) w `services/admin-api/`; Python w `services/inference/`, `pipelines/`, `packages/`.
+- Języki: Java (Spring Boot) w `services/admin-api/`; Python w `services/inference/`, `services/worker/`, `pipelines/`, `packages/features/`; TypeScript (Hono, Cloudflare Workers) w `services/web/`; CSS w `packages/design-system/` (Node.js tylko jako narzędzie deweloperskie i CI: build CSS oraz build/testy Workera `services/web` przez wranglera; w środowisku uruchomieniowym działa workerd, nie Node.js).
 - Commity: Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`).
 - Gałęzie: `feat/...`, `fix/...`, `docs/...`. **Nigdy nie pushuj bezpośrednio na `main`** — zmiany wyłącznie przez PR z co najmniej jednym review (ADR-0009).
 - **Nowa decyzja architektoniczna = nowy plik ADR** (`docs/adr/NNNN-krotki-tytul.md`, format jak istniejące) + wpis w `docs/adr/README.md`. Nie edytuj treści przyjętego ADR — zastąp go nowym (status `zastąpiona przez ADR-XXXX`).
 
 ## Komendy
+- **Kontrakty:** `pip install -r contracts/requirements-test.txt`, potem `pytest -q -c contracts/pytest.ini contracts/tests`. Zmiana kontraktu = osobny PR przed kodem producenta i konsumenta (`contracts/README.md`).
 - **Pakiet cech:** `pip install -e packages/features[test]` + model `pl_core_news_md` 3.8.0 (link w `packages/features/README.md`); testy: `cd packages/features && pytest -q`.
+- **System projektowy:** `cd packages/design-system && npm ci && npm run check` (lint tokenów, testy kontrastu i CSP, build `dist/web.css` + `dist/admin.css` przez Tailwind standalone CLI z weryfikacją SHA-256, budżet ≤ 25 KB gzip na panel). Tokeny zmieniamy najpierw w `docs/design/frontend/system-projektowy.md`. Fonty (podzbiory WOFF2): `bash scripts/subset-fonts.sh [--check]` w tym katalogu; workflow `.github/workflows/design-system-fonts.yml` sprawdza ich odtwarzalność na PR zmieniającym fonty. Szczegóły: `packages/design-system/README.md`.
 - **Trening + artefakt modelu:** `pip install -r pipelines/retraining/requirements.txt`, potem `python pipelines/retraining/train.py --data ... --labels ... --out artifacts/<nazwa>` (szczegóły: `pipelines/retraining/README.md`).
+- **Panel klienta (Worker `web`, Node ≥ 24):** najpierw build systemu projektowego (wyżej), potem `cd services/web && npm ci && npm run check` (zasoby z hashem i `_headers`, typecheck, lint, testy w workerd z pokryciem ≥ 80 %, budżet JS/CSS ≤ 25 KB gzip). Lokalnie: `npm run dev`. Nigdy `wrangler deploy` ani `wrangler secret` ręcznie — wdraża CI (ADR-0027). Szczegóły: `services/web/README.md`.
 - **Inference:** testy `cd services/inference && pytest -q`; obraz z katalogu głównego repo: `docker build --platform linux/amd64 --provenance=false -f services/inference/Dockerfile -t <ecr>:<tag> .` (szczegóły: `services/inference/README.md`, `infra/terraform/envs/dev/README.md`).
 - **Wydanie Lambdy (ADR-0023):** Terraform nie publikuje wersji i nie zmienia obrazu ani modelu (`publish = false`, `ignore_changes`) — zmienia tylko konfigurację `$LATEST`. Wydanie: `python scripts/deploy_inference.py --image-tag <tag>` (publikacja wersji → rozgrzanie → test dymny → alias `champion`); rollback: `--version N`. Skrypt jest przejściowy — docelowo procedurę wykonuje admin-api (#36). Źródło prawdy o wersji championa: alias w AWS. Testy: `pytest -q scripts/tests`.
+- **Worker pipeline'u (AWS Batch):** testy `cd services/worker && pytest -q`; obraz z katalogu głównego repo: `docker build --platform linux/amd64 -f services/worker/Dockerfile -t <ecr>:<tag> .`; self-test na dev: `services/worker/README.md`. Definicje zadań i role etapów: `infra/terraform/envs/dev/batch_jobs.tf`. Zdarzenia jobów (SQS `job-events`, EventBridge, alarmy): `infra/terraform/envs/dev/events.tf`.
 - **admin-api (Java 21, Maven):** `cd services/admin-api && ./mvnw verify` (testy na Testcontainers — wymaga Dockera; bramka JaCoCo ≥ 80 % linii). Lokalnie z bazą w kontenerze: `./mvnw spring-boot:test-run`. Migracje Flyway w `src/main/resources/db/migration/` (szczegóły: `services/admin-api/README.md`).
-- **CI (GitHub Actions, `.github/workflows/ci.yml`):** na każdym PR i pushu do `main` — testy trzech pakietów Pythona, `./mvnw verify` i build obrazu admin-api oraz `terraform fmt -check` i `validate`. Przed pushem: `terraform fmt -recursive infra/terraform`.
+- **CI (GitHub Actions, `.github/workflows/ci.yml`):** na każdym PR i pushu do `main` — testy trzech pakietów Pythona, testy kontraktów (`contracts`), `./mvnw verify` i build obrazu admin-api, job `design-system` (lint, testy z pokryciem, build, budżet CSS, artefakt `design-system-dist`) oraz `terraform fmt -check` i `validate`. Przed pushem: `terraform fmt -recursive infra/terraform`.
 - **Plan na PR (`.github/workflows/terraform-plan.yml`):** PR zmieniający `infra/terraform/envs/**` dostaje komentarz z `terraform plan` dla `envs/dev` (rola tylko do odczytu, ADR-0017). Komentarz jest aktualizowany przy każdym pushu.
-- **Wdrożenie (`.github/workflows/deploy.yml`):** po merge'u do `main` (zmiany w obrazie inference lub `infra/terraform/envs/**`) albo ręcznie; czeka na zatwierdzenie w Environment `dev`; build → plan → bezpiecznik „0 to destroy” → apply → `scripts/deploy_inference.py --image-tag` (tylko gdy obraz jest nowy albo plan zmienił konfigurację funkcji) → test `POST /evaluate`.
+- **Wdrożenie (`.github/workflows/deploy.yml`):** po merge'u do `main` (zmiany w obrazach inference i workera lub `infra/terraform/envs/**`) albo ręcznie; czeka na zatwierdzenie w Environment `dev`; build → plan → bezpiecznik „0 to destroy” → apply → `scripts/deploy_inference.py --image-tag` (tylko gdy obraz jest nowy albo plan zmienił konfigurację funkcji) → test `POST /evaluate`.
 - **Role CI w AWS (`infra/terraform/ci/`, ADR-0017):** stosuje wyłącznie człowiek, nigdy CI. Role IAM i profile instancji tworzone w `envs/*` muszą mieć prefiks `ai-text-detector-` — inaczej rola wdrożeniowa CI nie może nimi zarządzać.
 - **Infrastruktura:** `terraform plan` → review → `terraform apply` w `infra/terraform/...` (zasada 4).
 

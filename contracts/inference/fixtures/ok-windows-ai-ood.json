@@ -1,0 +1,97 @@
+{
+  "schema_version": "1.1",
+  "request_id": "0193f2c4-7b1e-7c3a-9d2e-5f1a2b3c4d04",
+  "model": {
+    "version": "v1.1",
+    "feature_schema_version": "2",
+    "spacy_model": "pl_core_news_md-3.8.0",
+    "calibration": {
+      "calibrated": true,
+      "method": "platt"
+    },
+    "thresholds": {
+      "human_max": 0.35,
+      "ai_min": 0.78,
+      "policy": "ai_min: najmniejszy próg z FPR <= 0.04 na zbiorze walidacyjnym (split_bucket 0-9); human_max: największy próg z FNR <= 0.05 na tym samym zbiorze; wartości ilustracyjne — docelowe z artefaktu v1.1"
+    },
+    "ood_min_features": 3,
+    "card": {
+      "test_set": "test-2026-11",
+      "roc_auc": 0.874,
+      "fpr_at_ai_min": 0.041,
+      "tpr_at_ai_min": 0.712
+    }
+  },
+  "document": {
+    "mode": "windows",
+    "token_count": 1243,
+    "char_count": 7811,
+    "sentence_count": 58,
+    "logit": 1.9,
+    "ai_probability": 0.8413,
+    "category": "ai_style",
+    "out_of_distribution": true,
+    "ood_features": [
+      {
+        "name": "MSE_Entropy_Variance",
+        "value": 0.0031,
+        "p1": 0.0048,
+        "p99": 0.0412
+      },
+      {
+        "name": "Avg_Sent_Len",
+        "value": 21.43,
+        "p1": 7.9,
+        "p99": 20.6
+      },
+      {
+        "name": "NVG_Clustering",
+        "value": 0.912,
+        "p1": 0.402,
+        "p99": 0.874
+      }
+    ]
+  },
+  "explanation": {
+    "method": "shap_exact",
+    "scale": "log_odds",
+    "base_value": -0.18,
+    "top_features": [
+      {
+        "name": "MSE_Entropy_Variance",
+        "value": 0.0031,
+        "shap": 0.88,
+        "percentile": 0
+      },
+      {
+        "name": "Avg_Sent_Len",
+        "value": 21.43,
+        "shap": 0.61,
+        "percentile": 100
+      },
+      {
+        "name": "RQA_Determinism",
+        "value": 0.71,
+        "shap": 0.47,
+        "percentile": 93
+      },
+      {
+        "name": "Var_Sent_Len",
+        "value": 96.2,
+        "shap": -0.38,
+        "percentile": 71
+      },
+      {
+        "name": "Noun_Ratio",
+        "value": 0.31,
+        "shap": 0.22,
+        "percentile": 84
+      }
+    ],
+    "rest_shap_sum": 0.28
+  },
+  "timing": {
+    "processing_ms": 2386.4,
+    "cold_start": false
+  }
+}

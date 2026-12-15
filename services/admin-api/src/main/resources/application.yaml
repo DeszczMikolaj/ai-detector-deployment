@@ -32,6 +32,15 @@ detector:
     ondemand-queue: ai-text-detector-ondemand
     api-call-timeout: 30s
     invoke-timeout: 150s
+    # Na EC2: DETECTOR_AWS_INSTANCE_ID z IMDS (prepare.sh); używa go wieczorne zatrzymanie instancji.
+    instance-id:
+  maintenance:
+    # Wieczorne zatrzymanie instancji panelu (U-29). Na EC2: DETECTOR_MAINTENANCE_NIGHTLY_STOP_ENABLED=true.
+    nightly-stop:
+      enabled: false
+      cron: "0 0,30 20-23,0-1 * * *"
+      zone: Europe/Warsaw
+      min-uptime: 60m
 
 logging:
   structured:

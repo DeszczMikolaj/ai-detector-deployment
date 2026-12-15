@@ -24,6 +24,7 @@
         <aws-sdk.version>2.56.0</aws-sdk.version>
         <jacoco.version>0.8.14</jacoco.version>
         <json-schema-validator.version>3.0.9</json-schema-validator.version>
+        <archunit.version>1.5.1</archunit.version>
         <!-- Wymóg kamienia milowego VI: pokrycie testami co najmniej 80 % linii. -->
         <coverage.minimum>0.80</coverage.minimum>
     </properties>
@@ -112,6 +113,20 @@
         </dependency>
         <dependency>
             <groupId>software.amazon.awssdk</groupId>
+            <artifactId>ec2</artifactId>
+            <exclusions>
+                <exclusion>
+                    <groupId>software.amazon.awssdk</groupId>
+                    <artifactId>apache-client</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>software.amazon.awssdk</groupId>
+                    <artifactId>netty-nio-client</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
             <artifactId>ecr</artifactId>
             <exclusions>
                 <exclusion>
@@ -171,6 +186,13 @@
             <groupId>com.networknt</groupId>
             <artifactId>json-schema-validator</artifactId>
             <version>${json-schema-validator.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- Reguły architektury (P03): porty i widoki bez Spring Web/JPA/AWS, web bez encji i adapterów AWS. -->
+        <dependency>
+            <groupId>com.tngtech.archunit</groupId>
+            <artifactId>archunit-junit5</artifactId>
+            <version>${archunit.version}</version>
             <scope>test</scope>
         </dependency>
     </dependencies>

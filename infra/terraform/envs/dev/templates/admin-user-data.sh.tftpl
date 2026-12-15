@@ -1,0 +1,78 @@
+#!/bin/bash
+# Bootstrap EC2 panelu administratora (#45, #47; ADR-0024). Działa raz, przy pierwszym starcie (cloud-init), i robi
+# tylko to, czego nie da się pobrać z S3: Docker, Compose, wolumen danych i synchronizacja plików hosta.
+# Skrypty i jednostki systemd (services/admin-api/deploy/host/ → S3 deploy/admin/host/) instaluje sync-host.sh
+# przy każdym starcie i wdrożeniu, więc ich zmiany nie wymagają wymiany instancji. Zmiana TEGO pliku nie dotyczy
+# działającej instancji (ignore_changes) — wymaga świadomej wymiany; dane bazy są na osobnym wolumenie.
+set -euxo pipefail
+
+DATA_DEVICE="/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_${volume_id}"
+COMPOSE_URL="https://github.com/docker/compose/releases/download/${compose_version}/docker-compose-linux-x86_64"
+
+# Docker z rotacją logów kontenerów (domyślny json-file bez limitu zapełniłby dysk).
+dnf install -y docker
+mkdir -p /etc/docker
+cat > /etc/docker/daemon.json <<'JSON'
+{ "log-driver": "json-file", "log-opts": { "max-size": "10m", "max-file": "5" } }
+JSON
+systemctl enable --now docker
+
+# Docker Compose v2 jako wtyczka CLI (AL2023 nie ma pakietu); suma kontrolna z tego samego wydania.
+mkdir -p /usr/local/lib/docker/cli-plugins
+cd /tmp
+curl -fsSLo docker-compose "$COMPOSE_URL"
+curl -fsSLo docker-compose.sha256 "$COMPOSE_URL.sha256"
+echo "$(cut -d' ' -f1 docker-compose.sha256)  docker-compose" | sha256sum -c -
+install -m 0755 docker-compose /usr/local/lib/docker/cli-plugins/docker-compose
+
+# Wolumen danych: podpięcie (aws_volume_attachment) kończy się po starcie instancji. Formatujemy tylko pusty.
+for _ in $(seq 1 60); do [ -e "$DATA_DEVICE" ] && break; sleep 5; done
+[ -e "$DATA_DEVICE" ] || { echo "Brak wolumenu danych $DATA_DEVICE"; exit 1; }
+blkid "$DATA_DEVICE" || mkfs.ext4 -L admin-data "$DATA_DEVICE"
+mkdir -p /data
+uuid=$(blkid -s UUID -o value "$DATA_DEVICE")
+grep -q "$uuid" /etc/fstab || echo "UUID=$uuid /data ext4 defaults,nofail 0 2" >> /etc/fstab
+mount -a
+mkdir -p /data/postgres
+
+mkdir -p /opt/admin/bin
+cat > /opt/admin/host.env <<ENV
+REGION=${region}
+BUCKET=${bucket}
+PARAM_PREFIX=${param_prefix}
+ENV
+
+# Pliki hosta z S3: skrypty do /opt/admin/bin, jednostki do /etc/systemd/system, włączenie jednostek z enable.list.
+cat > /opt/admin/bin/sync-host.sh <<'SH'
+#!/bin/bash
+set -euo pipefail
+. /opt/admin/host.env
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+aws s3 cp "s3://$BUCKET/deploy/admin/host/" "$tmp/" --recursive --region "$REGION" --only-show-errors
+install -m 0700 "$tmp"/bin/* /opt/admin/bin/
+install -m 0644 "$tmp"/systemd/* /etc/systemd/system/
+systemctl daemon-reload
+xargs -r systemctl enable < "$tmp/enable.list"
+SH
+chmod 0700 /opt/admin/bin/sync-host.sh
+
+cat > /etc/systemd/system/admin-host-sync.service <<'UNIT'
+[Unit]
+Description=Pliki hosta panelu administratora z S3
+Wants=network-online.target
+After=network-online.target
+Before=admin.service admin-backup.timer
+
+[Service]
+Type=oneshot
+ExecStart=/opt/admin/bin/sync-host.sh
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+systemctl daemon-reload
+systemctl enable admin-host-sync.service
+/opt/admin/bin/sync-host.sh
+systemctl start admin.service admin-backup.timer

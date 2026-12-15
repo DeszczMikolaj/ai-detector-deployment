@@ -1,5 +1,5 @@
 # Lokalne środowisko admin-api: aplikacja + PostgreSQL 16 (ADR-0005, ADR-0024).
-# Na EC2 dojdą Caddy i parametry z SSM (M06). Uruchomienie: cp .env.example .env && docker compose up --build
+# Na EC2: deploy/docker-compose.ec2.yml (Caddy, parametry z SSM; #45). Uruchomienie: cp .env.example .env && docker compose up --build
 services:
   db:
     image: postgres:16

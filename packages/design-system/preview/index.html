@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>System projektowy TAI-DETEKTOR — przegląd komponentów</title>
+  <!-- Build first: npm run build. Serve the package directory, e.g.
+       python -m http.server 8000 --directory packages/design-system
+       and open http://localhost:8000/preview/ -->
+  <link rel="stylesheet" href="../dist/admin.css">
+  <link rel="stylesheet" href="preview.css">
+</head>
+<body>
+<main class="preview">
+  <header class="preview__header">
+    <p class="micro-label">Pakiet packages/design-system · strona przeglądu</p>
+    <h1 class="page-title">System projektowy — przegląd komponentów</h1>
+    <p class="text-help">Strona do ręcznego przeglądu wizualnego i testów axe-core. Nie trafia do wydania; dane są przykładowe.</p>
+  </header>
+
+  <section class="panel" aria-labelledby="typo-title">
+    <div class="panel__header"><span class="panel__label">Typografia</span></div>
+    <h2 class="section-title" id="typo-title">Role tekstu</h2>
+    <p>Tekst interfejsu, IBM Plex Sans 16/24. Polskie znaki: zażółć gęślą jaźń, ZAŻÓŁĆ GĘŚLĄ JAŹŃ.</p>
+    <p class="verdict">Styl bardziej podobny do tekstów AI</p>
+    <p><span class="num-xl">0,87</span> <span class="text-help">P(AI), skala 0–1</span></p>
+    <p class="prose-read">Tekst do czytania w kroju Source Serif 4, 18/30, najwyżej 68 znaków w wierszu. Ocena dotyczy stylu, nie jest dowodem autorstwa.</p>
+    <p>Liczby w tabelach: <span class="num">12 345,67</span>, identyfikator <code>run-2026-12-01-01</code>.</p>
+  </section>
+
+  <section class="panel" aria-labelledby="btn-title">
+    <div class="panel__header"><span class="panel__label">Przyciski</span></div>
+    <h2 class="section-title" id="btn-title">Warianty przycisku</h2>
+    <p class="preview__row">
+      <button class="btn" type="button">Oceń styl tekstu</button>
+      <button class="btn btn--secondary" type="button">Wyczyść pole</button>
+      <button class="btn btn--danger" type="button">Wycofaj model</button>
+      <button class="btn" type="button" aria-disabled="true" aria-describedby="btn-disabled-why">Promuj model</button>
+    </p>
+    <p class="text-help" id="btn-disabled-why">Promocja jest niedostępna, dopóki bramki ewaluacji nie są zaliczone.</p>
+    <p><a href="#btn-title">Link w tekście</a></p>
+  </section>
+
+  <section class="panel" aria-labelledby="field-title">
+    <div class="panel__header"><span class="panel__label">Formularz</span></div>
+    <h2 class="section-title" id="field-title">Pola i walidacja</h2>
+    <form class="preview__stack" action="#" method="post">
+      <div class="field">
+        <label class="field__label" for="text">Tekst do oceny</label>
+        <textarea class="field__input field__input--read" id="text" name="text" rows="5" aria-describedby="text-hint text-count">Wklej tutaj tekst po polsku.</textarea>
+        <p class="field__hint" id="text-hint">Od 300 do 20 000 znaków. Tekst nie jest zapisywany.</p>
+        <p class="field__counter" id="text-count">27 / 20 000 znaków</p>
+      </div>
+      <div class="field">
+        <label class="field__label" for="seed">Ziarno losowe</label>
+        <input class="field__input" id="seed" name="seed" type="text" value="abc" aria-invalid="true" aria-describedby="seed-error">
+        <p class="field__error" id="seed-error"><span aria-hidden="true">✗ </span>Ziarno musi być liczbą całkowitą. Wpisz na przykład 42.</p>
+      </div>
+      <div class="field">
+        <label class="field__label" for="model">Model bazowy</label>
+        <input class="field__input" id="model" name="model" type="text" value="champion v7" disabled>
+      </div>
+    </form>
+  </section>
+
+  <section class="panel" aria-labelledby="badge-title">
+    <div class="panel__header"><span class="panel__label">Statusy</span></div>
+    <h2 class="section-title" id="badge-title">Odznaki statusu</h2>
+    <p class="preview__row">
+      <span class="badge badge--ok"><span class="badge__symbol" aria-hidden="true">✓</span>Zaliczone</span>
+      <span class="badge badge--danger"><span class="badge__symbol" aria-hidden="true">✗</span>Niezaliczone</span>
+      <span class="badge badge--warn"><span class="badge__symbol" aria-hidden="true">⚠</span>Ostrzeżenie</span>
+      <span class="badge badge--running"><span class="badge__symbol" aria-hidden="true">●</span>W toku</span>
+      <span class="badge badge--neutral"><span class="badge__symbol" aria-hidden="true">○</span>Oczekuje</span>
+      <span class="badge badge--env">DEV</span>
+    </p>
+  </section>
+
+  <section class="panel" aria-labelledby="table-title">
+    <div class="panel__header"><span class="panel__label">Tabela</span></div>
+    <h2 class="section-title" id="table-title">Gęsta tabela danych</h2>
+    <table class="table">
+      <caption>Tab. 1. Uruchomienia douczania (przykładowe dane).</caption>
+      <thead>
+        <tr><th scope="col">Uruchomienie</th><th scope="col">Status</th><th scope="col" class="table__num">Próbki</th><th scope="col" class="table__num">F1</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>run-0412</code></td><td><span class="badge badge--ok"><span class="badge__symbol" aria-hidden="true">✓</span>Zakończone</span></td><td class="table__num">12 480</td><td class="table__num">0,914</td></tr>
+        <tr aria-selected="true"><td><code>run-0413</code></td><td><span class="badge badge--running"><span class="badge__symbol" aria-hidden="true">●</span>W toku</span></td><td class="table__num">13 002</td><td class="table__num">—</td></tr>
+        <tr><td><code>run-0414</code></td><td><span class="badge badge--danger"><span class="badge__symbol" aria-hidden="true">✗</span>Błąd</span></td><td class="table__num">980</td><td class="table__num">—</td></tr>
+        <tr><td><code>run-0415</code></td><td><span class="badge badge--neutral"><span class="badge__symbol" aria-hidden="true">○</span>Oczekuje</span></td><td class="table__num">0</td><td class="table__num">—</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="panel" aria-labelledby="scale-title">
+    <div class="panel__header"><span class="panel__label">Ryc. 1 · Skala prawdopodobieństwa</span></div>
+    <h2 class="section-title" id="scale-title">Skala 0–1 ze strefami</h2>
+    <figure class="preview__figure">
+      <svg class="scale" viewBox="0 0 640 84" role="img" aria-labelledby="scale-svg-title scale-svg-desc">
+        <title id="scale-svg-title">Wynik na skali P(AI) od 0 do 1</title>
+        <desc id="scale-svg-desc">Znacznik wyniku na wartości 0,87, w strefie stylu AI. Przykładowe granice stref: 0,35 i 0,65.</desc>
+        <rect class="scale__zone--human" x="20" y="24" width="210" height="24"/>
+        <rect class="scale__zone--neutral" x="230" y="24" width="180" height="24"/>
+        <rect class="scale__zone--ai" x="410" y="24" width="210" height="24"/>
+        <text class="scale__zone-label" x="26" y="16">Styl ludzki</text>
+        <text class="scale__zone-label" x="236" y="16">Brak przewagi</text>
+        <text class="scale__zone-label" x="416" y="16">Styl AI</text>
+        <line class="scale__axis" x1="20" y1="48" x2="620" y2="48"/>
+        <line class="scale__tick" x1="20" y1="48" x2="20" y2="54"/>
+        <line class="scale__tick" x1="170" y1="48" x2="170" y2="54"/>
+        <line class="scale__tick" x1="320" y1="48" x2="320" y2="54"/>
+        <line class="scale__tick" x1="470" y1="48" x2="470" y2="54"/>
+        <line class="scale__tick" x1="620" y1="48" x2="620" y2="54"/>
+        <text class="scale__tick-label" x="20" y="68" text-anchor="middle">0</text>
+        <text class="scale__tick-label" x="170" y="68" text-anchor="middle">0,25</text>
+        <text class="scale__tick-label" x="320" y="68" text-anchor="middle">0,5</text>
+        <text class="scale__tick-label" x="470" y="68" text-anchor="middle">0,75</text>
+        <text class="scale__tick-label" x="620" y="68" text-anchor="middle">1</text>
+        <rect class="scale__marker" x="539" y="20" width="4" height="32"/>
+        <text class="scale__value" x="541" y="82" text-anchor="middle">0,87</text>
+      </svg>
+      <figcaption class="figure-caption"><span class="figure-caption__number">Ryc. 1.</span> Ocena stylu całego tekstu. Znacznik pokazuje P(AI); strefy wynikają z progów modelu.</figcaption>
+      <details class="chart__data">
+        <summary>Tabela danych</summary>
+        <table class="table">
+          <thead><tr><th scope="col">Wielkość</th><th scope="col" class="table__num">Wartość</th></tr></thead>
+          <tbody><tr><td>P(AI)</td><td class="table__num">0,87</td></tr></tbody>
+        </table>
+      </details>
+    </figure>
+
+    <figure class="preview__figure">
+      <svg class="scale" viewBox="0 0 640 72" role="img" aria-labelledby="bars-svg-title bars-svg-desc">
+        <title id="bars-svg-title">Udział zdań według stylu</title>
+        <desc id="bars-svg-desc">Zdania w stylu ludzkim: 12. Zdania w stylu AI: 21. Bez przewagi: 5.</desc>
+        <rect class="chart__mark--human" x="120" y="4" width="192" height="16"/>
+        <rect class="chart__mark--ai" x="120" y="28" width="336" height="16"/>
+        <rect class="chart__mark--neutral" x="120" y="52" width="80" height="16"/>
+        <text class="chart__label" x="0" y="16">styl ludzki</text>
+        <text class="chart__label" x="0" y="40">styl AI</text>
+        <text class="chart__label" x="0" y="64">brak przewagi</text>
+        <text class="chart__label" x="318" y="16">12</text>
+        <text class="chart__label" x="462" y="40">21</text>
+        <text class="chart__label" x="206" y="64">5</text>
+      </svg>
+      <figcaption class="figure-caption"><span class="figure-caption__number">Ryc. 2.</span> Liczba zdań w każdej grupie stylu. Dłuższy pasek oznacza więcej zdań.</figcaption>
+    </figure>
+  </section>
+
+  <section class="panel" aria-labelledby="heat-title">
+    <div class="panel__header"><span class="panel__label">Ryc. 3 · Mapa tekstu</span></div>
+    <h2 class="section-title" id="heat-title">Mapa tekstu</h2>
+    <ul class="heat-legend">
+      <li><span class="heat heat--h2">styl ludzki</span></li>
+      <li><span class="heat heat--h1">raczej ludzki</span></li>
+      <li><span class="heat heat--n">brak przewagi</span></li>
+      <li><span class="heat heat--a1">raczej AI</span></li>
+      <li><span class="heat heat--a2">styl AI</span></li>
+    </ul>
+    <p class="prose-read">
+      <span class="heat heat--h2">Wczoraj wróciłem z gór i nogi wciąż mnie bolą.</span>
+      <span class="heat heat--h1">Pogoda była zmienna, ale widoki wynagrodziły wysiłek.</span>
+      <span class="heat heat--n">Szlak prowadził przez las i polanę.</span>
+      <span class="heat heat--a1">Warto podkreślić, że górskie wędrówki wpływają korzystnie na zdrowie.</span>
+      <span class="heat heat--a2">Podsumowując, jest to doświadczenie, które łączy wysiłek fizyczny z wieloma korzyściami dla dobrostanu psychicznego.</span>
+    </p>
+    <p class="figure-caption"><span class="figure-caption__number">Ryc. 3.</span> Ocena stylu poszczególnych zdań. Linia przerywana: strona ludzka, ciągła: strona AI; grubsza linia oznacza wyraźniejszy styl.</p>
+  </section>
+
+  <section class="panel" aria-labelledby="progress-title">
+    <div class="panel__header"><span class="panel__label">Postęp</span></div>
+    <h2 class="section-title" id="progress-title">Postęp i oczekiwanie</h2>
+    <div class="preview__stack">
+      <div class="field">
+        <label class="field__label" for="gen-progress">Generowanie próbek AI</label>
+        <progress class="progress" id="gen-progress" max="100" value="37">37 / 100</progress>
+        <p class="field__counter">37 / 100 zadań</p>
+      </div>
+      <div role="status">
+        <span class="wait-line"></span>
+        <p class="text-help">Czekamy na odpowiedź usługi oceny. Po dłuższej przerwie pierwsze żądanie trwa do kilkunastu sekund (zimny start).</p>
+      </div>
+      <p class="htmx-indicator text-help">Ten wskaźnik jest widoczny tylko podczas żądania htmx.</p>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="dialog-title-section">
+    <div class="panel__header"><span class="panel__label">Okno dialogowe i komunikaty</span></div>
+    <h2 class="section-title" id="dialog-title-section">Dialog i toast</h2>
+    <dialog class="dialog preview__dialog" open aria-labelledby="dialog-title">
+      <div class="dialog__header"><h3 class="dialog__title" id="dialog-title">Promować model v8?</h3></div>
+      <div class="dialog__body">
+        <p>Model v8 zastąpi championa v7 dla wszystkich ocen. Poprzednią wersję można przywrócić przez wycofanie.</p>
+      </div>
+      <div class="dialog__actions">
+        <button class="btn btn--secondary" type="button">Anuluj</button>
+        <button class="btn" type="button">Promuj v8</button>
+      </div>
+    </dialog>
+    <div class="preview__stack">
+      <div class="toast toast--ok"><span class="toast__symbol" aria-hidden="true">✓</span><p>Model v8 jest championem. Oceny używają nowej wersji.</p></div>
+      <div class="toast toast--danger"><span class="toast__symbol" aria-hidden="true">✗</span><p>Nie udało się uruchomić douczania, bo trwa inne uruchomienie. Spróbuj po jego zakończeniu.</p></div>
+    </div>
+  </section>
+</main>
+</body>
+</html>

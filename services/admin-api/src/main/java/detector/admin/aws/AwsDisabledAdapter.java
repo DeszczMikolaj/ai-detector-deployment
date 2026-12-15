@@ -6,12 +6,14 @@ import detector.admin.application.port.BatchJobRequest;
 import detector.admin.application.port.ChampionAliasPort;
 import detector.admin.application.port.ChampionPair;
 import detector.admin.application.port.InferenceReleasePort;
+import detector.admin.application.port.InstanceControlPort;
 
 /**
  * Adapter wszystkich portów AWS przy {@code detector.aws.enabled=false}: aplikacja startuje bez poświadczeń,
  * a każda operacja wymagająca AWS kończy się czytelnym {@link AwsDisabledException}.
  */
-public class AwsDisabledAdapter implements BatchJobPort, ArtifactStorePort, ChampionAliasPort, InferenceReleasePort {
+public class AwsDisabledAdapter implements BatchJobPort, ArtifactStorePort, ChampionAliasPort, InferenceReleasePort,
+        InstanceControlPort {
 
     @Override
     public String submit(BatchJobRequest request) {
@@ -45,6 +47,11 @@ public class AwsDisabledAdapter implements BatchJobPort, ArtifactStorePort, Cham
 
     @Override
     public ReleaseResult rollback(String targetVersion) {
+        throw new AwsDisabledException();
+    }
+
+    @Override
+    public void stopSelf() {
         throw new AwsDisabledException();
     }
 }

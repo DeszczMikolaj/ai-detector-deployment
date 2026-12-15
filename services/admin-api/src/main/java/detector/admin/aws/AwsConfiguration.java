@@ -8,6 +8,7 @@ import software.amazon.awssdk.core.client.config.ClientOverrideConfiguration;
 import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.batch.BatchClient;
+import software.amazon.awssdk.services.ec2.Ec2Client;
 import software.amazon.awssdk.services.ecr.EcrClient;
 import software.amazon.awssdk.services.lambda.LambdaClient;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -59,6 +60,20 @@ public class AwsConfiguration {
                     .httpClientBuilder(UrlConnectionHttpClient.builder())
                     .overrideConfiguration(overrides(properties))
                     .build();
+        }
+
+        @Bean
+        Ec2Client ec2Client(AwsProperties properties) {
+            return Ec2Client.builder()
+                    .region(Region.of(properties.region()))
+                    .httpClientBuilder(UrlConnectionHttpClient.builder())
+                    .overrideConfiguration(overrides(properties))
+                    .build();
+        }
+
+        @Bean
+        Ec2InstanceControlAdapter instanceControlAdapter(Ec2Client ec2Client, AwsProperties properties) {
+            return new Ec2InstanceControlAdapter(ec2Client, properties);
         }
 
         @Bean
