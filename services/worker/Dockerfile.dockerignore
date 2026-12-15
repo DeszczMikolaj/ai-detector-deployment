@@ -1,0 +1,10 @@
+# Kontekst budowania = katalog główny repo. Wpuszczamy tylko to, czego potrzebuje obraz.
+*
+!services/worker/requirements.txt
+!services/worker/detector_worker
+!packages/features
+**/__pycache__
+**/*.egg-info
+**/build
+packages/features/tests
+**/.pytest_cache

@@ -1,0 +1,53 @@
+/* Text roles from the spec table "Typografia". */
+@layer components {
+  .page-title {
+    @apply m-0 font-ui text-xl font-semibold text-ink-1;
+  }
+
+  .section-title {
+    @apply m-0 font-ui text-lg font-semibold text-ink-1;
+  }
+
+  /* Verdict category, e.g. "Styl typowy dla AI". */
+  .verdict {
+    @apply m-0 font-ui text-2xl font-semibold text-ink-1;
+  }
+
+  /* P(AI) value. */
+  .num-xl {
+    @apply font-mono text-num-xl font-medium text-ink-1;
+
+    font-variant-numeric: tabular-nums;
+  }
+
+  .num {
+    @apply font-mono;
+
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Text to read: text area, text map, "How it works" page. */
+  .prose-read {
+    @apply font-text text-read text-ink-1;
+
+    max-width: 68ch;
+  }
+
+  .text-help {
+    @apply text-sm text-ink-3;
+  }
+
+  /* Micro-label: "RYC. 2 · MAPA TEKSTU". */
+  .micro-label {
+    @apply font-ui text-xs font-normal text-ink-3 uppercase tracking-label;
+  }
+
+  /* Figure caption: "Ryc. N. What it shows. How to read it." */
+  .figure-caption {
+    @apply mt-2 text-sm text-ink-2;
+  }
+
+  .figure-caption__number {
+    @apply font-semibold text-ink-1;
+  }
+}

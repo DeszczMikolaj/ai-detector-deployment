@@ -1,0 +1,21 @@
+/* Panel = 1 px frame + micro-label in the header. No shadows, radius 0. */
+@layer components {
+  .panel {
+    @apply border border-line-1 bg-paper-0 p-6;
+  }
+
+  .panel__label {
+    @apply font-ui text-xs uppercase tracking-label text-ink-3;
+  }
+
+  .panel__header {
+    @apply -mx-6 -mt-6 mb-6 px-6 py-2 border-b border-line-1;
+  }
+
+  /* Highlighted panel (active, selected): 2 px ink-1 line. */
+  .panel--emphasis {
+    @apply border-ink-1;
+
+    border-width: 2px;
+  }
+}
