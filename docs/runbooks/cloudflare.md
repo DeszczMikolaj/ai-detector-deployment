@@ -8,6 +8,8 @@
 
 ## 0. Zasady
 
+**Powłoka:** polecenia `aws …` z `--value file:///dev/stdin` zakładają bash — AWS CloudShell (zalecane, bez lokalnych poświadczeń) albo Git Bash/WSL. W PowerShellu nie działają w tej postaci. Parametry SSM trzymamy w przestrzeni projektu `/ai-text-detector/…` (rola instancji ma dostęp do `parameter/ai-text-detector/admin/*`).
+
 1. **Sekrety nigdy w czacie, issue, PR, README ani w repo.** Tokeny wklejamy tylko w: formularz Cloudflare, prompt `gh secret set` (bez wartości w linii poleceń), prompt `wrangler secret put`, AWS SSM Parameter Store (`SecureString`).
 2. Każdy token ma: właściciela, minimalny zakres, datę wygaśnięcia i wpis w tabeli „Rejestr sekretów” na końcu tego pliku (sama nazwa i przeznaczenie).
 3. Jedno konto zespołu. Rola Super Administrator tylko dla właściciela i jednej osoby zapasowej.
@@ -105,7 +107,7 @@ Wzmocnienie (zalecane):
 
 1. Mikołaj generuje wspólny sekret i zapisuje go w SSM po stronie Lambdy (M07):
    ```bash
-   openssl rand -base64 32 | aws ssm put-parameter --name /tai/inference/origin-verify --type SecureString --value file:///dev/stdin
+   openssl rand -base64 32 | aws ssm put-parameter --name /ai-text-detector/inference/origin-verify --type SecureString --value file:///dev/stdin
    ```
 2. Ten sam sekret i adres bramy (`EVALUATE_URL`) trafiają do Workera — wartość w prompt:
    ```bash
@@ -119,7 +121,7 @@ Wzmocnienie (zalecane):
 
 1. Sekret bramy — wspólny dla Workera `admin` i admin-api (filtr w M08):
    ```bash
-   openssl rand -base64 32 | aws ssm put-parameter --name /tai/admin/gateway-verify --type SecureString --value file:///dev/stdin   # Mikołaj
+   openssl rand -base64 32 | aws ssm put-parameter --name /ai-text-detector/admin/gateway-verify --type SecureString --value file:///dev/stdin   # Mikołaj
    cd services/admin-gateway && npx wrangler secret put GATEWAY_VERIFY_SECRET                                                      # ta sama wartość, w prompt
    ```
 2. Workers & Pages → **`admin`** → **Settings** → **Domains & Routes**: `workers.dev` włączony, **Preview URLs wyłączone** (zgodnie z `wrangler.jsonc`: `preview_urls: false`).
@@ -131,7 +133,7 @@ Wzmocnienie (zalecane):
 1. Workers & Pages → **VPC** → **Tunnels** → **Create** → nazwa `tai-admin-ec2` → **Save** → skopiuj **token instalacji**.
 2. Token od razu do SSM (wartość ze schowka przez stdin, poza historią powłoki):
    ```bash
-   aws ssm put-parameter --name /tai/cloudflared/token --type SecureString --value file:///dev/stdin
+   aws ssm put-parameter --name /ai-text-detector/admin/cloudflared-token --type SecureString --value file:///dev/stdin
    ```
 3. EC2: `cloudflared` (wersja ≥ 2025.7.0) jako usługa Compose albo systemd; token pobierany z SSM przy starcie; rola instancji: `ssm:GetParameter` tylko na ten parametr (+ `kms:Decrypt`). Grupa zabezpieczeń: **zero reguł przychodzących**, wychodzące TCP 443 i UDP 7844. Elastic IP usunięty (ADR-0027).
 4. Workers & Pages → **VPC** → **VPC Services** → **Create**:
@@ -196,8 +198,8 @@ Kiedy: przed prezentacją (czytelny adres) albo od razu, jeśli tunel / Workers 
 | `CLOUDFLARE_API_TOKEN` | GitHub: sekret repozytorium (docelowo środowiska `preview`, `production`) | wdrożenie Workera `web` | P. Stangret | 2027-03-31 |
 | `CLOUDFLARE_ACCOUNT_ID` | GitHub: sekret repozytorium (docelowo środowiska) | identyfikator konta dla wrangler | P. Stangret | — |
 | `CLOUDFLARE_API_TOKEN_ADMIN_GW` | GitHub (repozytorium albo środowiska) | wdrożenie Workera `admin` (wiązanie VPC) | P. Stangret | 2027-03-31 |
-| `ORIGIN_VERIFY_SECRET` | sekret Workera `web`; SSM `/tai/inference/origin-verify` | nagłówek `X-Origin-Verify` do usługi oceny | M. Deszcz | przy podejrzeniu wycieku; dwie wartości na czas zmiany |
+| `ORIGIN_VERIFY_SECRET` | sekret Workera `web`; SSM `/ai-text-detector/inference/origin-verify` | nagłówek `X-Origin-Verify` do usługi oceny | M. Deszcz | przy podejrzeniu wycieku; dwie wartości na czas zmiany |
 | `EVALUATE_URL` | sekret Workera `web` | adres `POST /evaluate` bramy API | M. Deszcz | przy zmianie bramy |
-| `GATEWAY_VERIFY_SECRET` | sekret Workera `admin`; SSM `/tai/admin/gateway-verify` | nagłówek `X-Gateway-Verify` bramy → admin-api | M. Deszcz | przy podejrzeniu wycieku |
+| `GATEWAY_VERIFY_SECRET` | sekret Workera `admin`; SSM `/ai-text-detector/admin/gateway-verify` | nagłówek `X-Gateway-Verify` bramy → admin-api | M. Deszcz | przy podejrzeniu wycieku |
 | `ACCESS_AUD` (opcjonalnie) | sekret Workera `admin` | weryfikacja JWT, tylko jeśli zespół aktywuje Access | P. Stangret | — |
-| token tunelu | SSM `/tai/cloudflared/token` | `cloudflared` na EC2 | M. Deszcz | przy odtworzeniu tunelu |
+| token tunelu | SSM `/ai-text-detector/admin/cloudflared-token` | `cloudflared` na EC2 | M. Deszcz | przy odtworzeniu tunelu |
