@@ -39,6 +39,7 @@ services/web/public/
 services/web/src/generated/
 services/web/.wrangler/
 services/web/coverage/
+services/web/dist/
 .dev.vars
 .dev.vars.*
 
