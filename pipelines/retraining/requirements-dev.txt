@@ -1,7 +1,9 @@
-# Testy biblioteki ewaluacji (job CI "Testy Pythona"; numpy przychodzi z pakietem cech).
+# Testy evaluation.py i build_v1_1.py (job CI "Testy Pythona"; numpy, spaCy i pakiet cech przychodzą z pakietem cech,
+# xgboost-cpu z usługi oceny).
 # Pełne środowisko treningu: requirements.txt (xgboost koliduje z xgboost-cpu z usługi oceny, więc CI go nie instaluje).
 #   pip install -r requirements-dev.txt
 #   pytest -q
 scikit-learn>=1.5
+pandas>=2.2
 jsonschema==4.26.0
 pytest>=8
