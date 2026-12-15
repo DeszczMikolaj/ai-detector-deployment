@@ -29,6 +29,7 @@ Bazowy pakiet `detector.admin`. Zależności tylko w kierunku `web → applicati
 | `detector.admin.application.port` / `.view` / `.fake` | porty, rekordy widoków, atrapy (profil `fake`) | P. Stangret (P03) |
 | `detector.admin.persistence`, `.pipeline`, `.events`, `.maintenance` | encje, repozytoria, moduł danych i douczania | R. Rubaszek |
 | `detector.admin.application.text`, `.sample`, `detector.admin.language` | reguła tekstu (normalizacja, SHA-256, kubełek), wstępna walidacja próbek, adapter wykrywania języka | R. Rubaszek (R03) |
+| `detector.admin.persistence.adminui` | realizacje portów `SamplePort`, `OverviewPort`, `AuditPort` na bazie (profil inny niż `fake`) | R. Rubaszek (R03) |
 | `detector.admin.aws` | klienci AWS SDK, procedura wydania (ADR-0023) | M. Deszcz (M02) |
 | `detector.admin.security` | Spring Security (M08) | M. Deszcz |
 
@@ -42,6 +43,17 @@ Szablony: `src/main/jte/`, prekompilowane w buildzie (`jte-maven-plugin`), więc
 - **Wstępna walidacja przy przyjęciu** (`AdmissionChecks`, U-05, U-33) daje wynik w czasie żądania: `TOKEN_RANGE` z szacunku tokenów (`warning` w odległości ≤ 15 % od 300 i 800), `LANGUAGE_PL`, `ENCODING` (U+FFFD, znaki sterujące), `LICENSE_DECLARED` (brak → `warning`), `MANUAL_REVIEW` (`pending` do decyzji administratora). Duplikaty odrzuca serwis przed zapisem. Wiążąco liczbę tokenów sprawdza etap VALIDATE.
 - **Szacunek tokenów** (`TokenEstimator`) przybliża token spaCy bez znaków białych, tak jak liczy go `detector_features`. Pomiar na 1000 losowych tekstach korpusu Śmigiel (15.12.2026): mediana błędu 0, 95 % tekstów z błędem ≤ 5,6 %, maksymalnie 31,7 %; żaden tekst z zakresu 300–800 wg spaCy nie dostał `failed` i żaden spoza zakresu nie dostał `passed`. Powtórzenie: `python scripts/spacy_token_counts.py --data …/data.tsv --out /tmp/token-counts.jsonl`, potem `./mvnw test -Dtest=TokenEstimateMeasurement -Dtoken.counts=/tmp/token-counts.jsonl` (plik zawiera teksty korpusu, więc trzymaj go poza repozytorium).
 - **Wykrywanie języka** (`detector.admin.language.LinguaLanguageDetector`, biblioteka Lingua 1.2.2) za portem `LanguageDetector`: polski, angielski, niemiecki, czeski, słowacki, rosyjski i ukraiński w trybie niskiej dokładności. Na tych samych 1000 tekstach: 999 rozpoznanych jako polskie z pewnością ≥ 0,8, 2,7 ms na tekst, +7 MB sterty po wczytaniu modeli; jar ma ok. 77 MB.
+
+## Próbki, przegląd stanu i dziennik audytu na bazie (R03)
+
+Realizacje portów P03 w `persistence.adminui` przechodzą te same testy kontraktu co atrapy (`*AdapterContractTest` dziedziczą po `application.port.contract.*`). Działają w każdym profilu poza `fake`.
+
+- **Przyjęcie próbki** (rys. 22): jedna transakcja — `core.sample` (`pending`, `group_id = id`, `split_bucket` z `text_sha256`), `sample_text`, siedem wierszy `sample_check` z `AdmissionChecks` i wpis `SAMPLE_ADDED` w audycie (bez tekstu, z `text_sha256`). Duplikat tekstu, także próbki odrzuconej, daje 422 `text:DUPLICATE` z linkiem `/samples/{id}`; wyścig dwóch równoległych zapisów rozstrzyga ograniczenie `sample_text_sha256_key`. Nieznana albo nieaktywna domena: `domain:UNKNOWN`.
+- **Import** (`SamplePort.importFile`): plik **JSON Lines** w UTF-8, jeden obiekt na wiersz z polami `text` (wymagane), `domain`, `license`, `sourceRef`, `note`; puste wiersze są pomijane, BOM na początku jest dozwolony. Plik nie w UTF-8 → `file:UNREADABLE`. Rekordy z błędem trafiają do raportu z kodem: `EXACT_DUPLICATE` albo `TEST_SET_DUPLICATE` (z id istniejącej próbki), `INVALID_RECORD` (nie obiekt JSON), kod walidacji pola (`REQUIRED`, `INVALID`, `UNKNOWN`…). Każdy rekord to osobna transakcja; podsumowanie w audycie jako `SAMPLES_IMPORTED`.
+- **Decyzje** (`approve`, `reject`, `bulk`): blokada wiersza (`SELECT … FOR UPDATE`), tylko próbki `pending`; kontrola `MANUAL_REVIEW` dostaje wynik `manual` z powodem odrzucenia. Akcja zbiorcza wykonuje każdą próbkę w osobnej transakcji i zwraca `NOT_FOUND` albo `NOT_PENDING` dla pozostałych.
+- **Przegląd stanu** (tab. 30): karta championa z ostatniej promocji `DONE` i raportu ewaluacji (metryki `roc_auc`, `fpr_at_ai_min`, `ai_min` z `evaluation_metric`, wycinek `ALL`), licznik nowych próbek z zapytania etapu IV, aktywne uruchomienie z etykietą etapu i 10 ostatnich wpisów audytu. Alerty: `NO_CHAMPION`, `CHAMPION_REPORT_MISSING`, `PENDING_SAMPLES`, `AWAITING_DECISION`, `FAILED_CHUNKS`, `RUNNABLE_TOO_LONG` (`batch.runnable_max_minutes`), `ALIAS_MISMATCH`. Wersja stanu to dodatni skrót SHA-256 treści widoku, więc odpowiedź 204 oznacza brak jakiejkolwiek zmiany.
+- **Dziennik audytu**: filtry po aktorze („system” do czasu M08), akcji i dacie (całe doby czasu polskiego); cel wpisu jako `typ:id`.
+- **Aktor** (`application.audit.CurrentActor`): do M08 `SYSTEM`, czyli puste `created_by`, `reviewed_by` i `actor_user_id`. M08 dostarcza własny bean tego typu.
 
 ## Integracja z AWS (`detector.aws.*`)
 

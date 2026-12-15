@@ -46,6 +46,21 @@ public class SampleCheck {
         this.checkedAt = Instant.now();
     }
 
+    public SampleCheck(SampleCheckId id, CheckStatus status, CheckSource source, String detail, Long checkedBy) {
+        this(id, status, source);
+        this.detail = detail;
+        this.checkedBy = checkedBy;
+    }
+
+    /** Nowy wynik kontroli, np. decyzja administratora w {@code MANUAL_REVIEW}. */
+    public void record(CheckStatus status, CheckSource source, String detail, Long checkedBy, Instant at) {
+        this.status = status;
+        this.source = source;
+        this.detail = detail;
+        this.checkedBy = checkedBy;
+        this.checkedAt = at;
+    }
+
     public SampleCheckId getId() {
         return id;
     }
