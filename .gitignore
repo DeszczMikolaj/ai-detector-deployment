@@ -29,6 +29,19 @@ __pycache__/
 .venv/
 venv/
 
+# Node / system projektowy (packages/design-system): zależności, pobrane narzędzia
+# (Tailwind CLI, venv fonttools), wynik buildu - CI publikuje dist/ jako artefakt
+node_modules/
+packages/design-system/.cache/
+packages/design-system/dist/
+# Worker web: zasoby i manifest generuje scripts/build-assets.mjs; stan wranglera, pokrycie
+services/web/public/
+services/web/src/generated/
+services/web/.wrangler/
+services/web/coverage/
+.dev.vars
+.dev.vars.*
+
 # Java / Gradle / Maven
 target/
 build/

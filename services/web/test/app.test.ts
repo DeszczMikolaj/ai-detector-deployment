@@ -1,0 +1,216 @@
+import { env, exports } from "cloudflare:workers";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { findCspViolations } from "../../../packages/design-system/scripts/lib/csp.mjs";
+import { createApp } from "../src/app.tsx";
+import { assets } from "../src/generated/asset-manifest.ts";
+import { MAX_BODY_BYTES } from "../src/middleware/body-limit.ts";
+import { SECURITY_HEADERS } from "../src/security-policy.ts";
+
+const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const CONFIGURED = {
+  EVALUATE_URL: "https://example-api.invalid/evaluate",
+  ORIGIN_VERIFY_SECRET: "example-origin-verify-secret",
+};
+
+let ipCounter = 0;
+/** Each test gets its own limiter bucket. */
+const freshIp = () => `198.51.100.${String(++ipCounter)}`;
+
+function request(path: string, init: RequestInit = {}, bindings: Partial<Cloudflare.Env> = {}) {
+  return createApp().request(path, init, { ...env, ...bindings });
+}
+
+function analyze(body: string, headers: Record<string, string> = {}, bindings: Partial<Cloudflare.Env> = {}) {
+  return request(
+    "/analyze",
+    {
+      method: "POST",
+      body,
+      headers: { "Content-Type": "application/x-www-form-urlencoded", "CF-Connecting-IP": freshIp(), ...headers },
+    },
+    bindings,
+  );
+}
+
+function expectHardened(res: Response) {
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+    expect(res.headers.get(name), name).toBe(value);
+  }
+  expect(res.headers.get("Cache-Control")).toBe("no-store");
+  expect(res.headers.get("Set-Cookie")).toBeNull();
+  expect(res.headers.get("X-Request-Id")).toMatch(/^[0-9a-f-]{36}$/);
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("pages", () => {
+  it.each([
+    ["/", "Ocena stylu tekstu", "home"],
+    ["/methodology", "Jak działa ocena", "methodology"],
+    ["/privacy", "Prywatność", "privacy"],
+  ])("GET %s renders a hardened page", async (path, heading) => {
+    const res = await request(path);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type")).toMatch(/^text\/html/);
+    expectHardened(res);
+    expect(res.headers.get("X-Request-Id")).toMatch(UUID_V7);
+
+    const html = await res.text();
+    expect(html.startsWith("<!DOCTYPE html>")).toBe(true);
+    expect(html).toContain('<html lang="pl">');
+    expect(html).toContain(`<link rel="stylesheet" href="${assets["web.css"]}"/>`);
+    expect(html).toMatch(new RegExp(`<h1[^>]*>${heading}</h1>`));
+    expect(html.match(/<h1\b/g)).toHaveLength(1);
+    expect(html).toContain('href="#main"');
+    expect(html).toContain(`href="${path}" aria-current="page"`);
+    expect(findCspViolations(html)).toEqual([]);
+  });
+
+  it("uses only relative URLs, so a host change needs no code change", async () => {
+    for (const path of ["/", "/methodology", "/privacy", "/missing"]) {
+      const html = await (await request(path)).text();
+      expect(html, path).not.toMatch(/(?:href|src|action)="(?:https?:)?\/\//);
+    }
+  });
+
+  it("labels the text field and links its hint", async () => {
+    const html = await (await request("/")).text();
+    expect(html).toContain('<label class="field__label" for="text">');
+    expect(html).toContain('aria-describedby="text-hint"');
+    expect(html).toContain('action="/analyze"');
+  });
+});
+
+describe("GET /healthz", () => {
+  it("answers without the evaluation service", async () => {
+    const res = await request("/healthz");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ status: "ok" });
+    expectHardened(res);
+  });
+});
+
+describe("errors", () => {
+  it("renders 404 with the request id", async () => {
+    const res = await request("/missing");
+    expect(res.status).toBe(404);
+    expectHardened(res);
+    const html = await res.text();
+    expect(html).toContain("Nie ma takiej strony");
+    expect(html).toContain(res.headers.get("X-Request-Id"));
+  });
+
+  it("logs unmatched paths without the path itself", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    await request("/missing-secret-path");
+    const line = String(log.mock.calls.at(-1)?.[0]);
+    expect(line).toContain('"route":"unmatched"');
+    expect(line).not.toContain("secret");
+  });
+
+  it("renders 500 and logs only the error name", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const app = createApp();
+    app.get("/boom", () => {
+      throw new TypeError("client text could be here");
+    });
+    const res = await app.request("/boom", {}, env);
+    expect(res.status).toBe(500);
+    expectHardened(res);
+    const logged = error.mock.calls.map((c) => String(c[0])).join("\n");
+    expect(logged).toContain('"error":"TypeError"');
+    expect(logged).not.toContain("client text");
+  });
+});
+
+describe("X-Request-Id", () => {
+  it("echoes a valid client id in lowercase", async () => {
+    const res = await request("/healthz", { headers: { "X-Request-Id": "3B241101-E2BB-4255-8CAF-4136C566A962" } });
+    expect(res.headers.get("X-Request-Id")).toBe("3b241101-e2bb-4255-8caf-4136c566a962");
+  });
+
+  it("replaces an invalid client id with its own UUIDv7", async () => {
+    const res = await request("/healthz", { headers: { "X-Request-Id": "abc; drop table" } });
+    expect(res.headers.get("X-Request-Id")).toMatch(UUID_V7);
+  });
+});
+
+describe("POST /analyze", () => {
+  it("answers 503 with the request id when secrets are missing", async () => {
+    const res = await analyze("text=Ala+ma+kota");
+    expect(res.status).toBe(503);
+    expectHardened(res);
+    const html = await res.text();
+    expect(html).toContain("Ocena jest chwilowo niedostępna");
+    expect(html).toContain(res.headers.get("X-Request-Id"));
+  });
+
+  it("answers 501 when configured, until P11 adds the evaluation call", async () => {
+    const res = await analyze("text=Ala+ma+kota", {}, CONFIGURED);
+    expect(res.status).toBe(501);
+  });
+
+  it("rejects bodies over the byte cap with 413 before parsing", async () => {
+    const res = await analyze("text=".padEnd(MAX_BODY_BYTES + 1, "a"));
+    expect(res.status).toBe(413);
+    expectHardened(res);
+    expect(await res.text()).toContain("Tekst jest za długi");
+  });
+
+  it("accepts a body exactly at the byte cap", async () => {
+    const res = await analyze("text=".padEnd(MAX_BODY_BYTES, "a"));
+    expect(res.status).toBe(503);
+  });
+
+  it("allows 10 evaluations per minute per IP, then answers 429", async () => {
+    const ip = freshIp();
+    for (let i = 0; i < 10; i++) {
+      expect((await analyze("text=a", { "CF-Connecting-IP": ip })).status).toBe(503);
+    }
+    const limited = await analyze("text=a", { "CF-Connecting-IP": ip });
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get("Retry-After")).toBe("60");
+    expectHardened(limited);
+    expect((await analyze("text=a")).status).toBe(503);
+  });
+
+  it("never logs client text, the URL or the query string", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await request("/analyze?q=TAJNE-ZAPYTANIE", {
+      method: "POST",
+      body: "text=TAJNY-TEKST-KLIENTA",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", "CF-Connecting-IP": freshIp() },
+    });
+    const lines = [...log.mock.calls, ...error.mock.calls].map((c) => String(c[0]));
+    expect(lines.length).toBeGreaterThan(0);
+    for (const line of lines) {
+      expect(line).not.toMatch(/TAJN|198\.51\.100|\?q=/);
+      expect(() => JSON.parse(line) as unknown).not.toThrow();
+    }
+    expect(lines.some((l) => l.includes('"route":"/analyze"') && l.includes('"status":503'))).toBe(true);
+  });
+});
+
+describe("static assets (Workers Static Assets)", () => {
+  it("serves the hashed CSS with security headers and a one-year immutable cache", async () => {
+    // The ASSETS binding goes through the same asset router as production, _headers included.
+    const res = await env.ASSETS.fetch(`https://example.com${assets["web.css"]}`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type")).toMatch(/^text\/css/);
+    expect(res.headers.get("Cache-Control")).toBe("public, max-age=31536000, immutable");
+    expect(res.headers.get("Content-Security-Policy")).toBe(SECURITY_HEADERS["Content-Security-Policy"]);
+    expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    await res.body?.cancel();
+  });
+
+  it("leaves unknown paths to the Worker, which answers its own 404", async () => {
+    const res = await exports.default.fetch("https://example.com/assets/missing.css");
+    expect(res.status).toBe(404);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    await res.body?.cancel();
+  });
+});

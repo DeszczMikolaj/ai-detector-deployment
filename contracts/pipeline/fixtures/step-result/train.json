@@ -1,0 +1,45 @@
+{
+  "schema_version": "1.0",
+  "run_id": 42,
+  "step_attempt": 1,
+  "image_digest": "sha256:aa962c5f0870a5523b57b99c31cb977cc3fe93bf9287d186b0dcb6989c9c9906",
+  "git_commit": "16e6ed9bd24ddf1ab9071aac6de2a4b7dbfdbe90",
+  "step": "TRAIN",
+  "chunk_index": 0,
+  "aws_job_id": "b1f0c7e2-4444-4c8e-9a1e-000000000004",
+  "started_at": "2026-12-10T10:12:00Z",
+  "finished_at": "2026-12-10T10:31:05Z",
+  "counts": {
+    "total": 0,
+    "ok": 0,
+    "failed": 0
+  },
+  "train": {
+    "model": {
+      "model_version": "v7",
+      "uri": "s3://ai-text-detector-artifacts-example/models/v7/",
+      "model_sha256": "c4df2bf105a1088adef642f4415e1241a543f525a06c6e6da676e535627fadfe"
+    },
+    "files": {
+      "model.ubj": "c4df2bf105a1088adef642f4415e1241a543f525a06c6e6da676e535627fadfe",
+      "feature_profile.json": "dcbd3496535854cbbabe7042b7f09e49c01ddd19ccf46b5d81708eccc0c23d66",
+      "metadata.json": "1a366a71f72b8d641e2c25670c918cda678a6dca18916a8e63d3298df42ec623",
+      "checksums.json": "a3b56528184ac40eeb540ec6137d94ddcce5ba97130dcc6162914bd2da2f69f7"
+    },
+    "ai_min": 0.612,
+    "calibration": {
+      "method": "platt",
+      "a": -4.21,
+      "b": 2.07
+    },
+    "data": {
+      "manifest_sha256": "6bffee6e60ee438af2f7d023d7fa5155cf31c5a8068de222aecde9a6363a0376",
+      "features_sha256": "06c3f5df335774f25c79c9d2d5de6fc3d7f4e70e9d076869f791147c9a0c99d1"
+    },
+    "validation_metrics": {
+      "roc_auc": 0.981,
+      "fpr_at_ai_min": 0.039,
+      "tpr_at_ai_min": 0.874
+    }
+  }
+}

@@ -1,0 +1,45 @@
+/*
+ * Dense data table (admin). Numbers in Plex Mono with tabular figures, right-aligned.
+ * Selected row: paper-2 background + 2 px ink-1 bar on the left (not colour alone).
+ */
+@layer components {
+  .table {
+    @apply w-full font-ui text-sm text-ink-1;
+
+    border-collapse: collapse;
+  }
+
+  .table caption {
+    @apply pb-2 text-left text-sm text-ink-2;
+
+    caption-side: top;
+  }
+
+  .table th {
+    @apply px-2 py-1 text-left font-semibold text-ink-2 border-b border-ink-1;
+
+    vertical-align: bottom;
+  }
+
+  .table td {
+    @apply px-2 py-1 border-b border-line-1;
+
+    vertical-align: top;
+  }
+
+  .table tbody tr:nth-child(even) {
+    @apply bg-paper-1;
+  }
+
+  .table tbody tr[aria-selected="true"] {
+    @apply bg-paper-2;
+
+    box-shadow: inset 2px 0 0 var(--color-ink-1);
+  }
+
+  .table .table__num {
+    @apply font-mono text-right;
+
+    font-variant-numeric: tabular-nums;
+  }
+}

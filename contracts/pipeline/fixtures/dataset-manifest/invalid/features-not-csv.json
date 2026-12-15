@@ -1,0 +1,200 @@
+{
+  "schema_version": "1.0",
+  "snapshot_id": 17,
+  "name": "train-run-42",
+  "purpose": "train",
+  "created_in_run_id": 42,
+  "created_at": "2026-12-10T10:11:30Z",
+  "feature_schema_version": "2",
+  "feature_names": [
+    "Token_Count",
+    "Char_Length",
+    "Comma_Ratio",
+    "Dot_Ratio",
+    "Avg_Sent_Len",
+    "Var_Sent_Len",
+    "TTR",
+    "HLR",
+    "Entropy",
+    "Avg_Word_Len",
+    "Var_Word_Len",
+    "Yules_K",
+    "MTLD",
+    "Noun_Ratio",
+    "Verb_Ratio",
+    "Adj_Ratio",
+    "Avg_Dep_Depth",
+    "Max_Dep_Depth",
+    "Zipf_MAPE",
+    "Zipf_Correlation",
+    "Zipf_Slope",
+    "Zipf_Residual_Var",
+    "Zipf_KS_Stat",
+    "Metric_R",
+    "Taylor_b",
+    "RQA_Recurrence_Rate",
+    "RQA_Determinism",
+    "RQA_Entropy",
+    "RQA_Laminarity",
+    "CRQA_Recurrence_Rate",
+    "CRQA_Determinism",
+    "CRQA_Entropy",
+    "CRQA_Laminarity",
+    "NVG_Avg_Degree",
+    "NVG_Clustering",
+    "NVG_Avg_Path_Length",
+    "NVG_Graph_Entropy",
+    "MSE_Entropy_Variance"
+  ],
+  "pool_policy": {
+    "name": "strata-quota",
+    "version": "1",
+    "params": {
+      "max_samples": 20000,
+      "class_ratio": 0.5,
+      "origin_cap_pct": 50,
+      "excluded_origins": []
+    }
+  },
+  "split_policy": {
+    "name": "group-hash",
+    "version": "split-v1",
+    "params": {
+      "validation": [
+        0,
+        10
+      ],
+      "test_reserve": [
+        10,
+        15
+      ]
+    }
+  },
+  "counts": {
+    "total": 10,
+    "human": 5,
+    "ai": 5,
+    "by_split": {
+      "train": 5,
+      "validation": 5
+    }
+  },
+  "members": [
+    {
+      "sample_id": 101,
+      "group_key": "e7e325b8795ed5d3e64797b43b8bc946f17833357225ea837bfefa79aca3f253",
+      "split_bucket": 42,
+      "label": "human",
+      "split": "train",
+      "text_sha256": "e7e325b8795ed5d3e64797b43b8bc946f17833357225ea837bfefa79aca3f253",
+      "origin": "admin",
+      "domain_code": "publicystyka",
+      "generator_id": null
+    },
+    {
+      "sample_id": 5101,
+      "group_key": "e7e325b8795ed5d3e64797b43b8bc946f17833357225ea837bfefa79aca3f253",
+      "split_bucket": 42,
+      "label": "ai",
+      "split": "train",
+      "text_sha256": "c1ccea6dadcfc78bac60b28205e0aceb23329a7951f9658fd1b07e0151ca68aa",
+      "origin": "bielik",
+      "domain_code": "publicystyka",
+      "generator_id": 3
+    },
+    {
+      "sample_id": 102,
+      "group_key": "0f8d76c34d5045475d5bb8cd839cb332961d3480b56647a96ec765da44615910",
+      "split_bucket": 95,
+      "label": "human",
+      "split": "train",
+      "text_sha256": "0f8d76c34d5045475d5bb8cd839cb332961d3480b56647a96ec765da44615910",
+      "origin": "admin",
+      "domain_code": "publicystyka",
+      "generator_id": null
+    },
+    {
+      "sample_id": 5102,
+      "group_key": "0f8d76c34d5045475d5bb8cd839cb332961d3480b56647a96ec765da44615910",
+      "split_bucket": 95,
+      "label": "ai",
+      "split": "train",
+      "text_sha256": "9b976b7d1d6f0a629ab219fa6403769b1583241f68e22238e660da66bade4797",
+      "origin": "bielik",
+      "domain_code": "publicystyka",
+      "generator_id": 3
+    },
+    {
+      "sample_id": 103,
+      "group_key": "cc0d6dad46715a935cc4982c0bb5fc92c89c6f61b450d0fed16493e141587681",
+      "split_bucket": 1,
+      "label": "human",
+      "split": "validation",
+      "text_sha256": "cc0d6dad46715a935cc4982c0bb5fc92c89c6f61b450d0fed16493e141587681",
+      "origin": "admin",
+      "domain_code": "publicystyka",
+      "generator_id": null
+    },
+    {
+      "sample_id": 5103,
+      "group_key": "cc0d6dad46715a935cc4982c0bb5fc92c89c6f61b450d0fed16493e141587681",
+      "split_bucket": 1,
+      "label": "ai",
+      "split": "validation",
+      "text_sha256": "040a5a91af0e69e55d4941e131c71560e1049f57e38e2f48a19e2e9c5562234c",
+      "origin": "bielik",
+      "domain_code": "publicystyka",
+      "generator_id": 3
+    },
+    {
+      "sample_id": 104,
+      "group_key": "73c2337919e4cae40eeb4a2d398d9a148d99a04ea69661aeced2c204779e8a35",
+      "split_bucket": 8,
+      "label": "human",
+      "split": "validation",
+      "text_sha256": "73c2337919e4cae40eeb4a2d398d9a148d99a04ea69661aeced2c204779e8a35",
+      "origin": "admin",
+      "domain_code": "publicystyka",
+      "generator_id": null
+    },
+    {
+      "sample_id": 5104,
+      "group_key": "73c2337919e4cae40eeb4a2d398d9a148d99a04ea69661aeced2c204779e8a35",
+      "split_bucket": 8,
+      "label": "ai",
+      "split": "validation",
+      "text_sha256": "4e5f8915d3884df73fad53a21f62dafe70408aa431d0138d2160e86e9ac89517",
+      "origin": "bielik",
+      "domain_code": "publicystyka",
+      "generator_id": 3
+    },
+    {
+      "sample_id": 900001,
+      "group_key": "b1ef08bc88b1706645d3c366b0f7bd852e07ef541a43d7ab73ea676e21fc5682",
+      "split_bucket": 71,
+      "label": "human",
+      "split": "train",
+      "text_sha256": "b1ef08bc88b1706645d3c366b0f7bd852e07ef541a43d7ab73ea676e21fc5682",
+      "origin": "seed",
+      "domain_code": null,
+      "generator_id": null
+    },
+    {
+      "sample_id": 900002,
+      "group_key": "90478533e9a5a3fc60a0e5b071880e7eb436b608381d7fea377adf5a9675e097",
+      "split_bucket": 1,
+      "label": "ai",
+      "split": "validation",
+      "text_sha256": "90478533e9a5a3fc60a0e5b071880e7eb436b608381d7fea377adf5a9675e097",
+      "origin": "seed",
+      "domain_code": null,
+      "generator_id": null
+    }
+  ],
+  "features": {
+    "uri": "s3://ai-text-detector-artifacts-example/datasets/train/train-run-42/features.csv",
+    "sha256": "06c3f5df335774f25c79c9d2d5de6fc3d7f4e70e9d076869f791147c9a0c99d1",
+    "format": "parquet",
+    "rows": 10
+  }
+}

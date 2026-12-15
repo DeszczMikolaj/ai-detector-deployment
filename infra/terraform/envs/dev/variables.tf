@@ -132,3 +132,80 @@ variable "batch_runnable_timeout_s" {
   type        = number
   default     = 900
 }
+
+variable "worker_image_tag" {
+  description = <<-EOT
+    Tag obrazu workera pipeline'u w ECR (ai-text-detector/worker). Dopóki null, definicje zadań Batch nie są
+    tworzone — najpierw powstaje repozytorium, do którego CI wypycha obraz (#39). W CI ustalany z aktywnej
+    definicji zadania albo z nowego buildu.
+  EOT
+  type        = string
+  default     = null
+}
+
+variable "batch_root_volume_gb" {
+  description = "Dysk instancji Batch (GB): obrazy Dockera, wagi LLM (~7 GB na model) i pliki robocze etapów."
+  type        = number
+  default     = 50
+}
+
+variable "batch_train_timeout_s" {
+  description = "Limit czasu etapu TRAIN (s). WF-P-13 / U-12 — do korekty po pomiarach."
+  type        = number
+  default     = 3600
+}
+
+variable "batch_evaluate_timeout_s" {
+  description = "Limit czasu etapu EVALUATE (s). WF-P-13 / U-12 — do korekty po pomiarach."
+  type        = number
+  default     = 3600
+}
+
+variable "generator_image_tag" {
+  description = <<-EOT
+    Tag obrazu GENERATE z llama.cpp w ECR (ai-text-detector/generator, #44). Dopóki null, definicja zadania
+    generate używa obrazu workera. W CI ustalany z aktywnej definicji zadania generate albo z nowego buildu.
+  EOT
+  type        = string
+  default     = null
+}
+
+variable "admin_api_image_tag" {
+  description = <<-EOT
+    Tag obrazu admin-api w ECR (ai-text-detector/admin-api, #45). Dopóki null, nie ma instancji panelu,
+    wolumenu danych ani parametrów SSM. W CI ustalany z parametru /ai-text-detector/admin/api-image albo z buildu.
+  EOT
+  type        = string
+  default     = null
+}
+
+variable "admin_instance_type" {
+  description = "Typ instancji panelu administratora (ADR-0024: t3.medium na żądanie)."
+  type        = string
+  default     = "t3.medium"
+}
+
+variable "admin_availability_zone" {
+  description = "Strefa instancji panelu i wolumenu danych (muszą być w tej samej strefie)."
+  type        = string
+  default     = "eu-north-1a"
+}
+
+variable "admin_data_volume_gb" {
+  description = "Rozmiar wolumenu EBS z danymi PostgreSQL (GB). Można tylko zwiększać."
+  type        = number
+  default     = 20
+}
+
+variable "docker_compose_version" {
+  description = "Wersja Docker Compose instalowana na instancji panelu (wydanie z github.com/docker/compose)."
+  type        = string
+  default     = "v5.7.1"
+}
+
+variable "backups_retention_days" {
+  description = "Po ilu dniach wygasają kopie bazy panelu w backups/ (U-28)."
+  type        = number
+  default     = 30
+}
+

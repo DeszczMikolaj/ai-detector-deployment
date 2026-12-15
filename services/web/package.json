@@ -1,0 +1,35 @@
+{
+  "name": "@tai-detektor/web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Client panel Worker (Hono 4, server-rendered JSX) on Cloudflare Workers (ADR-0022, ADR-0027).",
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "assets": "node scripts/build-assets.mjs",
+    "dev": "npm run assets && wrangler dev",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "check:budget": "node scripts/check-budget.mjs public",
+    "check": "npm run assets && npm run typecheck && npm run lint && npm run test:coverage && npm run check:budget"
+  },
+  "dependencies": {
+    "hono": "4.13.26"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.11.3",
+    "@cloudflare/workers-types": "5.20261210.1",
+    "@eslint/js": "10.0.1",
+    "@vitest/coverage-istanbul": "5.1.2",
+    "eslint": "10.17.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0",
+    "vitest": "5.1.2",
+    "wrangler": "4.173.1"
+  }
+}

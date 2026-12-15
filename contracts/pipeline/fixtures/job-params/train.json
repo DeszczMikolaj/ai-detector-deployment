@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0",
+  "run_id": 42,
+  "step_attempt": 1,
+  "feature_schema_version": "2",
+  "seed": 20261210,
+  "created_at": "2026-12-10T09:00:00Z",
+  "step": "TRAIN",
+  "output_prefix": "s3://ai-text-detector-artifacts-example/runs/42/steps/train/",
+  "inputs": {
+    "manifest": {
+      "uri": "s3://ai-text-detector-artifacts-example/datasets/train/train-run-42/manifest.json",
+      "sha256": "6bffee6e60ee438af2f7d023d7fa5155cf31c5a8068de222aecde9a6363a0376"
+    },
+    "features": {
+      "uri": "s3://ai-text-detector-artifacts-example/datasets/train/train-run-42/features.csv",
+      "sha256": "06c3f5df335774f25c79c9d2d5de6fc3d7f4e70e9d076869f791147c9a0c99d1"
+    }
+  },
+  "train": {
+    "model_version": "v7",
+    "model_prefix": "s3://ai-text-detector-artifacts-example/models/v7/",
+    "max_fpr": 0.04,
+    "calibration": "platt",
+    "hyperparameters": {
+      "n_estimators": 600,
+      "max_depth": 6,
+      "learning_rate": 0.05,
+      "early_stopping_rounds": 50
+    }
+  }
+}

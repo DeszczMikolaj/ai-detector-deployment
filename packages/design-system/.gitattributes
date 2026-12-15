@@ -1,0 +1,6 @@
+# Shell scripts and checksum files must keep LF on Windows checkouts (Git Bash, CI).
+*.sh        text eol=lf
+*.sha256    text eol=lf
+*.txt       text eol=lf
+# Fonts are binary: no line-ending conversion, no textual diff.
+*.woff2     binary

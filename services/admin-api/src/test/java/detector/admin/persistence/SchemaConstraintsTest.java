@@ -336,7 +336,7 @@ class SchemaConstraintsTest {
         @Test
         void rejectionIsLoggedWithoutResult() {
             jdbc.update(REJECTION, DbFixtures.sha256("za długi"), 20_001, "TEXT_TOO_LONG", null);
-            jdbc.update(REJECTION, DbFixtures.sha256(""), 0, "TEXT_TOO_SHORT", 0);
+            jdbc.update(REJECTION, DbFixtures.sha256("Krótki tekst."), 13, "TEXT_TOO_SHORT", 2);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM obs.inference_log WHERE error_code IS NOT NULL",
                     Integer.class)).isEqualTo(2);
         }
@@ -358,6 +358,13 @@ class SchemaConstraintsTest {
                         window_count, mixed_content_flag, processing_ms)
                     VALUES (now(), gen_random_uuid(), 'v1.1', '2', ?, 2400, 512, 0.91, 2.3, 'ai_style', false,
                             1, false, 120)""", DbFixtures.sha256("ocena bez wektora cech")));
+        }
+
+        @Test
+        void emptyTextIsNotLogged() {
+            // Pusty tekst po normalizacji to błąd reguły (EMPTY_AFTER_NORMALIZATION): nie ma hasha ani wpisu w logu.
+            assertRejected(CHECK_VIOLATION, "char_count_check",
+                    () -> jdbc.update(REJECTION, DbFixtures.sha256(""), 0, "TEXT_TOO_SHORT", 0));
         }
 
         @Test
