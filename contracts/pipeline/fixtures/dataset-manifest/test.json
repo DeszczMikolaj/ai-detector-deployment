@@ -1,0 +1,111 @@
+{
+  "schema_version": "1.0",
+  "snapshot_id": 2,
+  "name": "test-2026-11",
+  "purpose": "test",
+  "created_in_run_id": null,
+  "created_at": "2026-12-10T08:00:00Z",
+  "feature_schema_version": "2",
+  "feature_names": [
+    "Token_Count",
+    "Char_Length",
+    "Comma_Ratio",
+    "Dot_Ratio",
+    "Avg_Sent_Len",
+    "Var_Sent_Len",
+    "TTR",
+    "HLR",
+    "Entropy",
+    "Avg_Word_Len",
+    "Var_Word_Len",
+    "Yules_K",
+    "MTLD",
+    "Noun_Ratio",
+    "Verb_Ratio",
+    "Adj_Ratio",
+    "Avg_Dep_Depth",
+    "Max_Dep_Depth",
+    "Zipf_MAPE",
+    "Zipf_Correlation",
+    "Zipf_Slope",
+    "Zipf_Residual_Var",
+    "Zipf_KS_Stat",
+    "Metric_R",
+    "Taylor_b",
+    "RQA_Recurrence_Rate",
+    "RQA_Determinism",
+    "RQA_Entropy",
+    "RQA_Laminarity",
+    "CRQA_Recurrence_Rate",
+    "CRQA_Determinism",
+    "CRQA_Entropy",
+    "CRQA_Laminarity",
+    "NVG_Avg_Degree",
+    "NVG_Clustering",
+    "NVG_Avg_Path_Length",
+    "NVG_Graph_Entropy",
+    "MSE_Entropy_Variance"
+  ],
+  "pool_policy": {
+    "name": "holdout-v1-half",
+    "version": "1",
+    "params": {
+      "source": "holdout modelu v1 (U-26)",
+      "seed": 42
+    }
+  },
+  "split_policy": {
+    "name": "group-hash",
+    "version": "split-v1",
+    "params": {}
+  },
+  "counts": {
+    "total": 3,
+    "human": 2,
+    "ai": 1,
+    "by_split": {
+      "test": 3
+    }
+  },
+  "members": [
+    {
+      "sample_id": 910000,
+      "group_key": "36e163b21ccb4601249cd0fca763a23f8b5d02face0a0a2537a968246bbd61b7",
+      "split_bucket": 53,
+      "label": "human",
+      "split": "test",
+      "text_sha256": "36e163b21ccb4601249cd0fca763a23f8b5d02face0a0a2537a968246bbd61b7",
+      "origin": "seed",
+      "domain_code": null,
+      "generator_id": null
+    },
+    {
+      "sample_id": 910001,
+      "group_key": "f0e9c901800ed5a2e7dc560c8ab3e60807f9e7730a14e6efddbf0beb1e22018f",
+      "split_bucket": 50,
+      "label": "ai",
+      "split": "test",
+      "text_sha256": "f0e9c901800ed5a2e7dc560c8ab3e60807f9e7730a14e6efddbf0beb1e22018f",
+      "origin": "seed",
+      "domain_code": null,
+      "generator_id": null
+    },
+    {
+      "sample_id": 910002,
+      "group_key": "8c74c43aa09d06b734186a0a1aa23ebc48c024f12516a7308c8616797fcbaaa3",
+      "split_bucket": 42,
+      "label": "human",
+      "split": "test",
+      "text_sha256": "8c74c43aa09d06b734186a0a1aa23ebc48c024f12516a7308c8616797fcbaaa3",
+      "origin": "seed",
+      "domain_code": null,
+      "generator_id": null
+    }
+  ],
+  "features": {
+    "uri": "s3://ai-text-detector-artifacts-example/datasets/test/test-2026-11/features.csv",
+    "sha256": "83e2b5b4aa557c032369740556e8ac76437b8646ca80f29cee2a90f0c82c7b8a",
+    "format": "csv",
+    "rows": 3
+  }
+}
