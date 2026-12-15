@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:tai-detektor:contracts:pipeline:sample-record:v1",
+  "title": "Rekord próbki w pliku wejściowym etapu (sample-record.v1)",
+  "description": "Jeden wiersz pliku JSON Lines z inputs.samples w job-params (VALIDATE, GENERATE, EXTRACT). Tekst jest już znormalizowany według contracts/text/normalization.v1.md; worker sprawdza zgodność z text_sha256 (HASH_MISMATCH). To próbki treningowe, nie teksty klientów (ADR-0006). Producent: admin-api (pipeline-io). Konsument: workery.",
+  "type": "object",
+  "required": [
+    "sample_id",
+    "group_key",
+    "label",
+    "text",
+    "text_sha256",
+    "char_count"
+  ],
+  "properties": {
+    "sample_id": {
+      "$ref": "#/$defs/sampleId"
+    },
+    "group_key": {
+      "$ref": "#/$defs/sha256"
+    },
+    "label": {
+      "$ref": "#/$defs/label"
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1
+    },
+    "text_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "char_count": {
+      "type": "integer",
+      "minimum": 1
+    }
+  },
+  "$defs": {
+    "label": {
+      "enum": [
+        "human",
+        "ai"
+      ]
+    },
+    "sampleId": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "core.sample.id"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256, 64 znaki szesnastkowe małymi literami."
+    }
+  }
+}

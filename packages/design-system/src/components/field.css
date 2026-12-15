@@ -1,0 +1,46 @@
+/*
+ * Form field: label, control, hint, validation message.
+ * Invalid state = aria-invalid="true" + message with a symbol (never colour alone).
+ */
+@layer components {
+  .field {
+    @apply grid gap-1;
+  }
+
+  .field__label {
+    @apply font-ui text-sm font-semibold text-ink-1;
+  }
+
+  .field__hint {
+    @apply font-ui text-sm text-ink-3;
+  }
+
+  .field__input {
+    @apply block w-full px-3 py-2 font-ui text-base text-ink-1 bg-paper-1 border border-line-3 rounded-field;
+  }
+
+  /* Text area for the client text (reading font, 68 characters per line). */
+  .field__input--read {
+    @apply font-text text-read;
+
+    max-width: 68ch;
+  }
+
+  .field__input[aria-invalid="true"] {
+    @apply border-danger;
+  }
+
+  .field__input:disabled {
+    @apply bg-paper-2 text-ink-3 cursor-not-allowed;
+  }
+
+  .field__error {
+    @apply font-ui text-sm font-semibold text-danger;
+  }
+
+  .field__counter {
+    @apply font-mono text-sm text-ink-3;
+
+    font-variant-numeric: tabular-nums;
+  }
+}

@@ -1,0 +1,45 @@
+/*
+ * Status badge. Markup always carries a symbol and a word, e.g.
+ *   <span class="badge badge--ok"><span class="badge__symbol" aria-hidden="true">✓</span>Zaliczone</span>
+ * Symbols: ✓ ok, ✗ danger, ⚠ warn, ● running, ○ neutral/pending.
+ * Text colours are tested on paper-0 and paper-1 (table rows).
+ */
+@layer components {
+  .badge {
+    @apply inline-flex items-center gap-1 px-2 font-ui text-xs font-semibold uppercase tracking-label;
+    @apply text-ink-2 border border-current;
+
+    white-space: nowrap;
+  }
+
+  .badge__symbol {
+    @apply font-normal;
+
+    text-transform: none;
+  }
+
+  .badge--ok {
+    @apply text-ok;
+  }
+
+  .badge--danger {
+    @apply text-danger;
+  }
+
+  .badge--warn {
+    @apply text-warn-text;
+  }
+
+  .badge--running {
+    @apply text-ink-1;
+  }
+
+  .badge--neutral {
+    @apply text-ink-2;
+  }
+
+  /* Environment label: ink-1 on warn (8.0:1); warn-text on warn is only 3.1:1. */
+  .badge--env {
+    @apply bg-warn text-ink-1 border-warn;
+  }
+}
