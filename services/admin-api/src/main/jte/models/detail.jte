@@ -39,7 +39,7 @@
 </section>
 @else
 !{var r = detail.evaluation().get();}
-<section class="panel ${r.promotable() ? "" : "panel--emphasis"}" aria-labelledby="gates-title">
+<section class="panel ${r.promotable() ? "" : "panel--emphasis"}" aria-labelledby="gates-title" tabindex="0">
     <div class="panel__header"><span class="panel__label">${layout.t("report.gates.label")}</span></div>
     <h2 class="section-title" id="gates-title">${layout.t("report.gates.title")}</h2>
     <p>
@@ -89,7 +89,7 @@
     </table>
 </section>
 
-<section class="panel" aria-labelledby="metrics-title">
+<section class="panel" aria-labelledby="metrics-title" tabindex="0">
     <h2 class="section-title" id="metrics-title">${layout.t("report.metrics.title")}</h2>
     <table class="table">
         <caption class="sr-only">${layout.t("report.metrics.title")}</caption>
@@ -119,7 +119,7 @@
 @for(var type : SliceType.values())
 !{var rows = r.slices().stream().filter(s -> s.type() == type).toList();}
 @if(!rows.isEmpty())
-<section class="panel" aria-labelledby="slices-${type.name()}-title">
+<section class="panel" aria-labelledby="slices-${type.name()}-title" tabindex="0">
     <h2 class="section-title" id="slices-${type.name()}-title">${layout.t("report.slices.title." + type.name())}</h2>
     <table class="table">
         <caption class="sr-only">${layout.t("report.slices.title." + type.name())}</caption>
@@ -150,7 +150,7 @@
 @endif
 @endfor
 
-<section class="panel" aria-labelledby="calibration-title">
+<section class="panel" aria-labelledby="calibration-title" tabindex="0">
     <h2 class="section-title" id="calibration-title">${layout.t("report.calibration.title")}</h2>
     <p>${layout.t("report.calibration.ece")} — ${layout.t("report.col.champion")}: <span class="num">${decimal(r.calibration().eceChampion(), 3)}</span>,
         ${layout.t("report.col.challenger")}: <span class="num">${decimal(r.calibration().eceChallenger(), 3)}</span></p>
@@ -207,7 +207,7 @@
     </div>
 </section>
 
-<section class="panel" aria-labelledby="importance-title">
+<section class="panel" aria-labelledby="importance-title" tabindex="0">
     <h2 class="section-title" id="importance-title">${layout.t("report.importance.title")}</h2>
     <table class="table">
         <caption class="sr-only">${layout.t("report.importance.title")}</caption>
@@ -230,7 +230,7 @@
     </table>
 </section>
 
-<section class="panel" aria-labelledby="dataset-title">
+<section class="panel" aria-labelledby="dataset-title" tabindex="0">
     <h2 class="section-title" id="dataset-title">${layout.t("report.dataset.title")}</h2>
     !{var d = r.dataset();}
     <dl class="grid grid-cols-2 gap-x-4 gap-y-1 text-sm md:grid-cols-4">
