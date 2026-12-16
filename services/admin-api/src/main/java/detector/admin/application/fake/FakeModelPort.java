@@ -34,7 +34,7 @@ final class FakeModelPort implements ModelPort {
     public List<ModelRow> list() {
         synchronized (state) {
             return state.models.values().stream()
-                    .sorted(Comparator.comparingInt((FakeModel m) -> Integer.parseInt(m.version)).reversed())
+                    .sorted(Comparator.comparing((FakeModel m) -> m.createdAt).thenComparing(m -> m.version).reversed())
                     .map(FakeModel::row).toList();
         }
     }
@@ -76,7 +76,7 @@ final class FakeModelPort implements ModelPort {
             long id = startProcedure(PromotionKind.PROMOTE, champion, model);
             state.updateRunOf(model, RunStatus.PROMOTING);
             state.remember(idempotencyKey, request, id);
-            state.audit("MODEL_PROMOTION_STARTED", "model:" + version, "z v" + champion);
+            state.audit("MODEL_PROMOTION_STARTED", "model:" + version, "z " + champion);
             return id;
         }
     }
@@ -97,7 +97,7 @@ final class FakeModelPort implements ModelPort {
             String champion = state.champion().map(m -> m.version).orElse(null);
             long id = startProcedure(PromotionKind.ROLLBACK, champion, model);
             state.remember(idempotencyKey, request, id);
-            state.audit("MODEL_ROLLBACK_STARTED", "model:" + targetVersion, "z v" + champion);
+            state.audit("MODEL_ROLLBACK_STARTED", "model:" + targetVersion, "z " + champion);
             return id;
         }
     }

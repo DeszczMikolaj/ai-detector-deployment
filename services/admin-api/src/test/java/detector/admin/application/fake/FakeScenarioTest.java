@@ -105,7 +105,7 @@ class FakeScenarioTest {
     void demoDataIsConsistent() {
         var first = overview.overview(0).orElseThrow();
 
-        assertThat(first.champion()).hasValueSatisfying(c -> assertThat(c.version()).isEqualTo("2"));
+        assertThat(first.champion()).hasValueSatisfying(c -> assertThat(c.version()).isEqualTo("v2"));
         assertThat(first.samples().enough()).isTrue();
         assertThat(first.samples().pendingReview()).isEqualTo(2);
         assertThat(first.run()).isEmpty();
@@ -116,8 +116,8 @@ class FakeScenarioTest {
         assertThat(ai.origin()).hasValueSatisfying(o -> assertThat(o.sampleId()).isEqualTo(1));
         assertThat(samples.detail(1).derived()).extracting(l -> l.sampleId()).containsExactly(11L, 12L);
         assertThat(samples.detail(10).rejection()).isPresent();
-        assertThat(models.detail("1").rollbackTarget()).isTrue();
-        assertThat(models.detail("2").evaluation()).isPresent();
+        assertThat(models.detail("v1").rollbackTarget()).isTrue();
+        assertThat(models.detail("v2").evaluation()).isPresent();
         assertThat(runs.status(1, 0).orElseThrow().steps()).extracting(s -> s.state()).containsOnly(StepState.DONE);
     }
 
@@ -160,20 +160,20 @@ class FakeScenarioTest {
                 .satisfies(s -> assertThat(s.progressDone()).isEqualTo(FakeRunPort.CHUNKS));
 
         // Raport z bramkami i decyzja.
-        var detail = models.detail("3");
+        var detail = models.detail("v3");
         assertThat(detail.promotable()).isTrue();
         assertThat(detail.evaluation()).hasValueSatisfying(r -> {
-            assertThat(r.championVersion()).isEqualTo("2");
+            assertThat(r.championVersion()).isEqualTo("v2");
             assertThat(r.gates()).hasSize(6).allMatch(g -> g.passed());
         });
         assertThat(overview.overview(0).orElseThrow().alerts()).extracting(AlertItem::code)
                 .contains("AWAITING_DECISION");
 
         UUID key = UUID.randomUUID();
-        long promotionId = models.promote("3", "2", "3", key);
-        assertThat(models.promote("3", "2", "3", key)).isEqualTo(promotionId);
+        long promotionId = models.promote("v3", "v2", "v3", key);
+        assertThat(models.promote("v3", "v2", "v3", key)).isEqualTo(promotionId);
         assertThat(runs.status(runId, 0).orElseThrow().status()).isEqualTo(RunStatus.PROMOTING);
-        assertThat(models.detail("1").rollbackTarget()).as("w trakcie procedury").isFalse();
+        assertThat(models.detail("v1").rollbackTarget()).as("w trakcie procedury").isFalse();
 
         var promotion = pollPromotion(promotionId);
         assertThat(promotion).extracting(PromotionStatusView::status)
@@ -184,20 +184,20 @@ class FakeScenarioTest {
         assertThat(done.kind()).isEqualTo(PromotionKind.PROMOTE);
         assertThat(done.lambdaVersion()).isEqualTo(15);
         assertThat(done.finishedAt()).hasValueSatisfying(f -> assertThat(f).isAfter(done.startedAt()));
-        assertThat(champion()).isEqualTo("3");
+        assertThat(champion()).isEqualTo("v3");
         var finished = runs.status(runId, 0).orElseThrow();
         assertThat(finished.status()).isEqualTo(RunStatus.PROMOTED);
         assertThat(finished.terminal()).isTrue();
         assertThat(finished.steps()).extracting(s -> s.state()).containsOnly(StepState.DONE);
 
         // Przywrócenie poprzedniego championa: test dymny istniejącej wersji, bez tworzenia nowej.
-        long rollbackId = models.rollback("2", UUID.randomUUID());
+        long rollbackId = models.rollback("v2", UUID.randomUUID());
         assertThat(pollPromotion(rollbackId)).extracting(PromotionStatusView::status)
                 .containsExactly(PromotionStatus.RUNNING, PromotionStatus.DONE);
         assertThat(models.promotion(rollbackId).kind()).isEqualTo(PromotionKind.ROLLBACK);
         assertThat(models.promotion(rollbackId).lambdaVersion()).isEqualTo(14);
-        assertThat(champion()).isEqualTo("2");
-        assertThat(models.detail("3").rollbackTarget()).isTrue();
+        assertThat(champion()).isEqualTo("v2");
+        assertThat(models.detail("v3").rollbackTarget()).isTrue();
 
         assertThat(audit.audit(AuditFilter.all(), new Pageable(0, 100, "at,desc")).items())
                 .extracting(AuditEntry::action)
@@ -207,7 +207,7 @@ class FakeScenarioTest {
 
     @Test
     void rollbackToTheOldestModelFailsAndLeavesTheChampion() {
-        long rollbackId = models.rollback("1", UUID.randomUUID());
+        long rollbackId = models.rollback("v1", UUID.randomUUID());
 
         var seen = pollPromotion(rollbackId);
 
@@ -217,8 +217,8 @@ class FakeScenarioTest {
         assertThat(failed.error()).hasValueSatisfying(e -> assertThat(e).contains("Test dymny", "11"));
         assertThat(failed.lambdaVersion()).isNull();
         assertThat(failed.finishedAt()).isPresent();
-        assertThat(champion()).isEqualTo("2");
-        assertThat(models.detail("1").rollbackTarget()).as("po błędzie można spróbować ponownie").isTrue();
+        assertThat(champion()).isEqualTo("v2");
+        assertThat(models.detail("v1").rollbackTarget()).as("po błędzie można spróbować ponownie").isTrue();
         assertThat(audit.audit(AuditFilter.all(), new Pageable(0, 1, "at,desc")).items())
                 .extracting(AuditEntry::action).containsExactly("MODEL_ROLLBACK_FAILED");
     }
@@ -226,14 +226,14 @@ class FakeScenarioTest {
     @Test
     void failedPromotionReturnsTheRunToDecision() {
         long runId = runToDecision();
-        state.model("3").smokeTestFailure = "Test dymny wersji Lambdy 15 nie przeszedł: oczekiwano modelu v3.";
+        state.model("v3").smokeTestFailure = "Test dymny wersji Lambdy 15 nie przeszedł: oczekiwano modelu v3.";
 
-        long promotionId = models.promote("3", "2", "3", UUID.randomUUID());
+        long promotionId = models.promote("v3", "v2", "v3", UUID.randomUUID());
 
         assertThat(pollPromotion(promotionId).getLast().status()).isEqualTo(PromotionStatus.FAILED);
-        assertThat(champion()).isEqualTo("2");
+        assertThat(champion()).isEqualTo("v2");
         assertThat(runs.status(runId, 0).orElseThrow().status()).isEqualTo(RunStatus.AWAITING_DECISION);
-        assertThat(models.detail("3").promotable()).as("decyzję można podjąć ponownie").isTrue();
+        assertThat(models.detail("v3").promotable()).as("decyzję można podjąć ponownie").isTrue();
         assertThat(audit.audit(AuditFilter.all(), new Pageable(0, 1, "at,desc")).items())
                 .extracting(AuditEntry::action).containsExactly("MODEL_PROMOTION_FAILED");
     }
@@ -243,12 +243,12 @@ class FakeScenarioTest {
         long runId = runToDecision();
         UUID key = UUID.randomUUID();
 
-        models.reject("3", "gorszy w domenie blog", key);
-        models.reject("3", "gorszy w domenie blog", key);
+        models.reject("v3", "gorszy w domenie blog", key);
+        models.reject("v3", "gorszy w domenie blog", key);
 
-        assertThat(models.detail("3").model().status()).isEqualTo(ModelStatus.REJECTED);
+        assertThat(models.detail("v3").model().status()).isEqualTo(ModelStatus.REJECTED);
         assertThat(runs.status(runId, 0).orElseThrow().status()).isEqualTo(RunStatus.REJECTED);
-        assertThat(champion()).isEqualTo("2");
+        assertThat(champion()).isEqualTo("v2");
         assertThat(runs.newRunForm().canStart()).isTrue();
     }
 

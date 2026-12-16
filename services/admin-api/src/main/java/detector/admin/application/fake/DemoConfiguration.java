@@ -47,7 +47,7 @@ class DemoConfiguration {
         return () -> {
             synchronized (state) {
                 return state.champion().map(m -> new RecordedChampion(String.valueOf(m.lambdaVersion),
-                        "s3://example-demo-artifacts/models/v" + m.version + "/"));
+                        "s3://example-demo-artifacts/models/" + m.version + "/"));
             }
         };
     }

@@ -18,6 +18,7 @@ import detector.admin.application.view.RunStep;
 import detector.admin.application.view.StepCode;
 import detector.admin.application.view.StepState;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -152,14 +153,24 @@ final class FakeRunPort implements RunPort {
 
     private void createChallenger(FakeRun run) {
         String champion = state.champion().map(m -> m.version).orElse(null);
-        String version = String.valueOf(state.models.keySet().stream().mapToInt(Integer::parseInt).max().orElse(0)
-                + 1);
+        String version = nextVersion(state.models.keySet());
         var model = new FakeModel(version, ModelStatus.CHALLENGER, state.now(), run.id,
                 FakeDemoData.report(champion, version, true));
         model.rocAuc = 0.934;
         model.fprAtAiMin = 0.041;
         state.models.put(version, model);
         state.audit("MODEL_REGISTERED", "model:" + version, "z uruchomienia #" + run.id);
+    }
+
+    /**
+     * Kolejna wersja w formacie rejestru ({@code ^v[1-9][0-9]*(\.[1-9][0-9]*)?$}, schemat R02): nowy model z
+     * uruchomienia dostaje następny numer główny, np. po {@code v2} i {@code v1.1} — {@code v3}.
+     */
+    static String nextVersion(Collection<String> versions) {
+        int major = versions.stream()
+                .mapToInt(v -> Integer.parseInt(v.substring(1).split("\\.", 2)[0]))
+                .max().orElse(0);
+        return "v" + (major + 1);
     }
 
     RunStatusView view(FakeRun run) {
