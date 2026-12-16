@@ -103,7 +103,7 @@
         @endif
     </section>
 
-    <section class="panel md:col-span-2" aria-labelledby="recent-title">
+    <section class="panel md:col-span-2" id="recent" aria-labelledby="recent-title" tabindex="0">
         <div class="panel__header"><span class="panel__label">${layout.t("overview.recent.label")}</span></div>
         <h2 class="section-title" id="recent-title">${layout.t("overview.recent.title")}</h2>
         @if(overview.recent().isEmpty())

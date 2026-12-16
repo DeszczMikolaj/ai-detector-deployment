@@ -28,7 +28,7 @@
         </div>
     </form>
 
-    <div class="panel" aria-live="polite">
+    <div class="panel" role="region" aria-label="${layout.t("audit.title")}" aria-live="polite" tabindex="0">
         @if(audit.error("page") != null)
         <p class="field__error"><span aria-hidden="true">✗ </span>${audit.error("page")}</p>
         @endif
