@@ -1,0 +1,151 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:tai-detektor:contracts:pipeline:job-event:v1",
+  "title": "Zdarzenie postępu workera (job-event.v1)",
+  "description": "Wiadomość workera w kolejce SQS job-events (ADR-0013). Ta sama kolejka niesie zdarzenia \"Batch Job State Change\" z EventBridge (pole source = \"aws.batch\"); te mają format AWS i nie podlegają temu schematowi. Zdarzenie workera jest informacyjne: koniec etapu wyznacza SUCCEEDED z Batch i plik step-result w S3. Producent: worker. Konsument: admin-api (event-consumers).",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "event_id",
+    "source",
+    "run_id",
+    "step",
+    "aws_job_id",
+    "attempt",
+    "type",
+    "emitted_at"
+  ],
+  "properties": {
+    "schema_version": {
+      "$ref": "#/$defs/schemaVersion"
+    },
+    "event_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "description": "UUID nadany przez workera; klucz deduplikacji ml.job_event.event_id."
+    },
+    "source": {
+      "const": "worker",
+      "description": "Odróżnia zdarzenie workera od zdarzenia Batch (source = aws.batch)."
+    },
+    "run_id": {
+      "$ref": "#/$defs/runId"
+    },
+    "step": {
+      "$ref": "#/$defs/stepCode"
+    },
+    "aws_job_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "AWS_BATCH_JOB_ID; dla dziecka array joba z sufiksem :indeks."
+    },
+    "chunk_index": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "attempt": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "AWS_BATCH_JOB_ATTEMPT; zdarzenia starszej próby nie cofają stanu."
+    },
+    "type": {
+      "enum": [
+        "step_started",
+        "progress",
+        "step_finished",
+        "step_failed"
+      ]
+    },
+    "emitted_at": {
+      "$ref": "#/$defs/timestamp"
+    },
+    "done": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "total": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "error_code": {
+      "$ref": "#/$defs/errorCode"
+    },
+    "result_uri": {
+      "$ref": "#/$defs/s3Uri",
+      "description": "step_finished: plik step-result; wyniki tylko jako URI w S3."
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "progress"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "required": [
+          "done",
+          "total"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "step_failed"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "then": {
+        "required": [
+          "error_code"
+        ]
+      }
+    }
+  ],
+  "$defs": {
+    "errorCode": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]*$",
+      "description": "Kod błędu z listy w contracts/pipeline/README.md. Zbiór jest otwarty: nowy kod to zmiana addytywna 1.x."
+    },
+    "runId": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "ml.pipeline_run.id"
+    },
+    "s3Uri": {
+      "type": "string",
+      "pattern": "^s3://[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]/[^\\s]+$"
+    },
+    "schemaVersion": {
+      "type": "string",
+      "pattern": "^1\\.(0|[1-9][0-9]*)$",
+      "description": "Pełna wersja kontraktu 1.x; wersja główna jest w nazwie pliku."
+    },
+    "stepCode": {
+      "enum": [
+        "VALIDATE",
+        "GENERATE",
+        "EXTRACT",
+        "TRAIN",
+        "EVALUATE"
+      ],
+      "description": "Etap w AWS Batch (StepCode bez DECIDE, który nie jest jobem)."
+    },
+    "timestamp": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?Z$",
+      "description": "RFC 3339 w UTC (z literą Z)."
+    }
+  }
+}

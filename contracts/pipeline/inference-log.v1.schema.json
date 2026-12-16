@@ -1,0 +1,295 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:tai-detektor:contracts:pipeline:inference-log:v1",
+  "title": "Wpis logu ocen (inference-log.v1)",
+  "description": "Wiadomość usługi oceny w kolejce SQS inference-log, jedna na ocenę albo odrzucenie tekstu klienta (etap IV, podrozdz. 6.1, krok 8; tab. 24; U-15). Bez surowego tekstu (ADR-0006, WN-10). Wszystkie pola są zawsze obecne: przy ocenie error_code = null, przy odrzuceniu pola wyniku = null, a listy są puste. Konsument zapisuje wiadomość do obs.inference_log; duplikaty z SQS odrzuca klucz (created_at, request_id). Producent: usługa oceny (M04). Konsument: admin-api (R07).",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "request_id",
+    "created_at",
+    "model_version",
+    "feature_schema_version",
+    "text_sha256",
+    "char_count",
+    "token_count",
+    "error_code",
+    "ai_probability",
+    "logit",
+    "category",
+    "out_of_distribution",
+    "ood_features",
+    "top_features",
+    "features",
+    "window_count",
+    "mixed_content_flag",
+    "cold_start",
+    "processing_ms"
+  ],
+  "properties": {
+    "schema_version": {
+      "$ref": "#/$defs/schemaVersion"
+    },
+    "request_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "description": "X-Request-Id, ten sam co request_id w odpowiedzi API (evaluate-response.v1)."
+    },
+    "created_at": {
+      "$ref": "#/$defs/timestamp",
+      "description": "Czas przyjęcia zapytania przez usługę; klucz partycji obs.inference_log. received_at nadaje konsument."
+    },
+    "model_version": {
+      "$ref": "#/$defs/modelVersion",
+      "description": "Model wersji Lambdy, która obsłużyła zapytanie, także przy odrzuceniu."
+    },
+    "feature_schema_version": {
+      "$ref": "#/$defs/featureSchemaVersion"
+    },
+    "text_sha256": {
+      "$ref": "#/$defs/sha256",
+      "description": "SHA-256 tekstu znormalizowanego według contracts/text/normalization.v1.md, jak core.sample.text_sha256."
+    },
+    "char_count": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Liczba punktów kodowych tekstu znormalizowanego. Tekst pusty po normalizacji nie trafia do logu (EMPTY_AFTER_NORMALIZATION: nie ma hasha)."
+    },
+    "token_count": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "description": "Tokeny z tokenizatora (packages/features). null tylko przy TEXT_TOO_LONG: limit długości jest sprawdzany przed tokenizacją."
+    },
+    "error_code": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/errorCode"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "null przy ocenie. Przy odrzuceniu kod z kontraktu usługi oceny 1.1: TEXT_TOO_LONG, TEXT_TOO_SHORT albo TEXT_NOT_POLISH (contracts/pipeline/README.md)."
+    },
+    "ai_probability": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/probability"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "logit": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "category": {
+      "enum": [
+        "human_style",
+        "ambiguous",
+        "ai_style",
+        null
+      ],
+      "description": "Kategoria z progów artefaktu, jak document.category w evaluate-response.v1."
+    },
+    "out_of_distribution": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "ood_features": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/featureName"
+      },
+      "description": "Nazwy cech z document.ood_features odpowiedzi API (D4: nazwy zamiast wartości)."
+    },
+    "top_features": {
+      "type": "array",
+      "maxItems": 5,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/featureName"
+      },
+      "description": "Nazwy cech z explanation.top_features odpowiedzi API, w tej samej kolejności (ADR-0016)."
+    },
+    "features": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "minItems": 1,
+      "items": {
+        "type": "number"
+      },
+      "description": "Wektor cech w kolejności FEATURE_NAMES wersji feature_schema_version; w trybie windows średnia ważona okien."
+    },
+    "window_count": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1,
+      "description": "1 w trybie whole, liczba okien w trybie windows."
+    },
+    "mixed_content_flag": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "cold_start": {
+      "type": "boolean"
+    },
+    "processing_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "timing.processing_ms odpowiedzi API zaokrąglone do milisekund (kolumna integer)."
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "error_code": {
+            "type": "null"
+          }
+        }
+      },
+      "then": {
+        "description": "Ocena: komplet pól wyniku (ograniczenie inference_log_outcome w V7).",
+        "properties": {
+          "token_count": {
+            "type": "integer"
+          },
+          "ai_probability": {
+            "type": "number"
+          },
+          "logit": {
+            "type": "number"
+          },
+          "category": {
+            "type": "string"
+          },
+          "out_of_distribution": {
+            "type": "boolean"
+          },
+          "top_features": {
+            "minItems": 1
+          },
+          "features": {
+            "type": "array"
+          },
+          "window_count": {
+            "type": "integer"
+          },
+          "mixed_content_flag": {
+            "type": "boolean"
+          }
+        }
+      },
+      "else": {
+        "description": "Odrzucenie: brak wyniku.",
+        "properties": {
+          "ai_probability": {
+            "type": "null"
+          },
+          "logit": {
+            "type": "null"
+          },
+          "category": {
+            "type": "null"
+          },
+          "out_of_distribution": {
+            "type": "null"
+          },
+          "ood_features": {
+            "maxItems": 0
+          },
+          "top_features": {
+            "maxItems": 0
+          },
+          "features": {
+            "type": "null"
+          },
+          "window_count": {
+            "type": "null"
+          },
+          "mixed_content_flag": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "error_code": {
+            "const": "TEXT_TOO_LONG"
+          }
+        },
+        "required": [
+          "error_code"
+        ]
+      },
+      "then": {
+        "properties": {
+          "token_count": {
+            "type": "null"
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "errorCode": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]*$",
+      "description": "Kod błędu z listy w contracts/pipeline/README.md. Zbiór jest otwarty: nowy kod to zmiana addytywna 1.x."
+    },
+    "featureName": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_]*$",
+      "description": "Nazwa z FEATURE_NAMES wersji feature_schema_version (packages/features)."
+    },
+    "featureSchemaVersion": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "description": "core.feature_schema.version, np. \"2\"."
+    },
+    "modelVersion": {
+      "type": "string",
+      "pattern": "^v[1-9][0-9]*(\\.[1-9][0-9]*)?$",
+      "description": "ml.model_registry.model_version, np. v1.1, v7."
+    },
+    "probability": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "schemaVersion": {
+      "type": "string",
+      "pattern": "^1\\.(0|[1-9][0-9]*)$",
+      "description": "Pełna wersja kontraktu 1.x; wersja główna jest w nazwie pliku."
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256, 64 znaki szesnastkowe małymi literami."
+    },
+    "timestamp": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?Z$",
+      "description": "RFC 3339 w UTC (z literą Z)."
+    }
+  }
+}
