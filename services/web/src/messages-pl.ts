@@ -19,12 +19,14 @@ export const messages = {
     },
     footer: "Wynik to ocena stylu tekstu, nie dowód autorstwa.",
     requestIdLabel: "Identyfikator zgłoszenia",
+    newTab: "(otwiera się w nowej karcie)",
   },
   home: {
     title: "Ocena stylu tekstu",
     lead: "Wklej tekst po polsku. Model oceni, czy jego styl jest bardziej podobny do tekstów pisanych przez ludzi, czy generowanych przez AI.",
     textLabel: "Tekst do oceny",
     textHint: "Do 20 000 znaków. Tekst nie jest zapisywany ani logowany.",
+    privacyLink: "Jak chronimy tekst",
     submit: "Oceń styl tekstu",
     pending: "Trwa ocena tekstu.",
     coldStart: "Model się uruchamia. Pierwsza ocena po przerwie może potrwać do 30 sekund.",
@@ -52,6 +54,17 @@ export const messages = {
       windows: "Długi tekst oceniony we fragmentach; wynik to średnia ocen fragmentów.",
     },
     disclaimer: "To ocena stylu tekstu, nie dowód autorstwa. Nie używaj jej jako jedynej podstawy decyzji.",
+    // Links to the terms on /methodology (WF-C-13); they open a new tab, so the result stays.
+    links: {
+      categories: "Co znaczą kategorie",
+      scale: "Jak czytać skalę i progi",
+      modelScore: "Prawdopodobieństwo czy wynik modelu",
+      features: "Jak czytać wpływ cech",
+      ood: "Co znaczy „tekst nietypowy”",
+      windows: "Jak oceniane są długie teksty",
+      limits: "Ograniczenia oceny",
+      coldStart: "Dlaczego pierwsza ocena trwa dłużej",
+    },
     // U-19: without calibration the number is a model score, not a probability.
     score: {
       calibratedLabel: "Prawdopodobieństwo stylu AI",
@@ -146,22 +159,162 @@ export const messages = {
         "Długi tekst oceniono we fragmentach po 300 tokenów. Wartości cech i percentyle są średnimi fragmentów ważonymi liczbą tokenów.",
     },
   },
+  info: {
+    toc: "Na tej stronie",
+  },
+  // Static pages (etap IV, tab. 10). Section ids are the anchors the result links to
+  // (WF-C-13); they live in src/views/anchors.ts and a test checks that each one exists.
   methodology: {
     title: "Jak działa ocena",
-    paragraphs: [
-      "Model nie czyta tekstu tak jak człowiek. Liczy cechy stylu: długość zdań i słów, bogactwo słownictwa, częstość części mowy, interpunkcję i rytm tekstu.",
-      "Na podstawie tych cech klasyfikator (XGBoost) zwraca prawdopodobieństwo, że styl tekstu jest typowy dla tekstów generowanych przez AI. Model uczono na tekstach po polsku pisanych przez ludzi i generowanych przez modele językowe.",
-      "Wynik opisuje styl, a nie autora. Tekst napisany przez człowieka może mieć styl typowy dla AI i odwrotnie, zwłaszcza gdy jest krótki, szablonowy albo poprawiony narzędziem do redakcji.",
-      "Dlatego wyniku nie należy używać jako jedynej podstawy decyzji o czyimś autorstwie.",
+    lead: "Ta strona wyjaśnia pojęcia, które widzisz w wyniku oceny. Wynik zawsze opisuje styl tekstu, nie jego autora.",
+    sections: [
+      {
+        id: "co-ocenia-model",
+        title: "Co ocenia model",
+        paragraphs: [
+          "Model nie czyta tekstu tak jak człowiek. Liczy 38 cech stylu: między innymi długość zdań i słów, bogactwo słownictwa, częstość części mowy, interpunkcję i rytm tekstu.",
+          "Na podstawie tych cech klasyfikator (XGBoost) zwraca liczbę od 0 do 1. Im jest wyższa, tym styl tekstu jest bliższy tekstom generowanym przez AI. Model uczono na tekstach po polsku pisanych przez ludzi i generowanych przez modele językowe.",
+        ],
+      },
+      {
+        id: "kategorie",
+        title: "Kategorie stylu",
+        paragraphs: [
+          "○ Styl typowy dla tekstów pisanych przez ludzi. ? Styl niejednoznaczny: wynik leży między progami i model nie wskazuje żadnej strony. ● Styl typowy dla tekstów generowanych przez AI.",
+          "Kategorię wyznacza usługa oceny na podstawie progów danej wersji modelu. Strona tylko ją pokazuje, symbolem i tekstem, nie samym kolorem.",
+        ],
+      },
+      {
+        id: "skala",
+        title: "Skala i progi",
+        paragraphs: [
+          "Wynik leży na skali od 0 do 1. Dwa progi dzielą skalę na trzy strefy: styl ludzki, niejednoznaczny i styl AI. Znacznik na skali pokazuje wynik ocenianego tekstu.",
+          "Progi dobiera zespół przy trenowaniu każdej wersji modelu, dlatego mogą się różnić między wersjami. Wartości progów i zasadę ich doboru podaje sekcja „Szczegóły techniczne” wyniku.",
+        ],
+      },
+      {
+        id: "wynik-modelu",
+        title: "Prawdopodobieństwo czy wynik modelu",
+        paragraphs: [
+          "Gdy model jest skalibrowany, liczba jest prawdopodobieństwem stylu AI (P(AI)): wśród tekstów z wynikiem 0,8 około 80 % ma styl typowy dla AI.",
+          "Gdy model nie jest skalibrowany, strona pisze „wynik modelu”. Taka liczba porządkuje teksty od stylu ludzkiego do stylu AI, ale nie jest prawdopodobieństwem. Wartości bardzo bliskie 0 i 1 strona pokazuje jako „< 0,01” i „> 0,99”.",
+        ],
+      },
+      {
+        id: "cechy",
+        title: "Cechy, które najmocniej wpłynęły na wynik",
+        paragraphs: [
+          "Wynik pokazuje pięć cech o największym wkładzie w ocenę tego tekstu. Wkład liczy metoda SHAP: o ile dana cecha przesunęła wynik w stronę stylu AI albo stylu ludzkiego.",
+          "Siła wpływu („słabo”, „umiarkowanie”, „silnie”) opisuje wielkość wkładu. Percentyl porównuje wartość cechy z tekstami, na których uczono model: 90. percentyl znaczy, że 90 % tych tekstów miało niższą wartość.",
+          "Cecha nie jest „dobra” ani „zła”. Ta sama wartość może przemawiać za AI w jednym tekście i za człowiekiem w innym, bo model łączy cechy ze sobą.",
+        ],
+      },
+      {
+        id: "tekst-nietypowy",
+        title: "Tekst nietypowy",
+        paragraphs: [
+          "Model zna typowe zakresy cech z tekstów treningowych (od 1. do 99. percentyla). Gdy kilka cech tekstu wykracza poza te zakresy, usługa oznacza tekst jako nietypowy, a strona wymienia te cechy.",
+          "Taki wynik może być mniej pewny: model ocenia tekst inny niż te, na których się uczył, na przykład wiersz, listę, kod albo tekst z wieloma liczbami.",
+        ],
+      },
+      {
+        id: "fragmenty",
+        title: "Długie teksty",
+        paragraphs: [
+          "Długi tekst usługa dzieli na fragmenty po 300 tokenów i ocenia każdy z nich. Wynik całego tekstu to średnia ocen fragmentów, a wartości cech i percentyle są średnimi ważonymi liczbą tokenów.",
+        ],
+      },
+      {
+        id: "zimny-start",
+        title: "Dlaczego pierwsza ocena trwa dłużej",
+        paragraphs: [
+          "Po dłuższej przerwie model jest uśpiony, żeby nie generować kosztów. Pierwsza ocena musi go uruchomić i może potrwać do 30 sekund; kolejne trwają zwykle poniżej sekundy.",
+          "Jeśli odpowiedź nie przyjdzie w 28 sekund, strona przerywa oczekiwanie i proponuje ponowienie. Tekst zostaje w formularzu.",
+        ],
+      },
+      {
+        id: "ograniczenia",
+        title: "Ograniczenia",
+        paragraphs: [
+          "Model ocenia tylko teksty po polsku, od około 300 tokenów (ok. 250 słów) do 20 000 znaków.",
+          "Wynik opisuje styl, a nie autora. Tekst napisany przez człowieka może mieć styl typowy dla AI i odwrotnie, zwłaszcza gdy jest krótki, szablonowy albo poprawiony narzędziem do redakcji.",
+          "Dlatego wyniku nie należy używać jako jedynej podstawy decyzji o czyimś autorstwie.",
+        ],
+      },
     ],
+    glossary: {
+      title: "Słownik cech",
+      lead: "Wszystkie cechy stylu, których używa model (schemat cech w wersji 2). Nazwa techniczna jest podana w nawiasie.",
+    },
   },
   privacy: {
     title: "Prywatność",
-    paragraphs: [
-      "Tekst, który wklejasz, jest wysyłany wyłącznie do usługi oceny i nie jest zapisywany. Nie trafia do logów, adresów URL ani pamięci podręcznej.",
-      "Logi zawierają tylko dane techniczne: identyfikator zgłoszenia, czas odpowiedzi, kod odpowiedzi oraz skrót i długość tekstu po stronie usługi oceny.",
-      "Strona nie używa ciasteczek, localStorage ani skryptów firm trzecich.",
-      "Adres IP jest używany tylko do limitu 10 ocen na minutę i nie jest zapisywany w logach.",
+    lead: "Informacja o przetwarzaniu danych osobowych zgodnie z art. 13 RODO. Panel nie zapisuje tekstu, który oceniasz.",
+    sections: [
+      {
+        id: "administrator",
+        title: "Administrator danych",
+        paragraphs: [
+          "Administratorem danych jest zespół projektu TAI-DETEKTOR, studenckiego projektu wdrożeniowego systemu oceny stylu tekstów.",
+          "Dane kontaktowe administratora zostaną podane na tej stronie przed udostępnieniem panelu poza zespołem projektu. Administrator nie wyznaczył inspektora ochrony danych.",
+        ],
+      },
+      {
+        id: "dane",
+        title: "Jakie dane przetwarzamy",
+        paragraphs: [
+          "Tekst, który wklejasz do oceny. Jeśli zawiera dane osobowe, przetwarzamy je tylko na czas oceny.",
+          "Adres IP: tylko do limitu 10 ocen na minutę. Nie zapisujemy go w logach.",
+          "Dane techniczne zgłoszenia: identyfikator zgłoszenia, czas i kod odpowiedzi, długość tekstu. Usługa oceny zapisuje też skrót tekstu (SHA-256), wartości cech i wynik, bez treści tekstu.",
+        ],
+      },
+      {
+        id: "cele",
+        title: "Cele i podstawa prawna",
+        paragraphs: [
+          "Ocena tekstu, o którą prosisz, ochrona usługi przed nadużyciami (limit ocen) oraz monitorowanie jakości modelu na danych technicznych, bez treści tekstu.",
+          "Podstawą jest prawnie uzasadniony interes administratora (art. 6 ust. 1 lit. f RODO): udostępnienie usługi, jej bezpieczeństwo i jakość.",
+        ],
+      },
+      {
+        id: "odbiorcy",
+        title: "Odbiorcy danych",
+        paragraphs: [
+          "Cloudflare, Inc.: hosting panelu i limit ocen. Cloudflare jako dostawca może przetwarzać adres IP zgodnie ze swoimi zasadami.",
+          "Amazon Web Services: usługa oceny w regionie Unii Europejskiej (Sztokholm, eu-north-1).",
+          "Cloudflare działa w sieci globalnej, także poza Europejskim Obszarem Gospodarczym. Przekazanie danych odbywa się na podstawie standardowych klauzul umownych albo Ram ochrony danych UE–USA.",
+        ],
+      },
+      {
+        id: "okres",
+        title: "Jak długo przechowujemy dane",
+        paragraphs: [
+          "Tekst: tylko w pamięci, na czas oceny (zwykle poniżej sekundy, najwyżej 28 sekund). Nie trafia do logów, adresów URL, pamięci podręcznej, ciasteczek ani localStorage.",
+          "Adres IP: tylko w liczniku limitu, przez 60 sekund.",
+          "Logi panelu (bez tekstu i bez adresu IP): do 7 dni. Logi usługi oceny: 14 dni. Dane techniczne do monitorowania modelu (skrót, cechy, wynik): do 90 dni.",
+        ],
+      },
+      {
+        id: "prawa",
+        title: "Twoje prawa",
+        paragraphs: [
+          "Masz prawo dostępu do danych, ich sprostowania, usunięcia i ograniczenia przetwarzania oraz prawo sprzeciwu wobec przetwarzania (art. 15–18 i 21 RODO). Ponieważ nie zapisujemy tekstu ani adresu IP, zwykle nie będziemy mogli wskazać Twoich danych (art. 11 RODO); pomoże identyfikator zgłoszenia.",
+          "Masz prawo wnieść skargę do Prezesa Urzędu Ochrony Danych Osobowych (ul. Stawki 2, 00-193 Warszawa).",
+        ],
+      },
+      {
+        id: "dobrowolnosc",
+        title: "Dobrowolność i decyzje automatyczne",
+        paragraphs: [
+          "Podanie tekstu jest dobrowolne, ale bez niego ocena nie jest możliwa.",
+          "Ocena jest automatyczna, ale nie jest decyzją wywołującą wobec Ciebie skutki prawne (art. 22 RODO) i nie służy profilowaniu osób.",
+        ],
+      },
+      {
+        id: "ciasteczka",
+        title: "Ciasteczka i skrypty",
+        paragraphs: ["Strona nie używa ciasteczek, localStorage ani skryptów firm trzecich."],
+      },
     ],
   },
   errors: {
@@ -218,5 +371,10 @@ export const messages = {
       body: "Coś poszło nie tak po naszej stronie. Spróbuj ponownie za chwilę.",
     },
     backHome: "Wróć na stronę główną",
+    // UC-K4: what the user can do next, by status (src/views/error-action.ts).
+    actions: {
+      retry: "Spróbuj ponownie",
+      edit: "Popraw tekst",
+    },
   },
 } as const satisfies Record<string, unknown>;

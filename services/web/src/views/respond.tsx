@@ -29,7 +29,7 @@ export function respondEvaluation(c: Context<AppEnv>, status: ContentfulStatusCo
 }
 
 export function respondEvaluationError(c: Context<AppEnv>, status: ContentfulStatusCode, message: ErrorMessage, text: string) {
-  return respondEvaluation(c, status, <ErrorBox message={message} requestId={c.get("requestId")} />, text);
+  return respondEvaluation(c, status, <ErrorBox message={message} requestId={c.get("requestId")} status={status} />, text);
 }
 
 /** The text field of the form; parseBody caches, so calling it twice is cheap. */

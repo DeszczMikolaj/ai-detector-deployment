@@ -1,6 +1,7 @@
 import type { EvaluateResponse } from "../../evaluation/contract.ts";
 import { presentScore } from "../../evaluation/presenter.ts";
 import { messages } from "../../messages-pl.ts";
+import { TermLink } from "../TermLink.tsx";
 
 /**
  * Verdict: category label with its symbol (never colour alone), the score with its unit
@@ -20,17 +21,30 @@ export function VerdictBand({ response }: { response: EvaluateResponse }) {
         <strong data-category={response.document.category}>
           <span aria-hidden="true">{category.symbol} </span>
           {category.label}
-        </strong>
+        </strong>{" "}
+        <span class="text-help">
+          <TermLink to="categories">{m.links.categories}</TermLink>
+        </span>
       </p>
       <p data-score>
         <span class="text-help">{score.label}: </span>
         <strong class="font-mono">{score.value}</strong>
         {score.unit ? <span class="font-mono"> {score.unit}</span> : null}
       </p>
-      {score.note ? <p class="text-help">{score.note}</p> : null}
+      {score.note ? (
+        <p class="text-help">
+          {score.note} <TermLink to="modelScore">{m.links.modelScore}</TermLink>
+        </p>
+      ) : null}
       <p>
         <span class="text-help">{m.modeLabel}: </span>
         {m.modes[response.document.mode]}
+        {response.document.mode === "windows" ? (
+          <>
+            {" "}
+            <TermLink to="windows">{m.links.windows}</TermLink>
+          </>
+        ) : null}
       </p>
     </div>
   );
