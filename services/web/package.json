@@ -16,7 +16,8 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "check:budget": "node ../../packages/worker-shared/scripts/check-budget.mjs public",
-    "check": "npm run assets && npm run typecheck && npm run lint && npm run test:coverage && npm run check:budget",
+    "check:placeholders": "node scripts/check-placeholders.mjs",
+    "check": "npm run assets && npm run typecheck && npm run lint && npm run test:coverage && npm run check:budget && npm run check:placeholders",
     "client": "esbuild src/client/progressive.ts --bundle --format=iife --minify --target=es2022 --legal-comments=none --outfile=.build/progressive.js",
     "test:e2e": "npm run assets && playwright test"
   },

@@ -91,6 +91,10 @@ jobs:
       - name: Budżet JS/CSS (≤ 25 KB gzip)
         run: npm run check:budget
 
+      # Tylko ostrzeżenie (::warning::): nie blokuje wdrożenia (decyzja S3, 16.12.2026).
+      - name: Treści do uzupełnienia przez zespół
+        run: npm run check:placeholders
+
       # Bez poświadczeń: tylko bundlowanie. Limit planu darmowego to 3 MB po kompresji.
       - name: Rozmiar paczki Workera
         run: |

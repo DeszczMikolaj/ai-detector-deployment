@@ -62,6 +62,7 @@ Budżet CPU: walidacja i render największej fikstury zajmują ≤ 5 ms (darmowy
   - 429 (limit Workera i bramy API), 502, 503, 504: przycisk „Spróbuj ponownie”. Stoi poza formularzem i wysyła go przez atrybut `form="evaluate-form"`, więc działa bez JS (zwykły POST) i z htmx (to samo `hx-post`);
   - 504: dodatkowo link do wyjaśnienia zimnego startu.
 - Wynik linkuje do pojęć na `/methodology` (WF-C-13). Linki otwierają nową kartę, bo wynik nie ma adresu URL i po przejściu na inną stronę by zniknął. Kotwice są w `src/views/anchors.ts`; `test/info.test.tsx` sprawdza, że każda istnieje na stronie i że identyfikatory są unikalne.
+- Kontakt administratora na `/privacy` ma znacznik `[DO UZUPEŁNIENIA PRZEZ ZESPÓŁ]` (decyzja S3). `npm run check:placeholders` zgłasza go w CI jako `::warning::`, bez blokowania wdrożenia; dane trzeba wpisać w `messages-pl.ts` przed Z07.
 - Teksty obu stron są w `messages-pl.ts` (sekcje z `id`), wspólny widok to `InfoPage` (`src/views/info.tsx`).
 - Przykładowe teksty (WF-C-15, Could) są na liście cięć i jeszcze ich nie ma.
 
