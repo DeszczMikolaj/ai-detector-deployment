@@ -14,9 +14,11 @@
 /*
  * Reflow (WCAG 1.4.10): on narrow screens a data table scrolls inside its panel instead of
  * widening the whole page. Admin only: client panels place scale labels outside the box.
+ * position: relative keeps absolutely positioned .sr-only texts inside the scroll area.
  */
 @layer components {
   .panel {
+    position: relative;
     min-width: 0;
     overflow-x: auto;
   }
