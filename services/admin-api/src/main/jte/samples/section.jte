@@ -71,7 +71,7 @@
     @endif
     @endif
 
-    <div class="panel grid gap-4">
+    <div class="panel grid grid-cols-1 gap-4">
         @if(samples.page() == null)
         @for(var e : samples.errors().entrySet())
         @if(!e.getKey().equals("domain"))
@@ -83,7 +83,7 @@
         <p class="text-help">${layout.t("samples.none")}</p>
         @else
         !{var p = samples.page();}
-        <form id="samples-bulk" class="grid gap-4" method="post" action="/admin/samples/bulk" hx-post="/admin/samples/bulk"
+        <form id="samples-bulk" class="grid grid-cols-1 gap-4" method="post" action="/admin/samples/bulk" hx-post="/admin/samples/bulk"
               hx-disabled-elt="find button[type=submit]">
             @if(layout.csrf().isPresent())
             <input type="hidden" name="${layout.csrf().get().parameterName()}" value="${layout.csrf().get().token()}">
@@ -144,7 +144,7 @@
                 @endfor
                 </tbody>
             </table>
-            <fieldset class="grid gap-4 md:grid-cols-4 md:items-end">
+            <fieldset class="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-4 md:items-end">
                 <legend class="section-title">${layout.t("samples.bulk.title")}</legend>
                 <div class="field">
                     <label class="field__label" for="samples-bulk-action">${layout.t("samples.bulk.action")}</label>
