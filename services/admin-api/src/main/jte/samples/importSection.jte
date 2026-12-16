@@ -29,7 +29,7 @@
 
     @if(importView.report() != null)
     !{var r = importView.report();}
-    <div class="panel grid gap-4" aria-labelledby="sample-import-report-title">
+    <div class="panel grid grid-cols-1 gap-4" role="region" aria-labelledby="sample-import-report-title" tabindex="0">
         <h2 class="section-title" id="sample-import-report-title">${layout.t("samples.import.report", r.filename())}</h2>
         <p role="status">${layout.t("samples.import.summary", integer(r.records()), integer(r.createdIds().size()), integer(r.issues().size()))}</p>
         @if(!r.createdIds().isEmpty())
