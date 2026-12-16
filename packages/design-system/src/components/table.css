@@ -21,6 +21,13 @@
     vertical-align: bottom;
   }
 
+  /* Row header: aligned and ruled like the cells of its row, not like a column header. */
+  .table tbody th {
+    @apply border-line-1;
+
+    vertical-align: top;
+  }
+
   .table td {
     @apply px-2 py-1 border-b border-line-1;
 

@@ -21,12 +21,12 @@
         <tr>
             <th scope="col">${layout.t("generators.col.model")}</th>
             <th scope="col">${layout.t("generators.col.quantization")}</th>
-            <th scope="col" class="num">${layout.t("generators.col.size")}</th>
+            <th scope="col" class="table__num">${layout.t("generators.col.size")}</th>
             <th scope="col">${layout.t("generators.col.sha256")}</th>
             <th scope="col">${layout.t("generators.col.license")}</th>
             <th scope="col">${layout.t("generators.col.revision")}</th>
             <th scope="col">${layout.t("generators.col.active")}</th>
-            <th scope="col" class="num">${layout.t("generators.col.samples")}</th>
+            <th scope="col" class="table__num">${layout.t("generators.col.samples")}</th>
         </tr>
         </thead>
         <tbody>
@@ -34,7 +34,7 @@
         <tr>
             <th scope="row"><code>${g.family()}-${g.version()}</code></th>
             <td><code>${g.quantization()}</code></td>
-            <td class="num">${bytes(g.sizeBytes())}</td>
+            <td class="table__num">${bytes(g.sizeBytes())}</td>
             <td><code title="${g.sha256()}">${hashPrefix(g.sha256())}</code>
                 <span class="sr-only">${layout.t("generators.sha256.full", g.sha256())}</span></td>
             <td>${g.license()}</td>
@@ -46,7 +46,7 @@
                 <span class="badge badge--neutral"><span class="badge__symbol" aria-hidden="true">○</span>${layout.t("generators.inactive")}</span>
                 @endif
             </td>
-            <td class="num">${integer(g.samplesGenerated())}</td>
+            <td class="table__num">${integer(g.samplesGenerated())}</td>
         </tr>
         @endfor
         </tbody>

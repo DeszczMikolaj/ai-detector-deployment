@@ -7,5 +7,7 @@
 !packages/design-system/scripts/tailwind.sh
 !packages/design-system/scripts/tailwind.sha256
 !packages/design-system/src
+!packages/design-system/fonts
 # Lokalna kopia CSS (scripts/sync-admin-css.sh) — w obrazie zawsze świeży build z etapu css.
 services/admin-api/src/main/resources/static/assets/admin.css
+services/admin-api/src/main/resources/static/assets/fonts
