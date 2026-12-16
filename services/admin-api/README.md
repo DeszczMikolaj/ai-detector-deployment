@@ -88,6 +88,16 @@ Przyjętej migracji nie edytujemy — zmiana to nowa migracja.
 promocja, jeden aktualny zbiór testowy (częściowe indeksy unikalne), długość i skończoność wektora cech, unikalny
 hash tekstu, spójność stanów końcowych. Każde ograniczenie ma test w `src/test/java/detector/admin/persistence/`.
 
+**Realizacje portów admin-ui (P09, `detector.admin.persistence.adminui`, `@Profile("!fake")`).**
+`ModelAdapter` (`ModelPort`): rejestr z okresami championa (z `ml.model_promotion`) i metrykami ostatniego raportu,
+raport z bazy (bramki z `evaluation_report.gates`, metryki i przekroje z `evaluation_metric`, zbiory z
+`dataset_snapshot`); polecenia w kolejności atrapy, wiersz `ml.model_promotion` w stanie `RUNNING` z kluczem
+idempotencji, wpis `core.audit_log` i zdarzenie `PromotionRequested` dla usługi promocji (R08). Krzywe kalibracji,
+macierze pomyłek i ważność cech są tylko w raporcie JSON w S3 — te sekcje raportu są puste do decyzji (czytanie S3 albo
+zapis w bazie). `CatalogAdapter` (`CatalogPort`): `ml.llm_catalog` z liczbą próbek z `core.sample_lineage`. Testy:
+abstrakcyjne `…PortContractTest` z P03 na Testcontainers (transakcja otwierana ręcznie — metody klasy bazowej nie
+dostają transakcji testu Springa) i testy mapowania.
+
 **Partycje logu ocen.** `obs.maintain_partitions(p_today, p_retention_days, p_months_ahead)` tworzy bieżący miesiąc
 i dwa kolejne oraz usuwa partycje w całości starsze niż 90 dni (D6). Granice partycji są w UTC. Wywołuje ją
 maintenance (R07) przy starcie i raz na dobę, po policzeniu agregatów tygodniowych; migracja V7 tworzy pierwsze
