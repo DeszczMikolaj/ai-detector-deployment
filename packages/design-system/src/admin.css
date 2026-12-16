@@ -10,3 +10,14 @@
 @import "./components/index.css";
 
 @source "../../../services/admin-api/src/main/jte";
+
+/*
+ * Reflow (WCAG 1.4.10): on narrow screens a data table scrolls inside its panel instead of
+ * widening the whole page. Admin only: client panels place scale labels outside the box.
+ */
+@layer components {
+  .panel {
+    min-width: 0;
+    overflow-x: auto;
+  }
+}

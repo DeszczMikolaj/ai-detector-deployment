@@ -18,6 +18,7 @@ on:
       - "services/generator/**"
       - "services/admin-api/**"
       - "packages/design-system/src/**"
+      - "packages/design-system/fonts/**"
       - "packages/design-system/scripts/tailwind.sh"
       - "packages/design-system/scripts/tailwind.sha256"
       - "packages/features/**"
@@ -282,7 +283,7 @@ jobs:
         run: |
           if [ "$EVENT" = "workflow_dispatch" ]; then
             build="$BUILD_INPUT"
-          elif git diff --quiet "$BEFORE" "$GITHUB_SHA" -- services/admin-api packages/design-system/src packages/design-system/scripts/tailwind.sh packages/design-system/scripts/tailwind.sha256 ':!services/admin-api/deploy'; then
+          elif git diff --quiet "$BEFORE" "$GITHUB_SHA" -- services/admin-api packages/design-system/src packages/design-system/fonts packages/design-system/scripts/tailwind.sh packages/design-system/scripts/tailwind.sha256 ':!services/admin-api/deploy'; then
             build=false
           else
             build=true

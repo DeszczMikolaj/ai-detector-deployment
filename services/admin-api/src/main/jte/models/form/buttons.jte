@@ -4,7 +4,7 @@
 @param ActionForm form
 @param boolean inDialog
 @param String primaryClass
-<div class="dialog__actions flex flex-wrap gap-2">
+<div class="dialog__actions flex-wrap px-0 pb-0">
     <button class="${primaryClass}" type="submit">${layout.t("action." + form.action() + ".submit", form.version())}</button>
     @if(inDialog)
     <%-- Przywrócenie nie ma pola do wypełnienia: fokus startuje na „Anuluj”, żeby Enter niczego nie przełączał. --%>
