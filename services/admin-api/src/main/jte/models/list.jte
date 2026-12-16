@@ -24,8 +24,8 @@
             <th scope="col">${layout.t("models.col.status")}</th>
             <th scope="col">${layout.t("models.col.created")}</th>
             <th scope="col">${layout.t("models.col.championPeriod")}</th>
-            <th scope="col" class="num">${layout.t("models.col.rocAuc")}</th>
-            <th scope="col" class="num">${layout.t("models.col.fpr")}</th>
+            <th scope="col" class="table__num">${layout.t("models.col.rocAuc")}</th>
+            <th scope="col" class="table__num">${layout.t("models.col.fpr")}</th>
             <th scope="col">${layout.t("models.col.features")}</th>
             <th scope="col">${layout.t("models.col.run")}</th>
         </tr>
@@ -44,8 +44,8 @@
                 —
                 @endif
             </td>
-            <td class="num">${decimal(m.rocAuc(), 3)}</td>
-            <td class="num">${decimal(m.fprAtAiMin(), 3)}</td>
+            <td class="table__num">${decimal(m.rocAuc(), 3)}</td>
+            <td class="table__num">${decimal(m.fprAtAiMin(), 3)}</td>
             <td><code>${m.featureSchemaVersion()}</code> · <code>${m.spacyModel()}</code></td>
             <td>@if(m.runId() != null)<span class="num">#${m.runId()}</span>@else—@endif</td>
         </tr>

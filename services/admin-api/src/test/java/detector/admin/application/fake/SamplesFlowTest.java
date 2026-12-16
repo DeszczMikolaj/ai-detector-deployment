@@ -7,6 +7,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import detector.admin.application.port.Upload;
+import jakarta.servlet.MultipartConfigElement;
 import java.nio.charset.StandardCharsets;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
@@ -38,6 +40,9 @@ class SamplesFlowTest {
 
     @Autowired
     MockMvc mvc;
+
+    @Autowired
+    MultipartConfigElement multipart;
 
     private Document html(RequestBuilder request, int status) throws Exception {
         return Jsoup.parse(mvc.perform(request).andExpect(status().is(status)).andReturn().getResponse()
@@ -153,6 +158,13 @@ class SamplesFlowTest {
         assertThat(done.select("[role=status]").text()).contains("Zatwierdzone: 1, pominięte: 1.");
         assertThat(done.select("#samples ul li").text()).contains("#1", "nie czeka już na decyzję");
         assertThat(done.select("#samples tbody tr")).as("kolejka czytana od nowa z filtrem").hasSize(1);
+    }
+
+    @Test
+    void uploadedFilesNeverReachTheTemporaryDirectory() {
+        assertThat((long) multipart.getFileSizeThreshold()).as("plik mieści się w progu pamięci")
+                .isGreaterThan(multipart.getMaxFileSize());
+        assertThat(multipart.getMaxFileSize()).isEqualTo(Upload.MAX_BYTES);
     }
 
     @Test

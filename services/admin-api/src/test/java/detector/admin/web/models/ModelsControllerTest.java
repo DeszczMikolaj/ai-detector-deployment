@@ -50,7 +50,7 @@ class ModelsControllerTest {
         assertThat(rows.get(1).select(".badge--ok").text()).isEqualTo("●Champion");
         assertThat(rows.get(1).text()).contains("nadal", "0,927", "#5");
         assertThat(rows.get(2).select(".badge--danger").text()).isEqualTo("✗Odrzucony");
-        assertThat(rows.get(2).select("td.num").eachText()).containsExactly("—", "—");
+        assertThat(rows.get(2).select("td.table__num").eachText()).containsExactly("—", "—");
         assertThat(rows.get(3).select(".badge--neutral").text()).isEqualTo("○Archiwalny");
         assertThat(doc.select("nav a[aria-current=page]").text()).isEqualTo("Modele");
     }
@@ -65,7 +65,7 @@ class ModelsControllerTest {
                 .startsWith("✓Bramki blokujące spełnione");
         var gate = doc.select("#gates tbody tr").first();
         assertThat(gate.select("th").text()).isEqualTo("G1 ROC-AUC nie gorsze");
-        assertThat(gate.select("td.num").eachText()).containsExactly("0,910", "0,930", "+0,020", "[+0,010; +0,030]");
+        assertThat(gate.select("td.table__num").eachText()).containsExactly("0,910", "0,930", "+0,020", "[+0,010; +0,030]");
         assertThat(gate.select(".badge--ok").text()).isEqualTo("✓Spełniona");
         assertThat(gate.text()).contains("blokująca");
         assertThat(doc.select("#slices-DOMAIN-title").text()).isEqualTo("Przekroje według domeny (ROC AUC)");

@@ -24,6 +24,8 @@ COPY services/admin-api/.mvn ./.mvn
 RUN ./mvnw -B -ntp dependency:go-offline
 COPY services/admin-api/src ./src
 COPY --from=css /w/admin.css ./src/main/resources/static/assets/admin.css
+# Fonty z własnego hosta (admin.css odwołuje się do ./fonts/*.woff2) razem z licencją OFL.
+COPY packages/design-system/fonts/*.woff2 packages/design-system/fonts/OFL.txt ./src/main/resources/static/assets/fonts/
 RUN ./mvnw -B -ntp -DskipTests package \
  && java -Djarmode=tools -jar target/admin-api-*.jar extract --layers --launcher --destination /app
 
