@@ -59,6 +59,24 @@ class LayoutSupportTest {
     }
 
     @Test
+    void onlyTheLongestMatchingNavItemIsCurrent() {
+        var source = new StaticMessageSource();
+        for (String key : new String[] {"nav.overview", "nav.models", "nav.generators", "nav.audit"}) {
+            source.addMessage(key, Texts.POLISH, key);
+        }
+        var texts = new Texts(source);
+
+        assertThat(Navigation.forPath("/admin/models/v2", texts)).filteredOn(NavItem::current)
+                .extracting(NavItem::href).containsExactly("/admin/models");
+        assertThat(Navigation.forPath("/admin", texts)).filteredOn(NavItem::current)
+                .extracting(NavItem::href).containsExactly("/admin");
+        assertThat(Navigation.forPath("/login", texts)).noneMatch(NavItem::current);
+        texts.find("brak.klucza").ifPresent(v -> {
+            throw new AssertionError("find nie zgłasza braku klucza wyjątkiem: " + v);
+        });
+    }
+
+    @Test
     void textsAreReadInPolishAndLayoutDelegatesToThem() {
         var source = new StaticMessageSource();
         source.addMessage("hello", Texts.POLISH, "Dzień dobry, {0}");

@@ -17,6 +17,27 @@ class FormatsTest {
     }
 
     @Test
+    void deltasCarryAnExplicitSignWithTypographicMinus() {
+        assertThat(Formats.signed(0.0123, 3)).isEqualTo("+0,012");
+        assertThat(Formats.signed(-0.0071, 3)).isEqualTo("\u22120,007");
+        assertThat(Formats.signed(0.0, 3)).isEqualTo("0,000");
+        assertThat(Formats.signed(-0.0001, 3)).as("zaokrąglone do zera bez znaku").isEqualTo("0,000");
+        assertThat(Formats.signed(null, 3)).isEqualTo("—");
+    }
+
+    @Test
+    void sharesBytesAndHashes() {
+        assertThat(Formats.percent(0.7, 0)).matches("70\\h%");
+        assertThat(Formats.percent(0.125, 1)).matches("12,5\\h%");
+        assertThat(Formats.bytes(6_720_000_000L)).matches("6,72\\hGB");
+        assertThat(Formats.bytes(512_000_000L)).matches("512\\hMB");
+        assertThat(Formats.bytes(900L)).matches("900\\hB");
+        assertThat(Formats.hashPrefix("0123456789abcdef0123")).isEqualTo("0123456789ab…");
+        assertThat(Formats.hashPrefix("abc")).isEqualTo("abc");
+        assertThat(Formats.hashPrefix(null)).isEqualTo("—");
+    }
+
+    @Test
     void datesAreShownInWarsawTime() {
         var t = OffsetDateTime.parse("2026-12-14T08:00:00Z");
         assertThat(Formats.dateTime(t)).isEqualTo("14.12.2026 09:00");
