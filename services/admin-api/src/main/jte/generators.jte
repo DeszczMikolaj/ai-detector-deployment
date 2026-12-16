@@ -10,7 +10,7 @@
     <h1 class="page-title">${layout.t("generators.title")}</h1>
     <p class="text-help">${layout.t("generators.lead")}</p>
 </div>
-<section class="panel" aria-labelledby="generators-table-title">
+<section class="panel" aria-labelledby="generators-table-title" tabindex="0">
     <h2 class="section-title sr-only" id="generators-table-title">${layout.t("generators.title")}</h2>
     @if(generators.isEmpty())
     <p class="text-help">${layout.t("generators.none")}</p>
