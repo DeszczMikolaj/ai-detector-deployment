@@ -23,7 +23,7 @@
             <p class="field__error" id="sample-import-error"><span aria-hidden="true">✗ </span>${importView.fileError()}</p>
             @endif
         </div>
-        <pre class="text-sm"><code>${layout.t("samples.import.example")}</code></pre>
+        <pre class="text-sm whitespace-pre-wrap break-words"><code>${layout.t("samples.import.example")}</code></pre>
         <button class="btn" type="submit">${layout.t("samples.import.submit")}</button>
     </form>
 
@@ -41,7 +41,7 @@
             <caption>${layout.t("samples.import.issues")}</caption>
             <thead>
             <tr>
-                <th scope="col" class="num">${layout.t("samples.import.col.record")}</th>
+                <th scope="col" class="table__num">${layout.t("samples.import.col.record")}</th>
                 <th scope="col">${layout.t("samples.import.col.reason")}</th>
                 <th scope="col">${layout.t("samples.import.col.existing")}</th>
             </tr>
@@ -49,7 +49,7 @@
             <tbody>
             @for(var i : importView.issues())
             <tr data-issue-code="${i.code()}">
-                <th scope="row" class="num">${i.record()}</th>
+                <th scope="row" class="table__num">${i.record()}</th>
                 <td><span aria-hidden="true">${i.testSet() ? "⚠ " : "✗ "}</span>${i.message()}</td>
                 <td>@if(i.existingHref() != null)<a href="${i.existingHref()}">${layout.t("samples.import.openExisting")}</a>@else—@endif</td>
             </tr>

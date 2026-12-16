@@ -13,6 +13,8 @@ spring:
     multipart:
       max-file-size: 5MB
       max-request-size: 6MB
+      # Plik zostaje w pamięci: domyślny próg 0 zapisywałby treść próbek do katalogu tymczasowego.
+      file-size-threshold: 6MB
   # Połączenie z bazą wyłącznie ze zmiennych środowiskowych (AGENTS.md, zasada 2: zero sekretów w repo).
   # Lokalnie: docker-compose.yml + .env (wzór w .env.example). Na EC2: parametry SSM (ADR-0024).
   datasource:

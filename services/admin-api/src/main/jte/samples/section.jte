@@ -11,9 +11,9 @@
          hx-target="#samples" hx-swap="outerHTML"
          hx-get="/admin/samples" hx-trigger="samples-changed from:body" hx-include="#samples-filter"
          hx-disinherit="hx-include">
-    <form id="samples-filter" class="panel grid gap-4 md:grid-cols-5 md:items-end" method="get" action="/admin/samples"
+    <form id="samples-filter" class="panel grid gap-4 sm:grid-cols-2 xl:grid-cols-4" method="get" action="/admin/samples"
           hx-get="/admin/samples" hx-push-url="true" role="search" aria-labelledby="samples-filter-title">
-        <h2 class="section-title md:col-span-5" id="samples-filter-title">${layout.t("samples.filter.title")}</h2>
+        <h2 class="section-title col-span-full" id="samples-filter-title">${layout.t("samples.filter.title")}</h2>
         <div class="field">
             <label class="field__label" for="samples-status">${layout.t("samples.filter.status")}</label>
             <select class="field__input" id="samples-status" name="status"
@@ -52,7 +52,7 @@
                 @endfor
             </select>
         </div>
-        <div class="flex gap-2">
+        <div class="col-span-full flex flex-wrap gap-2">
             <button class="btn" type="submit">${layout.t("audit.filter.submit")}</button>
             <a class="btn btn--secondary" href="/admin/samples" hx-get="/admin/samples" hx-push-url="true">${layout.t("audit.filter.clear")}</a>
         </div>
@@ -102,7 +102,7 @@
                     <th scope="col">${layout.t("samples.col.status")}</th>
                     <th scope="col">${layout.t("samples.col.checks")}</th>
                     <th scope="col">${layout.t("samples.col.domain")}</th>
-                    <th scope="col" class="num">${layout.t("samples.col.tokens")}</th>
+                    <th scope="col" class="table__num">${layout.t("samples.col.tokens")}</th>
                     <th scope="col">${layout.t("samples.col.created")}</th>
                 </tr>
                 </thead>
@@ -129,7 +129,7 @@
                         </ul>
                     </td>
                     <td>@if(s.domain() != null)<code>${s.domain()}</code>@else—@endif</td>
-                    <td class="num">
+                    <td class="table__num">
                         @if(s.tokenCount() == null)
                         —
                         @elseif(s.tokenCountExact())
