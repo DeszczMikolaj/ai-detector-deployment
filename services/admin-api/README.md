@@ -74,6 +74,14 @@ Szablony: `src/main/jte/`, prekompilowane w buildzie (`jte-maven-plugin`), więc
   Hibernate/JPA, Spring Data JPA i Flyway; `DemoConfiguration` usuwa beany z `detector.admin.persistence` (adaptery na
   repozytoriach R02) i podaje championa z atrap. `demo` bez `fake` zatrzymuje start z komunikatem. Do przeglądu UI
   i przygotowania Z06, nie do wdrożeń.
+- **Próbki (P08, A4):** `GET /admin/samples` (kolejka: filtry `status`, `type`, `domain`, `sort`, `page` w URL,
+  htmx + historia), szczegóły w szufladzie (`GET /admin/samples/{id}`, htmx) albo na stronie — **treść próbki tylko
+  tam**, nigdy w liście, URL, logach ani komunikatach. Dodanie (`/admin/samples/new`, `POST /admin/samples`, 422 przy
+  polu, duplikat z linkiem do istniejącej próbki — link budowany z numeru, nie z adresu z portu), decyzje
+  (`…/approve`, `…/reject` z powodem z listy R02), akcje zbiorcze (`POST /admin/samples/bulk`, do 100 próbek, raport
+  pominiętych). Import JSON Lines (`/admin/samples/import`): ≤ 5 MB (`spring.servlet.multipart`, większy plik → 413
+  z komunikatem na stronie), ≤ 1000 rekordów, raport przyjętych i odrzuconych (`EXACT_DUPLICATE`,
+  `TEST_SET_DUPLICATE`, `INVALID_RECORD`, kody pól). Liczba tokenów przed VALIDATE podpisana jako szacunek.
 - **Modele (P06 cz. 1, WF-A-09/10):** `GET /admin/models` (rejestr od najnowszego) i `GET /admin/models/{v}` (dane
   modelu i raport champion vs challenger: bramki G1–G6, metryki, przekroje, kalibracja w tabeli, macierze pomyłek,
   ważność cech, dane treningowe). Wszystkie liczby i wyniki bramek z raportu — widok niczego nie przelicza. Wersja w

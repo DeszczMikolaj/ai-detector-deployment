@@ -24,20 +24,24 @@
     }
   });
 
-  // A form swapped back with errors (422/409) gets focus on the first invalid field or on its alert, so keyboard
-  // and screen reader users land on the message instead of the top of the dialog.
+  // After a swap, focus where the user should continue: the first invalid field of a form swapped back with errors
+  // (422/409), else a loaded panel's [data-autofocus] heading (sample drawer: no announcement of its whole text),
+  // else the form's alert.
   document.addEventListener("htmx:afterSwap", function (event) {
     // outerHTML replaces the target element: look the new one up by id.
     var id = event.detail.target && event.detail.target.id;
-    var form = id ? document.getElementById(id) : null;
-    if (!form || form.tagName !== "FORM") {
+    var root = id ? document.getElementById(id) : null;
+    if (!root) {
       return;
     }
-    var target = form.querySelector('[aria-invalid="true"]') || form.querySelector('[role="alert"]');
-    if (target) {
-      if (!target.hasAttribute("tabindex") && target.getAttribute("role") === "alert") {
+    var target = root.querySelector('[aria-invalid="true"]') || root.querySelector("[data-autofocus]");
+    if (!target && root.tagName === "FORM") {
+      target = root.querySelector('[role="alert"]');
+      if (target && !target.hasAttribute("tabindex")) {
         target.setAttribute("tabindex", "-1");
       }
+    }
+    if (target) {
       target.focus();
     }
   });

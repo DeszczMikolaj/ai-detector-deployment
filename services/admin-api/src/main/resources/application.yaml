@@ -7,6 +7,12 @@ spring:
         cachecontrol:
           # Zasoby /assets/** bez skrótu w nazwie (admin.css): przeglądarka sprawdza ETag/Last-Modified przy każdym użyciu.
           no-cache: true
+  # Import próbek (P08): plik ≤ 5 MB (Upload.MAX_BYTES), żądanie z zapasem na pola formularza. Większy plik → 413
+  # z komunikatem na stronie importu (SampleImportController.TooLargeAdvice).
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
   # Połączenie z bazą wyłącznie ze zmiennych środowiskowych (AGENTS.md, zasada 2: zero sekretów w repo).
   # Lokalnie: docker-compose.yml + .env (wzór w .env.example). Na EC2: parametry SSM (ADR-0024).
   datasource:
@@ -77,3 +83,6 @@ management:
 
 server:
   shutdown: graceful
+  tomcat:
+    # Tomcat doczytuje odrzucone żądanie do tego rozmiaru, żeby wysłać odpowiedź 413 zamiast zerwać połączenie.
+    max-swallow-size: 8MB

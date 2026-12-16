@@ -17,6 +17,7 @@ final class Navigation {
 
     private static final List<Entry> ITEMS = List.of(
             new Entry("nav.overview", "/admin"),
+            new Entry("nav.samples", "/admin/samples"),
             new Entry("nav.models", "/admin/models"),
             new Entry("nav.generators", "/admin/generators"),
             new Entry("nav.audit", "/admin/audit"));
