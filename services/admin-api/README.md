@@ -85,7 +85,9 @@ Szablony: `src/main/jte/`, prekompilowane w buildzie (`jte-maven-plugin`), więc
   odtwarzaniu historii — pełna strona). Błędny filtr → 422 z komunikatem przy polu.
 - **CSS:** `packages/design-system/src/admin.css` (Tailwind zbiera klasy z `src/main/jte` przez `@source`).
   W obrazie buduje go etap `css` w `Dockerfile` (Tailwind standalone CLI ze sprawdzoną sumą SHA-256, budżet ≤ 25 KB
-  gzip); lokalnie `scripts/sync-admin-css.sh`. Bez pliku CSS strony działają, tylko bez stylów.
+  gzip); lokalnie `scripts/sync-admin-css.sh`. Bez pliku CSS strony działają, tylko bez stylów. Fonty z
+  `packages/design-system/fonts` (WOFF2 i licencja OFL) trafiają do `static/assets/fonts/` tą samą drogą: w obrazie
+  przez `COPY`, lokalnie przez skrypt; `<link rel="preload">` tylko dla `ibm-plex-sans-400.woff2`.
 
 ## Integracja z AWS (`detector.aws.*`)
 
