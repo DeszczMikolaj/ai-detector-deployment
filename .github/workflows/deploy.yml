@@ -17,6 +17,9 @@ on:
       - "services/worker/**"
       - "services/generator/**"
       - "services/admin-api/**"
+      - "packages/design-system/src/**"
+      - "packages/design-system/scripts/tailwind.sh"
+      - "packages/design-system/scripts/tailwind.sha256"
       - "packages/features/**"
       - "infra/terraform/envs/**"
       - "scripts/deploy_inference.py"
@@ -279,7 +282,7 @@ jobs:
         run: |
           if [ "$EVENT" = "workflow_dispatch" ]; then
             build="$BUILD_INPUT"
-          elif git diff --quiet "$BEFORE" "$GITHUB_SHA" -- services/admin-api ':!services/admin-api/deploy'; then
+          elif git diff --quiet "$BEFORE" "$GITHUB_SHA" -- services/admin-api packages/design-system/src packages/design-system/scripts/tailwind.sh packages/design-system/scripts/tailwind.sha256 ':!services/admin-api/deploy'; then
             build=false
           else
             build=true
@@ -315,7 +318,7 @@ jobs:
         if: steps.admin.outputs.push == 'true'
         uses: docker/build-push-action@v6
         with:
-          context: services/admin-api
+          context: .
           file: services/admin-api/Dockerfile
           platforms: linux/amd64
           provenance: false

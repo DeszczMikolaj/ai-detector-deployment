@@ -1,0 +1,647 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:tai-detektor:contracts:pipeline:step-result:v1",
+  "title": "Wynik porcji etapu (step-result.v1)",
+  "description": "Plik runs/{run_id}/steps/{step}/result-{chunk_index}.json zapisany przez workera na końcu porcji. Etap kończy się, gdy Batch zgłosi SUCCEEDED i plik wyniku istnieje; admin-api wtedy robi ingest do bazy (P1). Producent: worker. Konsument: admin-api (pipeline-io).",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "run_id",
+    "step",
+    "step_attempt",
+    "chunk_index",
+    "started_at",
+    "finished_at",
+    "image_digest",
+    "git_commit",
+    "counts"
+  ],
+  "properties": {
+    "schema_version": {
+      "$ref": "#/$defs/schemaVersion"
+    },
+    "run_id": {
+      "$ref": "#/$defs/runId"
+    },
+    "step": {
+      "$ref": "#/$defs/stepCode"
+    },
+    "step_attempt": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "chunk_index": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "0 dla etapów bez porcji (TRAIN, EVALUATE)."
+    },
+    "aws_job_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "started_at": {
+      "$ref": "#/$defs/timestamp"
+    },
+    "finished_at": {
+      "$ref": "#/$defs/timestamp"
+    },
+    "image_digest": {
+      "$ref": "#/$defs/imageDigest"
+    },
+    "git_commit": {
+      "$ref": "#/$defs/gitCommit"
+    },
+    "counts": {
+      "type": "object",
+      "required": [
+        "total",
+        "ok",
+        "failed"
+      ],
+      "properties": {
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ok": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "sample_id",
+          "status",
+          "attempts"
+        ],
+        "properties": {
+          "sample_id": {
+            "$ref": "#/$defs/sampleId",
+            "description": "Próbka wejściowa (w GENERATE: próbka ludzka, źródło tekstu AI)."
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "failed"
+            ],
+            "description": "Czy przetwarzanie się udało. Werdykty kontroli VALIDATE są w checks, a nie tutaj."
+          },
+          "attempts": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "error_code": {
+            "$ref": "#/$defs/errorCode"
+          },
+          "detail": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Krótki opis bez treści tekstu."
+          },
+          "token_count": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "VALIDATE: dokładna liczba tokenów spaCy."
+          },
+          "language": {
+            "type": "string",
+            "minLength": 2,
+            "description": "VALIDATE: wykryty język (kod ISO 639-1)."
+          },
+          "checks": {
+            "type": "array",
+            "description": "VALIDATE: wyniki kontroli zapisywane do core.sample_check.",
+            "items": {
+              "type": "object",
+              "required": [
+                "code",
+                "status"
+              ],
+              "properties": {
+                "code": {
+                  "enum": [
+                    "TOKEN_RANGE",
+                    "LANGUAGE_PL",
+                    "ENCODING"
+                  ]
+                },
+                "status": {
+                  "enum": [
+                    "passed",
+                    "failed",
+                    "warning"
+                  ]
+                },
+                "detail": {
+                  "type": "string",
+                  "maxLength": 500
+                }
+              }
+            }
+          },
+          "generated": {
+            "type": "object",
+            "description": "GENERATE: tekst AI w pamięci podręcznej generated/.",
+            "required": [
+              "uri",
+              "sha256",
+              "text_sha256",
+              "char_count",
+              "seed",
+              "attempt"
+            ],
+            "properties": {
+              "uri": {
+                "$ref": "#/$defs/s3Uri",
+                "description": "{cache_prefix}{sample_id}.json"
+              },
+              "sha256": {
+                "$ref": "#/$defs/sha256",
+                "description": "SHA-256 pliku pod uri."
+              },
+              "text_sha256": {
+                "$ref": "#/$defs/sha256",
+                "description": "text_sha256 tekstu AI według contracts/text/normalization.v1.md."
+              },
+              "char_count": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "seed": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "attempt": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "cached": {
+                "type": "boolean",
+                "description": "true — tekst istniał już w pamięci podręcznej i nie był generowany ponownie."
+              }
+            }
+          },
+          "rejected_attempts": {
+            "type": "array",
+            "description": "GENERATE: odrzucone próby z powodem kontroli jakości.",
+            "items": {
+              "type": "object",
+              "required": [
+                "attempt",
+                "seed",
+                "reason"
+              ],
+              "properties": {
+                "attempt": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "seed": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "reason": {
+                  "$ref": "#/$defs/errorCode"
+                }
+              }
+            }
+          },
+          "features": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "number"
+            },
+            "description": "EXTRACT: wektor cech w kolejności feature_names wersji feature_schema_version; liczby skończone."
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "const": "failed"
+                }
+              },
+              "required": [
+                "status"
+              ]
+            },
+            "then": {
+              "required": [
+                "error_code"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    "failure": {
+      "type": "object",
+      "required": [
+        "code"
+      ],
+      "description": "Błąd całej porcji, np. SCHEMA_GATE w TRAIN; worker kończy się wtedy kodem różnym od 0.",
+      "properties": {
+        "code": {
+          "$ref": "#/$defs/errorCode"
+        },
+        "detail": {
+          "type": "string",
+          "maxLength": 2000
+        }
+      }
+    },
+    "train": {
+      "type": "object",
+      "required": [
+        "model",
+        "files",
+        "ai_min",
+        "calibration",
+        "data"
+      ],
+      "properties": {
+        "model": {
+          "$ref": "#/$defs/modelRef"
+        },
+        "files": {
+          "type": "object",
+          "description": "SHA-256 plików artefaktu (checksums.json i on sam).",
+          "required": [
+            "model.ubj",
+            "feature_profile.json",
+            "metadata.json",
+            "checksums.json"
+          ],
+          "additionalProperties": {
+            "$ref": "#/$defs/sha256"
+          }
+        },
+        "ai_min": {
+          "$ref": "#/$defs/probability",
+          "description": "Próg kategorii ai_style wyznaczony na validation (ADR-0021, pkt 1)."
+        },
+        "calibration": {
+          "type": "object",
+          "required": [
+            "method"
+          ],
+          "properties": {
+            "method": {
+              "enum": [
+                "platt",
+                "none"
+              ]
+            },
+            "a": {
+              "type": "number"
+            },
+            "b": {
+              "type": "number"
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "method": {
+                    "const": "platt"
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "a",
+                  "b"
+                ]
+              }
+            }
+          ]
+        },
+        "data": {
+          "type": "object",
+          "required": [
+            "manifest_sha256",
+            "features_sha256"
+          ],
+          "properties": {
+            "manifest_sha256": {
+              "$ref": "#/$defs/sha256"
+            },
+            "features_sha256": {
+              "$ref": "#/$defs/sha256"
+            }
+          }
+        },
+        "validation_metrics": {
+          "type": "object"
+        }
+      }
+    },
+    "evaluate": {
+      "type": "object",
+      "required": [
+        "report",
+        "promotable"
+      ],
+      "properties": {
+        "report": {
+          "$ref": "#/$defs/fileRef",
+          "description": "evaluation-report.v1"
+        },
+        "promotable": {
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "step": {
+            "const": "VALIDATE"
+          }
+        },
+        "required": [
+          "step"
+        ]
+      },
+      "then": {
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "items": {
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "ok"
+                  }
+                },
+                "required": [
+                  "status"
+                ]
+              },
+              "then": {
+                "required": [
+                  "token_count",
+                  "language",
+                  "checks"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "step": {
+            "const": "GENERATE"
+          }
+        },
+        "required": [
+          "step"
+        ]
+      },
+      "then": {
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "items": {
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "ok"
+                  }
+                },
+                "required": [
+                  "status"
+                ]
+              },
+              "then": {
+                "required": [
+                  "generated"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "step": {
+            "const": "EXTRACT"
+          }
+        },
+        "required": [
+          "step"
+        ]
+      },
+      "then": {
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "items": {
+              "if": {
+                "properties": {
+                  "status": {
+                    "const": "ok"
+                  }
+                },
+                "required": [
+                  "status"
+                ]
+              },
+              "then": {
+                "required": [
+                  "features"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "step": {
+            "const": "TRAIN"
+          }
+        },
+        "required": [
+          "step"
+        ]
+      },
+      "then": {
+        "anyOf": [
+          {
+            "required": [
+              "train"
+            ]
+          },
+          {
+            "required": [
+              "failure"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "step": {
+            "const": "EVALUATE"
+          }
+        },
+        "required": [
+          "step"
+        ]
+      },
+      "then": {
+        "anyOf": [
+          {
+            "required": [
+              "evaluate"
+            ]
+          },
+          {
+            "required": [
+              "failure"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "$defs": {
+    "errorCode": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]*$",
+      "description": "Kod błędu z listy w contracts/pipeline/README.md. Zbiór jest otwarty: nowy kod to zmiana addytywna 1.x."
+    },
+    "fileRef": {
+      "type": "object",
+      "required": [
+        "uri",
+        "sha256"
+      ],
+      "properties": {
+        "uri": {
+          "$ref": "#/$defs/s3Uri"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "size_bytes": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "gitCommit": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "imageDigest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "Digest obrazu workera z ECR."
+    },
+    "modelRef": {
+      "type": "object",
+      "required": [
+        "model_version",
+        "uri",
+        "model_sha256"
+      ],
+      "properties": {
+        "model_version": {
+          "$ref": "#/$defs/modelVersion"
+        },
+        "uri": {
+          "$ref": "#/$defs/s3Prefix",
+          "description": "Prefiks artefaktu models/vN/ (jak MODEL_URI usługi oceny)."
+        },
+        "model_sha256": {
+          "$ref": "#/$defs/sha256",
+          "description": "SHA-256 pliku model.ubj."
+        }
+      }
+    },
+    "modelVersion": {
+      "type": "string",
+      "pattern": "^v[1-9][0-9]*(\\.[1-9][0-9]*)?$",
+      "description": "ml.model_registry.model_version, np. v1.1, v7."
+    },
+    "probability": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "runId": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "ml.pipeline_run.id"
+    },
+    "s3Prefix": {
+      "type": "string",
+      "pattern": "^s3://[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]/[^\\s]*/$",
+      "description": "Prefiks S3 zakończony ukośnikiem."
+    },
+    "s3Uri": {
+      "type": "string",
+      "pattern": "^s3://[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]/[^\\s]+$"
+    },
+    "sampleId": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "core.sample.id"
+    },
+    "schemaVersion": {
+      "type": "string",
+      "pattern": "^1\\.(0|[1-9][0-9]*)$",
+      "description": "Pełna wersja kontraktu 1.x; wersja główna jest w nazwie pliku."
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256, 64 znaki szesnastkowe małymi literami."
+    },
+    "stepCode": {
+      "enum": [
+        "VALIDATE",
+        "GENERATE",
+        "EXTRACT",
+        "TRAIN",
+        "EVALUATE"
+      ],
+      "description": "Etap w AWS Batch (StepCode bez DECIDE, który nie jest jobem)."
+    },
+    "timestamp": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?Z$",
+      "description": "RFC 3339 w UTC (z literą Z)."
+    }
+  }
+}
