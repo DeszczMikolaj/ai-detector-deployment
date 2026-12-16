@@ -24,11 +24,31 @@
     }
   });
 
+  // A form swapped back with errors (422/409) gets focus on the first invalid field or on its alert, so keyboard
+  // and screen reader users land on the message instead of the top of the dialog.
+  document.addEventListener("htmx:afterSwap", function (event) {
+    // outerHTML replaces the target element: look the new one up by id.
+    var id = event.detail.target && event.detail.target.id;
+    var form = id ? document.getElementById(id) : null;
+    if (!form || form.tagName !== "FORM") {
+      return;
+    }
+    var target = form.querySelector('[aria-invalid="true"]') || form.querySelector('[role="alert"]');
+    if (target) {
+      if (!target.hasAttribute("tabindex") && target.getAttribute("role") === "alert") {
+        target.setAttribute("tabindex", "-1");
+      }
+      target.focus();
+    }
+  });
+
   document.addEventListener("click", function (event) {
     var opener = event.target.closest("[data-dialog-open]");
     if (opener) {
       var dialog = document.getElementById(opener.getAttribute("data-dialog-open"));
       if (dialog && typeof dialog.showModal === "function") {
+        // The opener is a link to the no-JS confirmation page; with a dialog available, stay on this page.
+        event.preventDefault();
         dialog.showModal();
       }
       return;

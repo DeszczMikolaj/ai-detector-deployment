@@ -13,6 +13,8 @@ final class Navigation {
     private record Entry(String messageKey, String href) {
     }
 
+    private static final String ROOT = "/admin";
+
     private static final List<Entry> ITEMS = List.of(
             new Entry("nav.overview", "/admin"),
             new Entry("nav.models", "/admin/models"),
@@ -35,8 +37,9 @@ final class Navigation {
         if (path == null) {
             return false;
         }
-        if ("/".equals(href)) {
-            return "/".equals(path);
+        if ("/".equals(href) || ROOT.equals(href)) {
+            // Strona główna panelu (przegląd) jest bieżąca tylko pod własnym adresem, nie dla każdej podstrony.
+            return href.equals(path);
         }
         return path.equals(href) || path.startsWith(href + "/");
     }

@@ -38,6 +38,14 @@ class FormatsTest {
     }
 
     @Test
+    void durationsAreShortAndNeverNegative() {
+        assertThat(Formats.duration(java.time.Duration.ofSeconds(42))).isEqualTo("42 s");
+        assertThat(Formats.duration(java.time.Duration.ofSeconds(185))).isEqualTo("3 min 05 s");
+        assertThat(Formats.duration(java.time.Duration.ofMinutes(62))).isEqualTo("1 h 02 min");
+        assertThat(Formats.duration(java.time.Duration.ofSeconds(-5))).isEqualTo("0 s");
+    }
+
+    @Test
     void datesAreShownInWarsawTime() {
         var t = OffsetDateTime.parse("2026-12-14T08:00:00Z");
         assertThat(Formats.dateTime(t)).isEqualTo("14.12.2026 09:00");

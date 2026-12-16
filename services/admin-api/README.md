@@ -79,6 +79,15 @@ Szablony: `src/main/jte/`, prekompilowane w buildzie (`jte-maven-plugin`), więc
   ważność cech, dane treningowe). Wszystkie liczby i wyniki bramek z raportu — widok niczego nie przelicza. Wersja w
   ścieżce musi mieć format rejestru (`v2`, `v1.1`), inaczej 404 bez wywołania portu. Wykres kalibracji (SVG) wycięty
   (lista cięć).
+- **Akcje na modelach (P06 cz. 2, UC-A10, UC-A11):** przyciski tylko wtedy, gdy port na nie pozwala
+  (`promotable`, `rollbackTarget`, challenger). Formularz w `<dialog>` na stronie modelu (htmx, `admin.js`) albo na
+  stronie `…/promote/confirm`, `…/reject/confirm`, `/admin/models/rollback/confirm?target=` (bez JS). Klucz
+  idempotencji (UUID) w ukrytym polu, nigdy w URL. Promocja wymaga przepisania wersji (`confirmVersion`) i wysyła
+  `expectedChampion`. Sukces → Post/Redirect/Get (`HX-Redirect` albo 303); błąd pola → 422 z komunikatem przy polu;
+  konflikt stanu → 409 z komunikatem w formularzu. Powód odrzucenia: lista + opis składane w jeden tekst ≤ 500 znaków.
+- **Postęp procedury (`/admin/promotions/{id}`, D1):** fragment `…/fragments/status` co 2 s — 200 w toku, 286 po
+  `DONE`/`FAILED` (port nie ma wersji stanu, więc bez 204). Nieokreślona linia oczekiwania, czas od startu liczony na
+  serwerze, statyczny opis etapów z ADR-0023 bez wskazywania bieżącego; po błędzie komunikat i „Champion bez zmian”.
 - **Generatory (`/admin/generators`, A12):** katalog tylko do odczytu; suma SHA-256 skrócona, pełna w `title`.
 - **Audyt (`/admin/audit`, WF-A-12):** filtr w URL (`actor`, `action`, `from`, `to`, `page`), strony po 25 od
   najnowszych. Formularz GET działa bez JS; z htmx podmienia sekcję `#audit` i zapisuje adres w historii (przy

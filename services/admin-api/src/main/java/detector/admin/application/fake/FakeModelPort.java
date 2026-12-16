@@ -68,10 +68,10 @@ final class FakeModelPort implements ModelPort {
             String champion = state.champion().map(m -> m.version).orElse(null);
             if (!Objects.equals(champion, expectedChampion)) {
                 throw new ConflictException(ConflictException.CHAMPION_CHANGED,
-                        "Championem jest teraz v" + champion);
+                        "Championem jest teraz " + champion);
             }
             if (!promotable(model)) {
-                throw new ConflictException(ConflictException.INVALID_STATE, "Model v" + version + " nie jest promowalny");
+                throw new ConflictException(ConflictException.INVALID_STATE, "Model " + version + " nie jest promowalny");
             }
             long id = startProcedure(PromotionKind.PROMOTE, champion, model);
             state.updateRunOf(model, RunStatus.PROMOTING);
@@ -92,7 +92,7 @@ final class FakeModelPort implements ModelPort {
             var model = state.model(targetVersion);
             if (!model.rollbackTarget() || state.activePromotion().isPresent()) {
                 throw new ConflictException(ConflictException.INVALID_STATE,
-                        "Model v" + targetVersion + " nie jest celem przywrócenia");
+                        "Model " + targetVersion + " nie jest celem przywrócenia");
             }
             String champion = state.champion().map(m -> m.version).orElse(null);
             long id = startProcedure(PromotionKind.ROLLBACK, champion, model);
@@ -121,7 +121,7 @@ final class FakeModelPort implements ModelPort {
             }
             var model = state.model(version);
             if (model.status != ModelStatus.CHALLENGER) {
-                throw new ConflictException(ConflictException.INVALID_STATE, "Model v" + version + " nie jest challengerem");
+                throw new ConflictException(ConflictException.INVALID_STATE, "Model " + version + " nie jest challengerem");
             }
             model.status = ModelStatus.REJECTED;
             state.bump();

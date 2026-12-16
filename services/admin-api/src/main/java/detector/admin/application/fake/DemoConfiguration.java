@@ -2,6 +2,10 @@ package detector.admin.application.fake;
 
 import detector.admin.application.port.ChampionStatePort;
 import detector.admin.application.port.ChampionStatePort.RecordedChampion;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
@@ -73,6 +77,44 @@ class DemoConfiguration {
                         "s3://example-demo-artifacts/models/" + m.version + "/"));
             }
         };
+    }
+
+    /**
+     * Zegar panelu zgodny z czasem atrap (start demo 14.12 + postęp stanu) — inaczej widoki liczące „od startu”
+     * (postęp procedury wydania) mieszałyby czas atrap z czasem systemowym. Tylko w {@code demo}; w samym
+     * {@code fake} (testy z bazą) atrapy nie wystawiają zegara, a zegar dostarcza R03.
+     */
+    @Bean
+    @Profile("fake")
+    Clock demoClock(FakeAdminState state) {
+        return new FakeStateClock(state);
+    }
+
+    /** Zegar czytający {@link FakeAdminState#now()}; strefa UTC, jak zegary aplikacji. */
+    static final class FakeStateClock extends Clock {
+
+        private final FakeAdminState state;
+
+        FakeStateClock(FakeAdminState state) {
+            this.state = state;
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            throw new UnsupportedOperationException("Zegar atrap działa tylko w UTC");
+        }
+
+        @Override
+        public Instant instant() {
+            synchronized (state) {
+                return state.now().toInstant();
+            }
+        }
     }
 
     /**

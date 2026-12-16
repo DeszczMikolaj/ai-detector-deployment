@@ -59,6 +59,19 @@ class DemoConfigurationTest {
     }
 
     @Test
+    void demoClockFollowsFakeTimeInUtc() {
+        var state = FakeAdminState.demo(2);
+        var clock = new DemoConfiguration.FakeStateClock(state);
+
+        assertThat(clock.getZone()).isEqualTo(java.time.ZoneOffset.UTC);
+        assertThat(clock.instant()).isEqualTo(state.now().toInstant());
+        state.bump();
+        assertThat(clock.instant()).isEqualTo(state.now().toInstant());
+        assertThatThrownBy(() -> clock.withZone(java.time.ZoneId.of("Europe/Warsaw")))
+                .isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
     void guardAcceptsFakeProfile() {
         var environment = new org.springframework.mock.env.MockEnvironment();
         environment.setActiveProfiles("fake", "demo");

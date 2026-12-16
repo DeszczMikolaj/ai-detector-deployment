@@ -2,9 +2,13 @@
 @import detector.admin.web.ui.Badges
 @import detector.admin.application.view.ModelDetail
 @import detector.admin.application.view.SliceType
+@import detector.admin.web.models.ActionForm
+@import java.util.List
 @import static detector.admin.web.ui.Formats.*
 @param LayoutContext layout
 @param ModelDetail detail
+@param List<ActionForm> actions
+@param String done = null
 !{var m = detail.model();}
 @template.layout.page(layout = layout, title = layout.t("model.title", m.version()), content = @`
 <div>
@@ -12,6 +16,39 @@
     <h1 class="page-title">${layout.t("model.title", m.version())}</h1>
     <p><span class="badge ${Badges.model(m.status())}"><span class="badge__symbol" aria-hidden="true">${layout.t("model.status.symbol." + m.status().name())}</span>${layout.t("model.status." + m.status().name())}</span></p>
 </div>
+
+@if(done != null)
+<p class="toast toast--ok" role="status"><span class="toast__symbol" aria-hidden="true">✓</span>${layout.t("action.done." + done, m.version())}</p>
+@endif
+
+@if(!actions.isEmpty())
+<section class="panel" aria-labelledby="actions-title" id="actions">
+    <div class="panel__header"><span class="panel__label">${layout.t("action.label")}</span></div>
+    <h2 class="section-title" id="actions-title">${layout.t("action.title")}</h2>
+    <div class="flex flex-wrap gap-2">
+        @for(var a : actions)
+        <a class="btn ${a.action().equals(ActionForm.REJECT) ? "btn--danger" : a.action().equals(ActionForm.PROMOTE) ? "" : "btn--secondary"}"
+           href="${a.confirmUrl()}" data-dialog-open="${a.dialogId()}">${layout.t("action." + a.action() + ".open", a.version())}</a>
+        @endfor
+    </div>
+    @for(var a : actions)
+    <dialog class="dialog" id="${a.dialogId()}" aria-labelledby="${a.dialogId()}-title">
+        <div class="dialog__header">
+            <h2 class="dialog__title" id="${a.dialogId()}-title">${layout.t("action." + a.action() + ".title", a.version())}</h2>
+        </div>
+        <div class="dialog__body">
+            @if(a.action().equals(ActionForm.PROMOTE))
+            @template.models.form.promote(layout = layout, form = a, inDialog = true)
+            @elseif(a.action().equals(ActionForm.ROLLBACK))
+            @template.models.form.rollback(layout = layout, form = a, inDialog = true)
+            @else
+            @template.models.form.reject(layout = layout, form = a, inDialog = true)
+            @endif
+        </div>
+    </dialog>
+    @endfor
+</section>
+@endif
 
 <section class="panel" aria-labelledby="model-summary-title">
     <div class="panel__header"><span class="panel__label">${layout.t("model.summary.label")}</span></div>
