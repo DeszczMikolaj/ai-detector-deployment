@@ -28,8 +28,8 @@ public final class Formats {
         return value == null ? null : value.toString();
     }
 
-    public static String decimal(double value, int digits) {
-        return String.format(POLISH, "%." + digits + "f", value);
+    public static String decimal(Double value, int digits) {
+        return value == null ? MISSING : String.format(POLISH, "%." + digits + "f", value);
     }
 
     public static String integer(Number value) {

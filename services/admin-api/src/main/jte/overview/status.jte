@@ -1,9 +1,12 @@
 @import detector.admin.web.ui.LayoutContext
 @import detector.admin.application.view.OverviewView
 @import detector.admin.application.view.Severity
+@import detector.admin.web.overview.AlertRow
+@import java.util.List
 @import static detector.admin.web.ui.Formats.*
 @param LayoutContext layout
 @param OverviewView overview
+@param List<AlertRow> alerts
 <div id="overview-status" class="grid gap-6 md:grid-cols-2"
      hx-get="/admin/fragments/overview-status?v=${overview.version()}" hx-trigger="every 10s"
      hx-target="this" hx-swap="outerHTML">
@@ -12,7 +15,7 @@
         <h2 class="section-title" id="champion-title">${layout.t("overview.champion.title")}</h2>
         @if(overview.champion().isPresent())
         !{var c = overview.champion().get();}
-        <p class="num-xl">v${c.version()}</p>
+        <p class="num-xl">${c.version()}</p>
         <dl class="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
             <dt>${layout.t("overview.champion.since")}</dt>
             <dd><time datetime="${isoDateTime(c.promotedAt())}">${dateTime(c.promotedAt())}</time></dd>
@@ -71,17 +74,28 @@
     <section class="panel" aria-labelledby="alerts-title">
         <div class="panel__header"><span class="panel__label">${layout.t("overview.alerts.label")}</span></div>
         <h2 class="section-title" id="alerts-title">${layout.t("overview.alerts.title")}</h2>
-        @if(overview.alerts().isEmpty())
+        @if(alerts.isEmpty())
         <p class="text-help"><span aria-hidden="true">✓ </span>${layout.t("overview.alerts.none")}</p>
         @else
         <ul class="grid gap-2">
-            @for(var a : overview.alerts())
-            <li>
-                <span class="badge ${a.severity() == Severity.ERROR ? "badge--danger" : a.severity() == Severity.WARNING ? "badge--warn" : "badge--neutral"}"><span class="badge__symbol" aria-hidden="true">${layout.t("severity.symbol." + a.severity().name())}</span>${layout.t("severity." + a.severity().name())}</span>
-                @if(a.href() != null)
-                <a href="${a.href()}">${a.message()}</a>
-                @else
-                ${a.message()}
+            @for(var a : alerts)
+            <li class="grid gap-1" data-alert-code="${a.code()}">
+                <p>
+                    <span class="badge ${a.severity() == Severity.ERROR ? "badge--danger" : a.severity() == Severity.WARNING ? "badge--warn" : "badge--neutral"}"><span class="badge__symbol" aria-hidden="true">${layout.t("severity.symbol." + a.severity().name())}</span>${layout.t("severity." + a.severity().name())}</span>
+                    @if(a.href() != null)
+                    <a href="${a.href()}">${a.title()}</a>
+                    @else
+                    <span>${a.title()}</span>
+                    @endif
+                    @if(!a.known())
+                    <code>${a.code()}</code>
+                    @endif
+                </p>
+                @if(a.detail() != null)
+                <p class="text-help">${a.detail()}</p>
+                @endif
+                @if(a.since() != null)
+                <p class="text-sm">${layout.t("overview.alerts.since")} <time datetime="${isoDateTime(a.since())}">${dateTime(a.since())}</time></p>
                 @endif
             </li>
             @endfor
