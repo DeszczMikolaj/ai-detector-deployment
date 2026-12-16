@@ -9,7 +9,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.annotation.Import;
 
-/** Bez profilu {@code fake} atrapy nie powstają (realizacje portów dostarczą R03 i P09). */
+/** Bez profilu {@code fake} żaden bean z pakietu atrap nie powstaje (realizacje portów dostarczą R03 i P09). */
 @SpringBootTest
 @Import(PostgresContainerConfiguration.class)
 class DefaultProfileHasNoFakesTest {
@@ -19,7 +19,14 @@ class DefaultProfileHasNoFakesTest {
 
     @Test
     void noFakePortsWithoutProfile() {
-        assertThat(context.getBeanNamesForType(SamplePort.class)).isEmpty();
+        // Realizacje portów z R03/P09 są dozwolone — nie może być tylko atrap.
+        assertThat(context.getBeansOfType(SamplePort.class).values())
+                .noneMatch(port -> port.getClass().getPackageName().equals("detector.admin.application.fake"));
+        assertThat(context.getBeanDefinitionNames())
+                .noneMatch(name -> {
+                    Class<?> type = context.getType(name);
+                    return type != null && type.getPackageName().equals("detector.admin.application.fake");
+                });
         assertThat(context.containsBean("fakeAdminState")).isFalse();
     }
 }
