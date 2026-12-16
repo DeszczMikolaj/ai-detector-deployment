@@ -1,0 +1,99 @@
+// UC-K4 "Obsługa błędu i ponowienie" (etap IV, tab. 2 and tab. 11): the text always stays
+// in the form, the error says what to do, and the retry works with and without JavaScript.
+import { expect, sampleText, test } from "./fixtures.ts";
+
+const submitButton = "Oceń styl tekstu";
+
+test.describe("UC-K4 with JavaScript", () => {
+  test("retries after a 502 and then shows the result", async ({ page }) => {
+    const text = sampleText("E2E-FAIL-ONCE:js-502");
+    await page.goto("/");
+    await page.getByLabel("Tekst do oceny").fill(text);
+    await page.getByRole("button", { name: submitButton }).click();
+
+    const box = page.locator('[data-error-status="502"]');
+    await expect(box).toBeVisible();
+    await expect(page.locator("#error-box-title")).toBeFocused();
+    await expect(box).toContainText("Identyfikator zgłoszenia");
+    await expect(page.getByLabel("Tekst do oceny")).toHaveValue(text);
+
+    await box.getByRole("button", { name: "Spróbuj ponownie" }).click();
+    await expect(page.locator("#result [data-category]")).toBeVisible();
+    await expect(page.locator("[data-error-status]")).toHaveCount(0);
+  });
+
+  for (const [control, status, title] of [
+    ["E2E-FIXTURE:problem-text-too-short", 422, "Tekst jest za krótki"],
+    ["E2E-FIXTURE:problem-text-not-polish", 422, "Tekst nie jest po polsku"],
+    ["E2E-FIXTURE:problem-text-too-long", 413, "Tekst jest za długi"],
+  ] as const) {
+    test(`asks to fix the text for ${control}`, async ({ page }) => {
+      await page.goto("/");
+      await page.getByLabel("Tekst do oceny").fill(sampleText(control));
+      await page.getByRole("button", { name: submitButton }).click();
+      const box = page.locator(`[data-error-status="${String(status)}"]`);
+      await expect(box).toContainText(title);
+      await expect(box.getByRole("button", { name: "Spróbuj ponownie" })).toHaveCount(0);
+      await box.getByRole("link", { name: "Popraw tekst" }).click();
+      expect(new URL(page.url()).hash).toBe("#text");
+    });
+  }
+
+  for (const [control, status, title] of [
+    ["E2E-DROP", 503, "Usługa oceny jest chwilowo niedostępna"],
+    ["E2E-THROTTLE", 429, "Usługa oceny jest obciążona"],
+  ] as const) {
+    test(`offers a retry for ${control}`, async ({ page }) => {
+      await page.goto("/");
+      await page.getByLabel("Tekst do oceny").fill(sampleText(control));
+      await page.getByRole("button", { name: submitButton }).click();
+      const box = page.locator(`[data-error-status="${String(status)}"]`);
+      await expect(box).toContainText(title);
+      await expect(box.getByRole("button", { name: "Spróbuj ponownie" })).toBeVisible();
+    });
+  }
+
+  test("stops the Worker rate limit after 10 evaluations per minute (429 with Retry-After)", async ({ page }) => {
+    await page.goto("/");
+    const form = { text: sampleText() };
+    for (let i = 0; i < 10; i += 1) {
+      expect((await page.request.post("/analyze", { form, headers: { "HX-Request": "true" } })).status()).toBe(200);
+    }
+    await page.getByLabel("Tekst do oceny").fill(form.text);
+    const [response] = await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith("/analyze")),
+      page.getByRole("button", { name: submitButton }).click(),
+    ]);
+    expect(response.status()).toBe(429);
+    expect(response.headers()["retry-after"]).toBe("60");
+    await expect(page.locator('[data-error-status="429"]')).toContainText("Za dużo ocen w krótkim czasie");
+  });
+
+  test("gives up after 28 s with the cold-start message (504)", async ({ page }) => {
+    test.slow();
+    await page.goto("/");
+    await page.getByLabel("Tekst do oceny").fill(sampleText("E2E-HANG"));
+    await page.getByRole("button", { name: submitButton }).click();
+    const box = page.locator('[data-error-status="504"]');
+    await expect(box).toContainText("Model się uruchamia", { timeout: 40_000 });
+    await expect(box.getByRole("link", { name: /Dlaczego pierwsza ocena trwa dłużej/ })).toHaveAttribute("href", "/methodology#zimny-start");
+    await expect(box.getByRole("button", { name: "Spróbuj ponownie" })).toBeVisible();
+  });
+});
+
+test.describe("UC-K4 without JavaScript", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("retries after a 502 with a plain form post and keeps the text", async ({ page }) => {
+    const text = sampleText("E2E-FAIL-ONCE:nojs-502");
+    await page.goto("/");
+    await page.getByLabel("Tekst do oceny").fill(text);
+    await page.getByRole("button", { name: submitButton }).click();
+    await expect(page.locator('[data-error-status="502"]')).toBeVisible();
+    await expect(page.getByLabel("Tekst do oceny")).toHaveValue(text);
+
+    await page.getByRole("button", { name: "Spróbuj ponownie" }).click();
+    await expect(page.locator("#result [data-category]")).toBeVisible();
+    await expect(page.getByLabel("Tekst do oceny")).toHaveValue(text);
+  });
+});

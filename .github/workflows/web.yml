@@ -13,6 +13,7 @@ on:
   pull_request:
     paths:
       - "services/web/**"
+      - "contracts/inference/**"
       - "packages/design-system/**"
       - "packages/worker-shared/**"
       - ".github/workflows/web.yml"
@@ -20,6 +21,7 @@ on:
     branches: [main]
     paths:
       - "services/web/**"
+      - "contracts/inference/**"
       - "packages/design-system/**"
       - "packages/worker-shared/**"
       - ".github/workflows/web.yml"
@@ -108,6 +110,66 @@ jobs:
             services/web/public/
             services/web/src/generated/
           if-no-files-found: error
+          retention-days: 7
+
+  # Z04: Playwright + axe-core na `wrangler dev` (tryb lokalny) z lokalną atrapą POST /evaluate
+  # zwracającą fikstury z contracts/inference/fixtures. Bez sekretów i bez sieci w testach
+  # (sieć tylko do npm ci i pobrania Chromium). Wyłącznie Chromium — czas CI.
+  e2e:
+    name: E2E (Playwright, axe-core, WN-10)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: services/web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: packages/design-system/.nvmrc
+          cache: npm
+          cache-dependency-path: |
+            packages/design-system/package-lock.json
+            packages/worker-shared/package-lock.json
+            services/web/package-lock.json
+
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: packages/design-system/.cache/tailwind-*
+          key: tailwind-${{ runner.os }}-${{ hashFiles('packages/design-system/scripts/tailwind.sha256', 'packages/design-system/scripts/tailwind.sh') }}
+
+      - name: CSS systemu projektowego (Tailwind CLI, weryfikacja SHA-256)
+        working-directory: packages/design-system
+        run: npm ci && npm run build
+
+      - name: Wspólny kod Workerów (zależności)
+        working-directory: packages/worker-shared
+        run: npm ci
+
+      - name: Instalacja zależności
+        run: npm ci
+
+      # Wersja przeglądarki wynika z przypiętego @playwright/test (package-lock.json).
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('services/web/package-lock.json') }}
+
+      - name: Chromium dla Playwright
+        run: npx playwright install --with-deps chromium
+
+      - name: Testy E2E (UC-K1, UC-K4, axe, CSP, znacznik WN-10)
+        run: npm run test:e2e
+
+      - name: Raport Playwright i log Workera (tylko przy błędzie)
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-e2e-report
+          path: services/web/.e2e/
           retention-days: 7
 
   preview:
@@ -230,7 +292,8 @@ jobs:
 
   production:
     name: Wdrożenie produkcyjne
-    needs: build
+    # Produkcja dopiero po zielonych testach jednostkowych i E2E (Z04).
+    needs: [build, e2e]
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
