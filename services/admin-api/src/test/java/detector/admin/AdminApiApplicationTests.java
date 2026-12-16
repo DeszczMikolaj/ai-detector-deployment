@@ -52,12 +52,6 @@ class AdminApiApplicationTests {
     }
 
     @Test
-    void overviewWithoutPortImplementationIsUnavailable() throws Exception {
-        // Domyślny profil nie ma jeszcze realizacji portów admin-ui (R03/P09) — widok odpowiada 503, kontekst startuje.
-        mockMvc.perform(get("/admin")).andExpect(status().isServiceUnavailable());
-    }
-
-    @Test
     void healthEndpointIsUpWithAwsDisabled() throws Exception {
         // Domyślnie detector.aws.enabled=false: aplikacja działa bez AWS, a status aliasu championa jest nieznany.
         mockMvc.perform(get("/actuator/health"))

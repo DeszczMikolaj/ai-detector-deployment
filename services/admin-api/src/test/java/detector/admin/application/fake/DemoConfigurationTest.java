@@ -30,6 +30,35 @@ class DemoConfigurationTest {
     }
 
     @Test
+    void removesBeanMethodsOfRemovedPersistenceConfigurations() {
+        // R03 (#89): AdminUiConfiguration w persistence.adminui ma metody @Bean (currentActor, clock…) — ich definicje
+        // wskazują fabrykę, nie klasę, i bez tej reguły zostałyby osierocone.
+        var registry = new DefaultListableBeanFactory();
+        var configuration = new RootBeanDefinition();
+        configuration.setBeanClassName("detector.admin.persistence.adminui.AdminUiConfiguration");
+        registry.registerBeanDefinition("adminUiConfiguration", configuration);
+        var currentActor = new RootBeanDefinition();
+        currentActor.setFactoryBeanName("adminUiConfiguration");
+        currentActor.setFactoryMethodName("currentActor");
+        registry.registerBeanDefinition("currentActor", currentActor);
+        var nested = new RootBeanDefinition();
+        nested.setFactoryBeanName("currentActor");
+        nested.setFactoryMethodName("child");
+        registry.registerBeanDefinition("nested", nested);
+        var webConfiguration = new RootBeanDefinition();
+        webConfiguration.setBeanClassName("detector.admin.web.WebConfiguration");
+        registry.registerBeanDefinition("webConfiguration", webConfiguration);
+        var webBean = new RootBeanDefinition();
+        webBean.setFactoryBeanName("webConfiguration");
+        webBean.setFactoryMethodName("texts");
+        registry.registerBeanDefinition("webBean", webBean);
+
+        DemoConfiguration.removePersistenceBeans(registry);
+
+        assertThat(registry.getBeanDefinitionNames()).containsExactlyInAnyOrder("webConfiguration", "webBean");
+    }
+
+    @Test
     void guardAcceptsFakeProfile() {
         var environment = new org.springframework.mock.env.MockEnvironment();
         environment.setActiveProfiles("fake", "demo");

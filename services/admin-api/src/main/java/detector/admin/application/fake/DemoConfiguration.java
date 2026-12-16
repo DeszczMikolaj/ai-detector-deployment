@@ -3,6 +3,8 @@ package detector.admin.application.fake;
 import detector.admin.application.port.ChampionStatePort;
 import detector.admin.application.port.ChampionStatePort.RecordedChampion;
 import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Set;
 import org.springframework.beans.factory.config.BeanFactoryPostProcessor;
 import org.springframework.beans.factory.support.BeanDefinitionRegistry;
 import org.springframework.beans.factory.support.BeanDefinitionRegistryPostProcessor;
@@ -30,13 +32,34 @@ class DemoConfiguration {
         return DemoConfiguration::removePersistenceBeans;
     }
 
+    /**
+     * Usuwa beany, których klasa leży w pakiecie persistence, a potem — do skutku — beany tworzone metodami
+     * {@code @Bean} usuniętych konfiguracji (ich definicja wskazuje fabrykę, nie klasę), np. {@code currentActor}
+     * z {@code AdminUiConfiguration} (R03).
+     */
     static void removePersistenceBeans(BeanDefinitionRegistry registry) {
+        Set<String> removed = new HashSet<>();
         Arrays.stream(registry.getBeanDefinitionNames())
                 .filter(name -> {
                     String className = registry.getBeanDefinition(name).getBeanClassName();
                     return className != null && className.startsWith(PERSISTENCE_PACKAGE);
                 })
-                .forEach(registry::removeBeanDefinition);
+                .forEach(name -> {
+                    registry.removeBeanDefinition(name);
+                    removed.add(name);
+                });
+        boolean changed = !removed.isEmpty();
+        while (changed) {
+            changed = false;
+            for (String name : registry.getBeanDefinitionNames()) {
+                String factory = registry.getBeanDefinition(name).getFactoryBeanName();
+                if (factory != null && removed.contains(factory)) {
+                    registry.removeBeanDefinition(name);
+                    removed.add(name);
+                    changed = true;
+                }
+            }
+        }
     }
 
     /** Champion z rejestru atrap (v2, wersja Lambdy 14) zamiast rejestru w PostgreSQL. */
