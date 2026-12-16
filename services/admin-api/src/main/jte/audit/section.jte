@@ -5,9 +5,9 @@
 @param AuditView audit
 <section id="audit" class="grid gap-6" aria-labelledby="audit-filter-title"
          hx-target="#audit" hx-swap="outerHTML" hx-push-url="true">
-    <form class="panel grid gap-4 md:grid-cols-5 md:items-end" method="get" action="/admin/audit" hx-get="/admin/audit"
+    <form class="panel grid gap-4 sm:grid-cols-2 xl:grid-cols-4" method="get" action="/admin/audit" hx-get="/admin/audit"
           role="search" aria-labelledby="audit-filter-title">
-        <h2 class="section-title md:col-span-5" id="audit-filter-title">${layout.t("audit.filter.title")}</h2>
+        <h2 class="section-title col-span-full" id="audit-filter-title">${layout.t("audit.filter.title")}</h2>
         @for(var f : new String[] {"actor", "action", "from", "to"})
         !{var value = switch (f) { case "actor" -> audit.actor(); case "action" -> audit.action(); case "from" -> audit.from(); default -> audit.to(); };}
         !{var error = audit.error(f);}
@@ -22,7 +22,7 @@
             @endif
         </div>
         @endfor
-        <div class="flex gap-2">
+        <div class="col-span-full flex flex-wrap gap-2">
             <button class="btn" type="submit">${layout.t("audit.filter.submit")}</button>
             <a class="btn btn--secondary" href="/admin/audit" hx-get="/admin/audit">${layout.t("audit.filter.clear")}</a>
         </div>
