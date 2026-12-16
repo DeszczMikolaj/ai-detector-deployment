@@ -41,6 +41,8 @@ final class FakeAdminState {
     private final int runTickEvery;
     private long version = 1;
     private long formCounter;
+    /** Jedna porcja generacji pada ({@link FakeProperties#failingChunk()}). */
+    boolean failingChunk = true;
 
     final Map<Long, FakeSample> samples = new LinkedHashMap<>();
     final Map<String, Long> sampleByHash = new HashMap<>();

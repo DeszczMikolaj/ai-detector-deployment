@@ -12,6 +12,11 @@ spring:
       - org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration
       - org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration
       - org.springframework.boot.data.jpa.autoconfigure.DataJpaRepositoriesAutoConfiguration
+detector:
+  fake:
+    # Bez celowo nieudanej porcji generacji: ponowienie porcji jest wycięte z UI (lista cięć, poz. 3), więc pokaz
+    # utknąłby na etapie generacji i nie doszedł do decyzji o modelu.
+    failing-chunk: false
 logging:
   structured:
     format:

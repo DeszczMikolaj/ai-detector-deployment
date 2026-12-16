@@ -142,7 +142,7 @@ final class FakeRunPort implements RunPort {
         for (int i = 0; i < count; i++) {
             var job = new FakeJob("fake-%d-%s-%d".formatted(run.id, kind.name().toLowerCase(java.util.Locale.ROOT), i),
                     run.id, kind, run.queue(), count > 1 ? i : null, count > 1 ? count : null, now);
-            if (kind == JobKind.GENERATE && i == FAILING_CHUNK) {
+            if (state.failingChunk && kind == JobKind.GENERATE && i == FAILING_CHUNK) {
                 job.attempt = 2;
                 job.finish(BatchState.FAILED, now, "Host EC2 (Spot) zatrzymany — wyczerpane próby");
                 run.failedChunks++;

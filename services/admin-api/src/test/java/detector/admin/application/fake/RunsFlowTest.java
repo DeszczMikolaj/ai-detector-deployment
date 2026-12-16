@@ -93,6 +93,29 @@ class RunsFlowTest {
     }
 
     @Test
+    void demoRunReachesTheDecisionWithoutChunkRetry() throws Exception {
+        String location = mvc.perform(start(UUID.randomUUID().toString())).andReturn().getResponse()
+                .getHeader("HX-Redirect");
+
+        String state = "";
+        for (int i = 0; i < 40 && !"AWAITING_DECISION".equals(state); i++) {
+            state = Jsoup.parseBodyFragment(mvc.perform(get(location + "/fragments/status").queryParam("v", "0")
+                            .header("HX-Request", "true")).andExpect(status().isOk()).andReturn().getResponse()
+                    .getContentAsString()).select("#run-status").attr("data-status");
+        }
+
+        assertThat(state).as("ponowienia porcji nie ma w UI, więc demo nie może go wymagać")
+                .isEqualTo("AWAITING_DECISION");
+        assertThat(html(get("/admin/models/v3"), 200).select("a[data-dialog-open=promote-dialog]")).hasSize(1);
+    }
+
+    @Test
+    void jobsLinkFromOverviewAlertsLeadsToTheRunPage() throws Exception {
+        mvc.perform(get("/admin/runs/1/jobs")).andExpect(status().isSeeOther())
+                .andExpect(header().string("Location", "/admin/runs/1"));
+    }
+
+    @Test
     void runPagePollsStepsWithStateVersionAndStopsAfterCancel() throws Exception {
         String location = mvc.perform(start(UUID.randomUUID().toString())).andReturn().getResponse()
                 .getHeader("HX-Redirect");

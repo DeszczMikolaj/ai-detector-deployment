@@ -22,7 +22,9 @@ public class FakeAdminConfiguration {
 
     @Bean
     FakeAdminState fakeAdminState(FakeProperties properties) {
-        return FakeAdminState.demo(properties.runTickEvery());
+        var state = FakeAdminState.demo(properties.runTickEvery());
+        state.failingChunk = properties.failingChunk();
+        return state;
     }
 
     @Bean

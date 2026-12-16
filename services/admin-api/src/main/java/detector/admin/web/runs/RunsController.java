@@ -106,6 +106,15 @@ class RunsController {
         return "runs/run";
     }
 
+    /**
+     * Adres z alertów przeglądu ({@code FAILED_CHUNKS}, {@code RUNNABLE_TOO_LONG}). Lista jobów jest wycięta (lista
+     * cięć, poz. 1), więc link prowadzi na stronę uruchomienia zamiast do 404.
+     */
+    @GetMapping("/admin/runs/{id}/jobs")
+    RedirectView jobs(@PathVariable long id) {
+        return statusWithoutHtmx(id);
+    }
+
     @HxRequest
     @GetMapping(FRAGMENT)
     ModelAndView status(@PathVariable long id, @RequestParam(name = "v", defaultValue = "0") long sinceVersion,
