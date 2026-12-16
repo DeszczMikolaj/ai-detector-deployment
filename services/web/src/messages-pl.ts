@@ -256,7 +256,9 @@ export const messages = {
         title: "Administrator danych",
         paragraphs: [
           "Administratorem danych jest zespół projektu TAI-DETEKTOR, studenckiego projektu wdrożeniowego systemu oceny stylu tekstów.",
-          "Dane kontaktowe administratora zostaną podane na tej stronie przed udostępnieniem panelu poza zespołem projektu. Administrator nie wyznaczył inspektora ochrony danych.",
+          // S3 (16.12.2026): the team fills this in before Z07; scripts/check-placeholders.mjs warns in CI.
+          "Kontakt z administratorem: [DO UZUPEŁNIENIA PRZEZ ZESPÓŁ].",
+          "Administrator nie wyznaczył inspektora ochrony danych.",
         ],
       },
       {
