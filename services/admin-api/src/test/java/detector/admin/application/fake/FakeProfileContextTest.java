@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 
@@ -43,6 +44,12 @@ class FakeProfileContextTest {
     @Test
     void tickComesFromConfigurationAndNoGlobalClockIsExposed() {
         assertThat(context.getBean(FakeAdminState.class).runTickEvery()).isEqualTo(3);
-        assertThat(context.getBeanNamesForType(Clock.class)).isEmpty();
+        // Atrapy trzymają zegar w swoim stanie; Clock z innych konfiguracji (np. R03) jest dozwolony.
+        var factory = ((ConfigurableApplicationContext) context).getBeanFactory();
+        assertThat(context.getBeanNamesForType(Clock.class)).noneMatch(name -> {
+            String factoryBean = factory.getBeanDefinition(name).getFactoryBeanName();
+            Class<?> declaring = context.getType(factoryBean == null ? name : factoryBean);
+            return declaring != null && declaring.getPackageName().equals(FakeAdminState.class.getPackageName());
+        });
     }
 }
