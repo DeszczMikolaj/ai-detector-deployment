@@ -73,7 +73,7 @@ final class FakeRunPort implements RunPort {
                 new Precondition("NO_ACTIVE_RUN", "Brak trwającego uruchomienia", active.isEmpty(),
                         active.map(r -> "uruchomienie #" + r.id).orElse(null)),
                 new Precondition("CHAMPION", "Jest champion do porównania", state.champion().isPresent(),
-                        state.champion().map(m -> "model v" + m.version).orElse(null)));
+                        state.champion().map(m -> "model " + m.version).orElse(null)));
     }
 
     @Override

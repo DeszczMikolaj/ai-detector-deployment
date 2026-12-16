@@ -82,6 +82,11 @@ Szablony: `src/main/jte/`, prekompilowane w buildzie (`jte-maven-plugin`), więc
   pominiętych). Import JSON Lines (`/admin/samples/import`): ≤ 5 MB (`spring.servlet.multipart`, większy plik → 413
   z komunikatem na stronie), ≤ 1000 rekordów, raport przyjętych i odrzuconych (`EXACT_DUPLICATE`,
   `TEST_SET_DUPLICATE`, `INVALID_RECORD`, kody pól). Liczba tokenów przed VALIDATE podpisana jako szacunek.
+- **Uruchomienia (P10 cz. 1, A6):** `/admin/runs/new` — warunki startu z portu (symbol + słowo), generator, szablon
+  (`id:wersja`), kolejka spot/on-demand (on-demand wymaga potwierdzenia kosztu), klucz idempotencji w ukrytym polu;
+  `POST /admin/runs` → PRG na `/admin/runs/{id}`, 409 przy trwającym uruchomieniu. Strona uruchomienia: etapy z
+  bieżącym oznaczonym `aria-current="step"`, fragment co 3 s z wersją stanu (204/200/286), anulowanie z
+  potwierdzeniem. Lista jobów Batch i ponowienie porcji — wycięte (lista cięć 1 i 3).
 - **Modele (P06 cz. 1, WF-A-09/10):** `GET /admin/models` (rejestr od najnowszego) i `GET /admin/models/{v}` (dane
   modelu i raport champion vs challenger: bramki G1–G6, metryki, przekroje, kalibracja w tabeli, macierze pomyłek,
   ważność cech, dane treningowe). Wszystkie liczby i wyniki bramek z raportu — widok niczego nie przelicza. Wersja w

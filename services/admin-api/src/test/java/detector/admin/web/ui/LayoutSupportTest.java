@@ -62,7 +62,7 @@ class LayoutSupportTest {
     @Test
     void onlyTheLongestMatchingNavItemIsCurrent() {
         var source = new StaticMessageSource();
-        for (String key : new String[] {"nav.overview", "nav.samples", "nav.models", "nav.generators",
+        for (String key : new String[] {"nav.overview", "nav.samples", "nav.models", "nav.runs", "nav.generators",
                 "nav.audit"}) {
             source.addMessage(key, Texts.POLISH, key);
         }
