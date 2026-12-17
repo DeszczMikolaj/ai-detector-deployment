@@ -14,7 +14,7 @@
     <p class="micro-label">${layout.t("app.name")}</p>
     <span class="badge badge--env" title="${layout.t("layout.environment")}">${layout.environmentLabel()}</span>
     <nav class="ml-auto" aria-label="${layout.t("nav.label")}">
-        <ul class="flex gap-4 font-ui text-sm">
+        <ul class="flex flex-wrap gap-x-4 gap-y-2 font-ui text-sm">
             @for(var item : layout.nav())
             <li><a href="${item.href()}" aria-current="${item.current() ? "page" : null}">${item.label()}</a></li>
             @endfor

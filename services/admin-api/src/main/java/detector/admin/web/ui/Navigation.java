@@ -13,7 +13,7 @@ final class Navigation {
     }
 
     private static final List<Entry> ITEMS = List.of(
-            new Entry("nav.overview", "/"));
+            new Entry("nav.overview", "/admin"));
 
     private Navigation() {
     }

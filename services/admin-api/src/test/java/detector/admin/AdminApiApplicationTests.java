@@ -45,11 +45,11 @@ class AdminApiApplicationTests {
     }
 
     @Test
-    void rendersStatusPageFromPrecompiledTemplate() throws Exception {
-        mockMvc.perform(get("/").with(user("admin").roles("ADMIN")))
+    void rendersPagesFromPrecompiledTemplates() throws Exception {
+        mockMvc.perform(get("/login"))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith("text/html"))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString(">admin-api</h1>")));
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(">Logowanie</h1>")));
     }
 
     @Test

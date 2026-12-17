@@ -143,7 +143,7 @@ final class FakeDemoData {
     }
 
     private static void models(FakeAdminState state) {
-        var v1 = new FakeModel("1", ModelStatus.ARCHIVED, state.ago(60 * 24), null, null);
+        var v1 = new FakeModel("v1", ModelStatus.ARCHIVED, state.ago(60 * 24), null, null);
         v1.championFrom = state.ago(60 * 24);
         v1.championTo = state.ago(20 * 24);
         v1.lambdaVersion = 11;
@@ -152,7 +152,7 @@ final class FakeDemoData {
                 + "Alias champion bez zmian.";
         v1.rocAuc = 0.912;
         v1.fprAtAiMin = 0.061;
-        var v2 = new FakeModel("2", ModelStatus.CHAMPION, state.ago(21 * 24), 1L, report("1", "2", true));
+        var v2 = new FakeModel("v2", ModelStatus.CHAMPION, state.ago(21 * 24), 1L, report("v1", "v2", true));
         v2.championFrom = state.ago(20 * 24);
         v2.lambdaVersion = 14;
         v2.rocAuc = 0.927;
@@ -169,7 +169,7 @@ final class FakeDemoData {
     }
 
     private static void history(FakeAdminState state) {
-        state.audit.add(new AuditEntry(state.ago(20 * 24), FakeAdminState.ACTOR, "MODEL_PROMOTED", "model:2",
+        state.audit.add(new AuditEntry(state.ago(20 * 24), FakeAdminState.ACTOR, "MODEL_PROMOTED", "model:v2",
                 "wersja Lambdy 14"));
         state.audit.add(new AuditEntry(state.ago(59), FakeAdminState.ACTOR, "SAMPLE_REJECTED", "sample:10",
                 "LOOKS_AI"));
