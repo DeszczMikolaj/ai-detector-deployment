@@ -1,4 +1,4 @@
-// The only place that writes logs. Values are primitives by type, so a request body
+// The only place that writes logs in the Workers. Values are primitives by type, so a request body
 // cannot be passed by accident; callers must never log client text, URLs or query
 // strings (ADR-0006, AGENTS.md rule 5) - log route patterns, ids, statuses, timings.
 

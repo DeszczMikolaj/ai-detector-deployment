@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { acceptClientRequestId, uuidv7 } from "../src/middleware/request-id.ts";
+import { acceptClientRequestId, resolveRequestId, uuidv7 } from "../src/request-id.ts";
 
 const V4 = "3b241101-e2bb-4255-8caf-4136c566a962";
 const V7 = "0193b6a4-7f2e-7c3a-9b1d-5e8f2a4c6d10";
@@ -55,5 +55,19 @@ describe("uuidv7", () => {
   it("is unique for the same millisecond", () => {
     const ids = new Set(Array.from({ length: 100 }, () => uuidv7(0)));
     expect(ids.size).toBe(100);
+  });
+});
+
+describe("resolveRequestId", () => {
+  it("keeps a valid client id, lowercased", () => {
+    expect(resolveRequestId(V4.toUpperCase())).toBe(V4);
+  });
+
+  it("generates a UUIDv7 for an invalid or missing header", () => {
+    for (const raw of [undefined, null, "", "not-a-uuid"]) {
+      const id = resolveRequestId(raw);
+      expect(acceptClientRequestId(id)).toBe(id);
+      expect(id[14]).toBe("7");
+    }
   });
 });

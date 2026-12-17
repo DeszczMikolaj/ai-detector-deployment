@@ -84,6 +84,8 @@ def check_step_result(doc: dict[str, Any], n_features: int) -> list[str]:
     train = doc.get("train")
     if train is not None and train["files"]["model.ubj"] != train["model"]["model_sha256"]:
         errors.append("model.model_sha256 ≠ files[model.ubj]")
+    if train is not None and "human_max" in train and not train["human_max"] < train["ai_min"]:
+        errors.append("human_max ≥ ai_min: kategorie się nakładają (ADR-0028, pkt 4)")
     return errors
 
 
@@ -205,4 +207,35 @@ def check_inference_log(doc: dict[str, Any], feature_names: list[str]) -> list[s
     # Limit długości działa przed tokenizacją, więc tylko TEXT_TOO_LONG nie ma liczby tokenów.
     if (doc["token_count"] is None) != (doc["error_code"] == "TEXT_TOO_LONG"):
         errors.append("token_count jest null wtedy i tylko wtedy, gdy error_code = TEXT_TOO_LONG")
+    return errors
+
+
+def check_model_metadata(doc: dict[str, Any], feature_names: list[str]) -> list[str]:
+    errors: list[str] = []
+    if doc["feature_names"] != feature_names:
+        errors.append("feature_names różni się od FEATURE_NAMES wersji schematu cech")
+    imp = doc["feature_importance"]
+    if sorted(imp["ranking"]) != sorted(feature_names):
+        errors.append("feature_importance.ranking nie jest permutacją FEATURE_NAMES")
+    if set(imp["mean_abs_shap"]) != set(feature_names):
+        errors.append("feature_importance.mean_abs_shap: klucze różne od FEATURE_NAMES")
+    shap = [imp["mean_abs_shap"].get(n, 0.0) for n in imp["ranking"]]
+    if any(a < b for a, b in zip(shap, shap[1:])):
+        errors.append("feature_importance.ranking nie jest malejący według mean_abs_shap")
+    th = doc["thresholds"]
+    if not th["human_max"] < th["ai_min"]:
+        errors.append("human_max ≥ ai_min: kategorie się nakładają (ADR-0028, pkt 4)")
+    if doc["ood_min_features"] > len(feature_names):
+        errors.append(f"ood_min_features > liczba cech ({len(feature_names)})")
+    val = doc["validation"]
+    if val["n"] != val["n_human"] + val["n_ai"]:
+        errors.append("validation.n ≠ n_human + n_ai")
+    met, pol = doc["validation_metrics"], doc["policy_parameters"]
+    for metric, limit in (("fpr_at_ai_min", "max_fpr"), ("fnr_at_human_max", "max_fnr"),
+                          ("ood_flag_rate", "max_ood_flag_rate")):
+        if met[metric] > pol[limit]:
+            errors.append(f"validation_metrics.{metric} > policy_parameters.{limit}")
+    # Artefakt bez ponownego treningu (v1.1) nie pochodzi z uruchomienia pipeline'u i odwrotnie.
+    if ("base_model" in doc) == (doc["run_id"] is not None):
+        errors.append("base_model wtedy i tylko wtedy, gdy run_id = null")
     return errors
