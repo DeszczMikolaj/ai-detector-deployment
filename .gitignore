@@ -34,11 +34,18 @@ venv/
 node_modules/
 packages/design-system/.cache/
 packages/design-system/dist/
-# Worker web: zasoby i manifest generuje scripts/build-assets.mjs; stan wranglera, pokrycie
+# Workery: zasoby i manifest generuje packages/worker-shared/scripts/build-assets.mjs; stan wranglera, pokrycie
 services/web/public/
 services/web/src/generated/
 services/web/.wrangler/
 services/web/coverage/
+services/web/dist/
+packages/worker-shared/coverage/
+services/admin-gateway/public/
+services/admin-gateway/src/generated/
+services/admin-gateway/.wrangler/
+services/admin-gateway/coverage/
+services/admin-gateway/dist/
 .dev.vars
 .dev.vars.*
 
