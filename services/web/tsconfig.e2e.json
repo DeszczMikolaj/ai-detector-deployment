@@ -22,7 +22,9 @@
   },
   "include": [
     "e2e",
+    "e2e-remote",
     "playwright.config.ts",
+    "playwright.remote.config.ts",
     "scripts/demo.ts"
   ]
 }

@@ -91,6 +91,18 @@ Każdy test dostaje własny `CF-Connecting-IP` (`wrangler dev` go przepuszcza), 
 
 Lokalnie bez pobierania przeglądarki: `E2E_CHANNEL=chrome npm run test:e2e` (zainstalowany Chrome). W CI job `e2e` w `.github/workflows/web.yml` instaluje Chromium (`npx playwright install --with-deps chromium`). Wdrożenie produkcyjne czeka na zielone `build` i `e2e`.
 
+## Testy wdrożonego Workera (Z02)
+
+```bash
+E2E_BASE_URL=https://web.plai-detektor.workers.dev npm run test:remote
+```
+
+`e2e-remote/smoke.spec.ts` niczego nie uruchamia i nie potrzebuje sekretów. Sprawdza `/healthz`, strony, nagłówki i CSP, zasoby z fontami, 404, odrzucenie pustego tekstu i brak trybu demonstracyjnego. Dalej zależy od `E2E_REMOTE_EVAL`:
+- bez zmiennej oczekuje kontrolowanego 503, czyli Workera bez sekretów;
+- `E2E_REMOTE_EVAL=1` wykonuje jedną ocenę syntetycznego tekstu ze znacznikiem WN-10 i wypisuje znacznik oraz `request_id` do wyszukania w logach.
+
+W CI robi to `.github/workflows/web-smoke.yml`: po każdym udanym przebiegu `web` na `main` i ręcznie. Procedura integracji: `docs/runbooks/z02-integracja.md`. Rozmiary i czasy: `docs/design/frontend/budzety.md`.
+
 ## Prywatność i logi
 
 - Logi to jedna linia JSON na żądanie: `request_id`, metoda, **wzorzec trasy**, kod odpowiedzi i czas. Nigdy URL, query string, treść ciała ani adres IP (ADR-0006).
@@ -107,6 +119,7 @@ cd ../../services/web && npm ci
 npm run check      # assets → typecheck → lint → testy z pokryciem → budżet
 npm run dev        # wrangler dev na http://localhost:8787
 npm run demo       # P14: panel z przykładowymi wynikami, bez sieci i sekretów (niżej)
+npm run test:remote # Z02: testy wdrożonego Workera, wymaga E2E_BASE_URL (niżej)
 npm run test:e2e   # Z04: Playwright + axe-core na wrangler dev z atrapą /evaluate (niżej)
 ```
 

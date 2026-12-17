@@ -17,7 +17,7 @@ export default tseslint.config(
       "@typescript-eslint/no-empty-object-type": ["error", { allowInterfaces: "with-single-extends" }],
     },
   },
-  { files: ["src/log.ts", "scripts/**", "test/**", "e2e/**"], rules: { "no-console": "off" } },
+  { files: ["src/log.ts", "scripts/**", "test/**", "e2e/**", "e2e-remote/**"], rules: { "no-console": "off" } },
   {
     files: ["**/*.mjs"],
     ...tseslint.configs.disableTypeChecked,
