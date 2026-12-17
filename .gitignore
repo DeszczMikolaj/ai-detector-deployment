@@ -50,6 +50,9 @@ services/admin-gateway/coverage/
 services/admin-gateway/dist/
 .dev.vars
 .dev.vars.*
+# CSS i fonty panelu administratora: kopia lokalna (services/admin-api/scripts/sync-admin-css.sh) i w obrazie
+services/admin-api/src/main/resources/static/assets/admin.css
+services/admin-api/src/main/resources/static/assets/fonts/
 
 # Java / Gradle / Maven
 target/
