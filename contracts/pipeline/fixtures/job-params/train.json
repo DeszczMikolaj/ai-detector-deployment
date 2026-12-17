@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "run_id": 42,
   "step_attempt": 1,
   "feature_schema_version": "2",
@@ -21,6 +21,8 @@
     "model_version": "v7",
     "model_prefix": "s3://ai-text-detector-artifacts-example/models/v7/",
     "max_fpr": 0.04,
+    "max_fnr": 0.05,
+    "max_ood_flag_rate": 0.05,
     "calibration": "platt",
     "hyperparameters": {
       "n_estimators": 600,

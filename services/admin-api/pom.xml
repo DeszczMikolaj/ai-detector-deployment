@@ -25,6 +25,9 @@
         <jacoco.version>0.8.14</jacoco.version>
         <json-schema-validator.version>3.0.9</json-schema-validator.version>
         <archunit.version>1.5.1</archunit.version>
+        <htmx-spring-boot.version>6.0.2</htmx-spring-boot.version>
+        <jsoup.version>1.24.1</jsoup.version>
+        <lingua.version>1.2.2</lingua.version>
         <!-- Wymóg kamienia milowego VI: pokrycie testami co najmniej 80 % linii. -->
         <coverage.minimum>0.80</coverage.minimum>
     </properties>
@@ -145,6 +148,12 @@
         </dependency>
 
         <!-- Szablony JTE prekompilowane w buildzie (ADR-0022). -->
+        <!-- Wykrywanie języka przy przyjęciu próbki (kontrola LANGUAGE_PL, U-05); tylko wybrane języki, tryb niskiej dokładności. -->
+        <dependency>
+            <groupId>com.github.pemistahl</groupId>
+            <artifactId>lingua</artifactId>
+            <version>${lingua.version}</version>
+        </dependency>
         <dependency>
             <groupId>gg.jte</groupId>
             <artifactId>jte</artifactId>
@@ -154,6 +163,12 @@
             <groupId>gg.jte</groupId>
             <artifactId>jte-spring-boot-starter-4</artifactId>
             <version>${jte.version}</version>
+        </dependency>
+        <!-- Nagłówki i odpowiedzi htmx w Spring MVC (HX-Request, HX-Refresh, 286); wersja dla Spring Boot 4.1 (P05). -->
+        <dependency>
+            <groupId>io.github.wimdeblauwe</groupId>
+            <artifactId>htmx-spring-boot</artifactId>
+            <version>${htmx-spring-boot.version}</version>
         </dependency>
 
         <dependency>
@@ -193,6 +208,13 @@
             <groupId>com.tngtech.archunit</groupId>
             <artifactId>archunit-junit5</artifactId>
             <version>${archunit.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <!-- Parsowanie HTML w testach widoków (struktura stron i fragmentów htmx). -->
+        <dependency>
+            <groupId>org.jsoup</groupId>
+            <artifactId>jsoup</artifactId>
+            <version>${jsoup.version}</version>
             <scope>test</scope>
         </dependency>
     </dependencies>

@@ -3,7 +3,7 @@
 Panel administratora i backend ścieżki administracyjnej: Spring Boot 4.1, Java 21, Maven, szablony JTE (SSR) z htmx,
 PostgreSQL 16 z migracjami Flyway (ADR-0011, ADR-0022, ADR-0024).
 
-Stan: szkielet (M01) + klienci AWS i uzgadnianie aliasu championa (#38) + procedura wydania usługi oceny (#36) + porty i widoki admin-ui (P03) + schemat bazy, role, migracje oraz encje JPA i repozytoria (R02). Bez Spring Security (M08) i widoków panelu (P05–P10).
+Stan: szkielet (M01) + klienci AWS i uzgadnianie aliasu championa (#38) + procedura wydania usługi oceny (#36) + porty i widoki admin-ui (P03) + układ panelu, logowanie i nagłówki bezpieczeństwa (P05) + schemat bazy, role i migracje (R02). Bez Spring Security (M08) i widoków P06–P10.
 
 ## Uruchomienie
 
@@ -16,6 +16,8 @@ przypiętą w `.mvn/wrapper/maven-wrapper.properties` (na Windowsie `.\mvnw.cmd`
 | Aplikacja z bazą w kontenerze (bez instalowania Postgresa) | `./mvnw spring-boot:test-run` → http://localhost:8080 |
 | Jak wyżej, z odświeżaniem szablonów bez restartu | `./mvnw spring-boot:test-run -Dspring-boot.run.profiles=local` |
 | Pełny stos jak na EC2 (bez Caddy) | `cp .env.example .env && docker compose up --build` |
+| CSS panelu lokalnie (bez Node.js) | `bash scripts/sync-admin-css.sh` → `src/main/resources/static/assets/admin.css` (poza gitem) |
+| Sam obraz (kontekst = katalog główny repo) | z katalogu głównego: `docker build -f services/admin-api/Dockerfile -t admin-api .` |
 
 Health check: `GET /actuator/health` (oraz `/actuator/health/liveness`, `/readiness`).
 
@@ -28,12 +30,48 @@ Bazowy pakiet `detector.admin`. Zależności tylko w kierunku `web → applicati
 | `detector.admin.web` | kontrolery, htmx, mapowanie błędów | P. Stangret |
 | `detector.admin.application.port` / `.view` / `.fake` | porty, rekordy widoków, atrapy (profil `fake`) | P. Stangret (P03) |
 | `detector.admin.persistence`, `.pipeline`, `.events`, `.maintenance` | encje, repozytoria, moduł danych i douczania | R. Rubaszek |
+| `detector.admin.application.text`, `.sample`, `detector.admin.language` | reguła tekstu (normalizacja, SHA-256, kubełek), wstępna walidacja próbek, adapter wykrywania języka | R. Rubaszek (R03) |
 | `detector.admin.aws` | klienci AWS SDK, procedura wydania (ADR-0023) | M. Deszcz (M02) |
 | `detector.admin.security` | Spring Security (M08) | M. Deszcz |
 
 Porty admin-ui (P03): `SamplePort`, `RunPort`, `ModelPort`, `OverviewPort`, `CatalogPort`, `AuditPort` w `application.port`, rekordy i wyliczenia widoków w `application.view`. Kontrakt (sygnatury, błędy 404/409/422, polling z `sinceVersion`) — [`docs/design/frontend/porty-i-widoki.md`](../../docs/design/frontend/porty-i-widoki.md). Kierunek zależności pilnuje `ArchitectureTest` (ArchUnit): `view` zależy tylko od JDK, `port` bez Spring Web/JPA/AWS SDK, `web` bez encji i adapterów AWS.
 
+**Profil `fake` (atrapy portów admin-ui, P03)** — dane demonstracyjne w pamięci, bez AWS: `./mvnw spring-boot:test-run -Dspring-boot.run.profiles=fake` (baza nadal z Testcontainers; tryb bez bazy — P05). Scenariusz demo: próbka → uruchomienie (w generacji jeden fragment pada — „Ponów nieudane fragmenty”) → challenger z raportem G1–G6 → promocja (`RUNNING` przez 3 ticki, potem `DONE` — bez kroków pośrednich, review #61) → przywrócenie v2; przywrócenie v1 kończy się `FAILED` z komunikatem testu dymnego (champion bez zmian). Uruchomienie przesuwa się o etap, a procedura wydania o tick co `detector.fake.run-tick-every` odczytów stanu (domyślnie 2, zakres 1–10), więc polling pokazuje zarówno 204, jak i postęp. Import próbek w atrapie: JSON Lines w UTF-8 (`{"text": …, "domain": …, "license": …}`). Te same testy kontraktowe (`…PortContractTest`) obsłużą realizacje R03 i P09.
+
 Szablony: `src/main/jte/`, prekompilowane w buildzie (`jte-maven-plugin`), więc błąd w szablonie przerywa `./mvnw verify`.
+
+## Widoki panelu (P05)
+
+- **Układ:** `layout/page.jte` (nagłówek z oznaczeniem środowiska `detector.ui.environment-label`, nawigacja, region
+  toastów), `layout/bare.jte` (logowanie). Wspólne dane stron (`LayoutContext`: teksty, CSRF, nawigacja,
+  `request_id`) dokłada `LayoutAdvice`. Teksty wyłącznie z `src/main/resources/messages.properties`.
+- **Logowanie:** `GET /login`; formularz `POST /login` z polami `username` i `password` oraz parametry `?error`,
+  `?logout`, `?expired` obsługuje Spring Security z M08 (#50). Token CSRF (atrybut `_csrf`) trafia do meta tagów i
+  ukrytego pola; `admin.js` dokłada go jako nagłówek do żądań htmx. Wygasła sesja: 401 z `HX-Refresh: true` dla żądań
+  htmx (M08), `admin.js` przeładowuje stronę jako zapas.
+- **Nagłówki (`web.http`):** `SecurityHeadersFilter` — CSP `default-src 'none'` + tylko własny host, bez
+  `unsafe-inline`/`unsafe-eval`, `frame-ancestors 'none'`, `nosniff`, `Referrer-Policy: same-origin`,
+  `Cache-Control: no-store` (zasoby `/assets/**`: `no-cache`). `RequestIdFilter` — `X-Request-Id` (poprawny UUID od
+  klienta albo UUIDv7), `request_id` w MDC i jedna linia logu `http_request` (metoda, wzorzec trasy, status, czas;
+  bez ścieżki z wartościami, parametrów i treści).
+- **htmx 2.0.11** z własnego hosta: `static/assets/htmx-2.0.11.min.js` z paczki npm `htmx.org@2.0.11`
+  (integralność paczki sprawdzona `sha512` z rejestru), SHA-256 pliku
+  `d6fdc75f204e6bdefa99b69bf1e6d4ac69b8a364f77929f45c13476b4000f717` (sprawdza `StaticAssetsTest`, razem z budżetem
+  JS ≤ 25 KB gzip). Konfiguracja w `<meta name="htmx-config">`: `selfRequestsOnly`, bez `eval` i skryptów z
+  odpowiedzi, `includeIndicatorStyles: false` (htmx nie wstrzykuje `<style>`, którego CSP by nie przepuściła),
+  `historyCacheSize: 0` (treść stron nie trafia do `localStorage`).
+- **CSS:** `packages/design-system/src/admin.css` (Tailwind zbiera klasy z `src/main/jte` przez `@source`).
+  W obrazie buduje go etap `css` w `Dockerfile` (Tailwind standalone CLI ze sprawdzoną sumą SHA-256, budżet ≤ 25 KB
+  gzip); lokalnie `scripts/sync-admin-css.sh`. Bez pliku CSS strony działają, tylko bez stylów. Fonty z
+  `packages/design-system/fonts` (WOFF2 i licencja OFL) trafiają do `static/assets/fonts/` tą samą drogą: w obrazie
+  przez `COPY`, lokalnie przez skrypt; `<link rel="preload">` tylko dla `ibm-plex-sans-400.woff2`.
+
+## Tekst próbki i wstępna walidacja (R03)
+
+- **Normalizacja, `text_sha256`, `char_count` i `split_bucket`** (`application.text`) według reguły v1 z [`contracts/text/normalization.v1.md`](../../contracts/text/normalization.v1.md). `TextRulesVectorsTest` odtwarza wszystkie wektory `contracts/text/vectors.v1.json`, te same co Python (`detector_features.text`), bo rozjazd psuje kontrolę duplikatów i podział grupowy (U-27, ADR-0026). Nigdy `String.strip()` ani `trim()` na tekście próbki: obcinają inne znaki niż reguła. `NewSample` normalizuje tekst w konstruktorze.
+- **Wstępna walidacja przy przyjęciu** (`AdmissionChecks`, U-05, U-33) daje wynik w czasie żądania: `TOKEN_RANGE` z szacunku tokenów (`warning` w odległości ≤ 15 % od 300 i 800), `LANGUAGE_PL`, `ENCODING` (U+FFFD, znaki sterujące), `LICENSE_DECLARED` (brak → `warning`), `MANUAL_REVIEW` (`pending` do decyzji administratora). Duplikaty odrzuca serwis przed zapisem. Wiążąco liczbę tokenów sprawdza etap VALIDATE.
+- **Szacunek tokenów** (`TokenEstimator`) przybliża token spaCy bez znaków białych, tak jak liczy go `detector_features`. Pomiar na 1000 losowych tekstach korpusu Śmigiel (15.12.2026): mediana błędu 0, 95 % tekstów z błędem ≤ 5,6 %, maksymalnie 31,7 %; żaden tekst z zakresu 300–800 wg spaCy nie dostał `failed` i żaden spoza zakresu nie dostał `passed`. Powtórzenie: `python scripts/spacy_token_counts.py --data …/data.tsv --out /tmp/token-counts.jsonl`, potem `./mvnw test -Dtest=TokenEstimateMeasurement -Dtoken.counts=/tmp/token-counts.jsonl` (plik zawiera teksty korpusu, więc trzymaj go poza repozytorium).
+- **Wykrywanie języka** (`detector.admin.language.LinguaLanguageDetector`, biblioteka Lingua 1.2.2) za portem `LanguageDetector`: polski, angielski, niemiecki, czeski, słowacki, rosyjski i ukraiński w trybie niskiej dokładności. Na tych samych 1000 tekstach: 999 rozpoznanych jako polskie z pewnością ≥ 0,8, 2,7 ms na tekst, +7 MB sterty po wczytaniu modeli; jar ma ok. 77 MB.
 
 ## Integracja z AWS (`detector.aws.*`)
 

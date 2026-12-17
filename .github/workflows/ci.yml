@@ -155,8 +155,9 @@ jobs:
           retention-days: 14
 
       # Tylko sprawdzenie, że obraz się buduje; push do ECR dopiero w M06/Z01.
+      # Kontekst = katalog główny repo: etap css buduje admin.css z packages/design-system (P05).
       - name: Obraz Dockera
-        run: docker build -t admin-api:ci .
+        run: docker build -f Dockerfile -t admin-api:ci ../..
 
 
   # System projektowy (P04, ADR-0022): Node tylko tutaj, nie w buildzie usług.
