@@ -9,16 +9,17 @@
     "node": ">=24"
   },
   "scripts": {
-    "assets": "node scripts/build-assets.mjs",
+    "assets": "node ../../packages/worker-shared/scripts/build-assets.mjs --css web.css",
     "dev": "npm run assets && wrangler dev",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
-    "check:budget": "node scripts/check-budget.mjs public",
+    "check:budget": "node ../../packages/worker-shared/scripts/check-budget.mjs public",
     "check": "npm run assets && npm run typecheck && npm run lint && npm run test:coverage && npm run check:budget"
   },
   "dependencies": {
+    "@tai-detektor/worker-shared": "file:../../packages/worker-shared",
     "hono": "4.13.26"
   },
   "devDependencies": {

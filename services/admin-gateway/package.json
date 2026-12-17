@@ -1,0 +1,37 @@
+{
+  "name": "@tai-detektor/admin-gateway",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Admin panel gateway Worker: login rate limit, gateway secret, proxy to admin-api over Workers VPC, budget-stop 503 page (ADR-0027).",
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "assets": "node ../../packages/worker-shared/scripts/build-assets.mjs --css admin.css --prefix /_gateway/assets",
+    "dev": "npm run assets && wrangler dev",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "check:budget": "node ../../packages/worker-shared/scripts/check-budget.mjs public",
+    "check": "npm run assets && npm run typecheck && npm run lint && npm run test:coverage && npm run check:budget"
+  },
+  "dependencies": {
+    "@tai-detektor/worker-shared": "file:../../packages/worker-shared",
+    "hono": "4.13.26",
+    "jose": "6.3.1"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.11.3",
+    "@cloudflare/workers-types": "5.20261210.1",
+    "@eslint/js": "10.0.1",
+    "@vitest/coverage-istanbul": "5.1.2",
+    "eslint": "10.17.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0",
+    "vitest": "5.1.2",
+    "wrangler": "4.173.1"
+  }
+}
