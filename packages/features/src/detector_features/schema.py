@@ -63,3 +63,6 @@ DYNAMICS_FEATURES = (
 
 FEATURE_NAMES: tuple[str, ...] = SHALLOW_FEATURES + ZIPF_FEATURES + DYNAMICS_FEATURES
 N_FEATURES = len(FEATURE_NAMES)  # 38
+
+# Cechy długości tekstu: w trybie okien nie liczą się do reguły OOD (okna mają z definicji ok. 300 tokenów, U-31).
+LENGTH_FEATURES: tuple[str, ...] = ("Token_Count", "Char_Length")

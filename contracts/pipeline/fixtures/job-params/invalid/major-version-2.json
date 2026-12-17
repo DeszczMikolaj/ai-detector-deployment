@@ -1,0 +1,67 @@
+{
+  "schema_version": "2.0",
+  "run_id": 42,
+  "step_attempt": 1,
+  "feature_schema_version": "2",
+  "seed": 20261210,
+  "created_at": "2026-12-10T09:00:00Z",
+  "step": "GENERATE",
+  "output_prefix": "s3://ai-text-detector-artifacts-example/runs/42/steps/generate/",
+  "inputs": {
+    "samples": {
+      "uri": "s3://ai-text-detector-artifacts-example/runs/42/input/human.jsonl",
+      "sha256": "daf78e36d509c02e425628f52d87d4b41257ea01ab10e2e8a5aba36d4af62c03",
+      "size_bytes": 812345
+    }
+  },
+  "chunks": [
+    {
+      "chunk_index": 0,
+      "sample_ids": [
+        101,
+        102
+      ]
+    },
+    {
+      "chunk_index": 1,
+      "sample_ids": [
+        103,
+        104
+      ]
+    }
+  ],
+  "generate": {
+    "generator": {
+      "id": 3,
+      "family": "bielik",
+      "version": "11b-v2.3-instruct",
+      "quantization": "Q4_K_M",
+      "runtime": "llama.cpp",
+      "weights": {
+        "uri": "s3://ai-text-detector-artifacts-example/llm/bielik-11b-v2.3-instruct/Q4_K_M/model.gguf",
+        "sha256": "1cb1b7e0f8b96cee3445e317b8064d8805bf35c7dc7de82cddcb9f78d4c95e0e",
+        "size_bytes": 6720000000
+      }
+    },
+    "template": {
+      "id": 7,
+      "name": "kontynuacja-akapitu",
+      "version": 2,
+      "mode": "continuation",
+      "text": "Kontynuuj poniższy tekst w tym samym stylu i rejestrze:\n\n{tekst_poczatku}",
+      "params": {
+        "temperature": 0.8,
+        "top_p": 0.95,
+        "max_new_tokens": 900
+      }
+    },
+    "qc": {
+      "min_tokens": 300,
+      "max_attempts": 3,
+      "repeat_ngram_words": 8,
+      "repeat_min_count": 3,
+      "meta_phrases_version": "2026-11-1"
+    },
+    "cache_prefix": "s3://ai-text-detector-artifacts-example/generated/bielik-11b-v2.3-instruct-Q4_K_M/kontynuacja-akapitu-v2/"
+  }
+}

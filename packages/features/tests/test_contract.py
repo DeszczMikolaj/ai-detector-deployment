@@ -98,3 +98,12 @@ def test_degenerate_texts_do_not_crash(nlp, text):
 @needs_model
 def test_extract_many_empty_input(nlp):
     assert extract_many([], nlp).shape == (0, N_FEATURES)
+
+
+@needs_model
+def test_count_tokens_matches_full_analysis(nlp):
+    # Usługa oceny liczy tokeny samym tokenizatorem (bez analizy), cechy — z pełnej analizy; liczby muszą być równe.
+    from detector_features import count_tokens, parse_doc
+
+    text = SAMPLE + "  Cytat: „Nie!” — powiedział.\n\n\tKoniec…  "
+    assert count_tokens(text, nlp) == len(parse_doc(nlp(text)).tokens)

@@ -6,7 +6,7 @@ set -euo pipefail
 cd /opt/admin
 
 for _ in $(seq 1 24); do
-  docker compose exec -T db pg_isready -q -U detector_app -d detector && break
+  docker compose exec -T db pg_isready -q -U postgres -d detector && break
   sleep 5
 done
 
