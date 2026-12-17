@@ -105,9 +105,9 @@ Wzmocnienie (zalecane):
 
 ## 7. Sekrety Workera `web` (po pierwszym wdrożeniu P07; Piotr + Mikołaj)
 
-1. Mikołaj generuje wspólny sekret i zapisuje go w SSM po stronie Lambdy (M07):
+1. Sekret po stronie Lambdy tworzy Terraform (#41): parametr SSM `/ai-text-detector/inference/origin-verify` z losową wartością *write-only* (bez śladu w stanie). Mikołaj odczytuje go tylko po to, żeby wkleić w prompt w kroku 2 (nie zapisuj do pliku):
    ```bash
-   openssl rand -base64 32 | aws ssm put-parameter --name /ai-text-detector/inference/origin-verify --type SecureString --value file:///dev/stdin
+   aws ssm get-parameter --name /ai-text-detector/inference/origin-verify --with-decryption --query Parameter.Value --output text
    ```
 2. Ten sam sekret i adres bramy (`EVALUATE_URL`) trafiają do Workera — wartość w prompt:
    ```bash
@@ -115,7 +115,7 @@ Wzmocnienie (zalecane):
    npx wrangler secret put ORIGIN_VERIFY_SECRET
    npx wrangler secret put EVALUATE_URL
    ```
-3. Rotacja: Lambda akceptuje dwie wartości na czas zmiany (ADR-0022): nowa wartość w SSM jako druga → `wrangler secret put` → usunięcie starej.
+3. Rotacja: Lambda akceptuje dwie wartości na czas zmiany (ADR-0022) — w parametrze SSM w osobnych liniach: `aws ssm put-parameter --overwrite` z wartością „stara⏎nowa” → wydanie nowej wersji Lambdy (sekret jest czytany przy init, ciepłe środowiska znają tylko starą) → `wrangler secret put` z nową → parametr tylko z nową → kolejne wydanie. Terraform nie nadpisze ręcznej zmiany (wartość *write-only*).
 
 ## 8. Ochrona Workera `admin` (bez Access; po pierwszym wdrożeniu bramy)
 

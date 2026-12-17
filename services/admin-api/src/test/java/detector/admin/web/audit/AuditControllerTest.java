@@ -10,9 +10,7 @@ import detector.admin.application.port.AuditPort;
 import detector.admin.application.port.Pageable;
 import detector.admin.application.view.AuditEntry;
 import detector.admin.application.view.PageOf;
-import detector.admin.web.ui.Texts;
-import gg.jte.springframework.boot.autoconfigure.JteAutoConfiguration;
-import gg.jte.springframework.boot.autoconfigure.ServletJteAutoConfiguration;
+import detector.admin.web.PanelWebTest;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -25,8 +23,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
-import org.springframework.boot.autoconfigure.context.MessageSourceAutoConfiguration;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Bean;
@@ -36,9 +32,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 /** Dziennik audytu: filtr w URL, stronicowanie od najnowszych, htmx tylko sekcją, błędy filtra 422 przy polu. */
 @WebMvcTest(AuditController.class)
-@Import({Texts.class, AuditControllerTest.Stub.class})
-@ImportAutoConfiguration({JteAutoConfiguration.class, ServletJteAutoConfiguration.class,
-        MessageSourceAutoConfiguration.class})
+@PanelWebTest
+@Import(AuditControllerTest.Stub.class)
 class AuditControllerTest {
 
     static final OffsetDateTime T0 = OffsetDateTime.parse("2026-12-14T08:00:00Z");

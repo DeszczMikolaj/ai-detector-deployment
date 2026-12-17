@@ -46,6 +46,21 @@ def _depth(token) -> int:
     return depth
 
 
+def _is_counted(token) -> bool:
+    """Token liczony do cech i limitów: każdy token spaCy poza znakami białymi, interpunkcja się liczy."""
+    return not token.is_space and token.text.strip() != ""
+
+
+def count_tokens(text: str, nlp: Language) -> int:
+    """Liczba tokenów tekstu z samego tokenizatora (`make_doc`), bez pełnej analizy spaCy.
+
+    Jedyna funkcja liczenia tokenów (WF-C-02): używa jej usługa oceny (próg 300 tokenów, tryb whole/windows)
+    i etap VALIDATE. Daje tę samą liczbę co `len(parse_doc(nlp(text)).tokens)`, bo potok `pl_core_news_md`
+    nie zmienia podziału na tokeny.
+    """
+    return sum(1 for token in nlp.make_doc(text) if _is_counted(token))
+
+
 def parse_doc(doc: Doc, *, use_lemma: bool = False, lowercase: bool = True) -> ParsedDoc:
     tokens: list[str] = []
     pos: list[str] = []
@@ -53,13 +68,13 @@ def parse_doc(doc: Doc, *, use_lemma: bool = False, lowercase: bool = True) -> P
     cases: list[str] = []
 
     for token in doc:
-        if token.is_space:
+        if not _is_counted(token):
             continue
 
         text = token.lemma_ if use_lemma else token.text
         if lowercase:
             text = text.lower()
-        if text.strip() == "":
+        if text.strip() == "":  # pusty lemat (tylko przy use_lemma)
             continue
 
         tokens.append(text)

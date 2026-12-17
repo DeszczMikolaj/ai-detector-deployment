@@ -25,9 +25,11 @@ docs/                     # kontekst + ADR
 contracts/                # JSON Schema + fikstury + testy kontraktów między komponentami (contracts/README.md)
 packages/features/        # preprocessing + ekstrakcja cech — JEDYNE źródło dla treningu i inference
 packages/design-system/   # tokeny i komponenty CSS obu paneli (Tailwind CSS 4, ADR-0022)
+packages/worker-shared/   # wspólny kod Workerów Cloudflare (TypeScript, bez frameworka)
 services/inference/       # obraz Lambdy
 services/worker/          # workery pipeline'u douczania w AWS Batch (etapy, self-test)
 services/web/             # Cloudflare Worker: panel klienta, SSR (TypeScript, Hono, htmx) — ADR-0022
+services/admin-gateway/   # Cloudflare Worker `admin`: brama panelu admina (limit logowania, sekret bramy, proxy przez Workers VPC) — ADR-0027
 services/admin-api/       # Spring Boot (Java): panel admina (SSR, JTE), auth, consumer SQS, zlecanie jobów Batch
 pipelines/retraining/     # generacja, trening, ewaluacja, promocja
 infra/terraform/          # IaC
@@ -56,7 +58,9 @@ infra/terraform/          # IaC
 - **Pakiet cech:** `pip install -e packages/features[test]` + model `pl_core_news_md` 3.8.0 (link w `packages/features/README.md`); testy: `cd packages/features && pytest -q`.
 - **System projektowy:** `cd packages/design-system && npm ci && npm run check` (lint tokenów, testy kontrastu i CSP, build `dist/web.css` + `dist/admin.css` przez Tailwind standalone CLI z weryfikacją SHA-256, budżet ≤ 25 KB gzip na panel). Tokeny zmieniamy najpierw w `docs/design/frontend/system-projektowy.md`. Fonty (podzbiory WOFF2): `bash scripts/subset-fonts.sh [--check]` w tym katalogu; workflow `.github/workflows/design-system-fonts.yml` sprawdza ich odtwarzalność na PR zmieniającym fonty. Szczegóły: `packages/design-system/README.md`.
 - **Trening + artefakt modelu:** `pip install -r pipelines/retraining/requirements.txt`, potem `python pipelines/retraining/train.py --data ... --labels ... --out artifacts/<nazwa>` (szczegóły: `pipelines/retraining/README.md`).
+- **Wspólny kod Workerów (`packages/worker-shared`):** logika bez frameworka (identyfikator żądania, nagłówki bezpieczeństwa i CSP, log, klucz limitu, skrypty zasobów i budżetu) dla `services/web` i `services/admin-gateway`; Workery dołączają go zależnością `file:`. Testy: `cd packages/worker-shared && npm ci && npm run check`. Zmiana pakietu = testy obu Workerów.
 - **Panel klienta (Worker `web`, Node ≥ 24):** najpierw build systemu projektowego (wyżej), potem `cd services/web && npm ci && npm run check` (zasoby z hashem i `_headers`, typecheck, lint, testy w workerd z pokryciem ≥ 80 %, budżet JS/CSS ≤ 25 KB gzip). Lokalnie: `npm run dev`. Nigdy `wrangler deploy` ani `wrangler secret` ręcznie — wdraża CI (ADR-0027). Szczegóły: `services/web/README.md`.
+- **Brama panelu admina (Worker `admin`):** po buildzie systemu projektowego `cd services/admin-gateway && npm ci && npm run check`. Kontrakt nagłówków brama → admin-api (`X-Gateway-Verify`, `X-Forwarded-*`): `services/admin-gateway/README.md`. Wdraża CI dopiero, gdy jest token `CLOUDFLARE_API_TOKEN_ADMIN_GW` i prawdziwy `service_id` (M06).
 - **Inference:** testy `cd services/inference && pytest -q`; obraz z katalogu głównego repo: `docker build --platform linux/amd64 --provenance=false -f services/inference/Dockerfile -t <ecr>:<tag> .` (szczegóły: `services/inference/README.md`, `infra/terraform/envs/dev/README.md`).
 - **Wydanie Lambdy (ADR-0023):** Terraform nie publikuje wersji i nie zmienia obrazu ani modelu (`publish = false`, `ignore_changes`) — zmienia tylko konfigurację `$LATEST`. Wydanie: `python scripts/deploy_inference.py --image-tag <tag>` (publikacja wersji → rozgrzanie → test dymny → alias `champion`); rollback: `--version N`. Skrypt jest przejściowy — docelowo procedurę wykonuje admin-api (#36). Źródło prawdy o wersji championa: alias w AWS. Testy: `pytest -q scripts/tests`.
 - **Worker pipeline'u (AWS Batch):** testy `cd services/worker && pytest -q`; obraz z katalogu głównego repo: `docker build --platform linux/amd64 -f services/worker/Dockerfile -t <ecr>:<tag> .`; self-test na dev: `services/worker/README.md`. Definicje zadań i role etapów: `infra/terraform/envs/dev/batch_jobs.tf`. Zdarzenia jobów (SQS `job-events`, EventBridge, alarmy): `infra/terraform/envs/dev/events.tf`.

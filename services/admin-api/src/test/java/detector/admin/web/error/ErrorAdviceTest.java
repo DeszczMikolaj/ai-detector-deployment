@@ -8,15 +8,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import detector.admin.application.port.ConflictException;
 import detector.admin.application.port.NotFoundException;
 import detector.admin.application.port.ValidationException;
-import detector.admin.web.ui.Texts;
-import gg.jte.springframework.boot.autoconfigure.JteAutoConfiguration;
-import gg.jte.springframework.boot.autoconfigure.ServletJteAutoConfiguration;
+import detector.admin.web.PanelWebTest;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
-import org.springframework.boot.autoconfigure.context.MessageSourceAutoConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.stereotype.Controller;
@@ -27,9 +23,8 @@ import org.springframework.web.bind.annotation.PathVariable;
 
 /** web-errors: 422/409/404/503/500 jako strona albo toast htmx, zawsze z request_id, bez treści wyjątku 5xx. */
 @WebMvcTest
-@Import({Texts.class, ErrorAdviceTest.Throwing.class})
-@ImportAutoConfiguration({JteAutoConfiguration.class, ServletJteAutoConfiguration.class,
-        MessageSourceAutoConfiguration.class})
+@PanelWebTest
+@Import(ErrorAdviceTest.Throwing.class)
 class ErrorAdviceTest {
 
     @Controller
@@ -158,7 +153,7 @@ class ErrorAdviceTest {
 
     @Test
     void wrongMethodKeepsItsClientStatus() throws Exception {
-        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/login"))
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/test/throw/404"))
                 .andExpect(status().isMethodNotAllowed());
     }
 }

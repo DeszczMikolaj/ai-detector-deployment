@@ -32,4 +32,5 @@ def test_exported_feature_schema_matches_package() -> None:
     assert exported["groups"]["shallow"] == list(ns["SHALLOW_FEATURES"])
     assert exported["groups"]["zipf"] == list(ns["ZIPF_FEATURES"])
     assert exported["groups"]["dynamics"] == list(ns["DYNAMICS_FEATURES"])
+    assert exported["length_features"] == list(ns["LENGTH_FEATURES"])
     assert set(exported["length_features"]) <= set(exported["features"])

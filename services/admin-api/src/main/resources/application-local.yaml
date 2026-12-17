@@ -8,3 +8,7 @@ logging:
   structured:
     format:
       console: ""
+detector:
+  security:
+    # Konto admin z losowym hasłem w logu przy pustej bazie (LocalAdminSeeder). Nigdy na EC2.
+    local-admin: true

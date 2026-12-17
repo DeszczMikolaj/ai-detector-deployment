@@ -4,7 +4,8 @@ PRZEJŚCIOWE (ADR-0023, issue #51): docelowo procedurę wydania implementuje wy�
 Terraform nie publikuje wersji i nie zmienia obrazu ani modelu (`publish = false`, `ignore_changes`).
 
 Z `--image-tag` skrypt najpierw publikuje wersję:
-  0. UpdateFunctionCode ($LATEST, z RevisionId) → czekanie na koniec aktualizacji → PublishVersion
+  0. UpdateFunctionCode ($LATEST, z RevisionId) → czekanie na koniec aktualizacji → MODEL_SHA256 = SHA-256
+     checksums.json spod MODEL_URI (usługa oceny bez niego nie startuje, ADR-0023) → PublishVersion
      (z CodeSha256 i RevisionId — nie opublikuje cudzej zmiany). Ten sam tag co champion = wydanie
      konfiguracji: nowa wersja z konfiguracją $LATEST zmienioną przez Terraform.
 Potem, dla nowej albo wskazanej wersji:
@@ -25,25 +26,27 @@ Użycie (PowerShell, z katalogu głównego repo):
 
 Wymaga: boto3[crt] (rozszerzenie crt obsługuje sesję z `aws login`) albo kluczy w zmiennych AWS_* (export-credentials).
 Uprawnienia: lambda:InvokeFunction, GetAlias, UpdateAlias, GetFunction, GetFunctionConfiguration,
-ListVersionsByFunction, ecr:BatchGetImage, ecr:PutImage, a z --image-tag także UpdateFunctionCode i PublishVersion.
+ListVersionsByFunction, ecr:BatchGetImage, ecr:PutImage, a z --image-tag także UpdateFunctionCode,
+UpdateFunctionConfiguration, PublishVersion i s3:GetObject na checksums.json modelu.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 import time
 from dataclasses import dataclass
+from pathlib import Path
+from urllib.parse import urlparse
 
 DEFAULT_FUNCTION = "ai-text-detector-inference"
 DEFAULT_ALIAS = "champion"
 DEFAULT_REGION = "eu-north-1"
 
-SMOKE_TEXT = (
-    "Wczoraj wieczorem poszedłem do kina. Film był długi, ale bardzo ciekawy i dobrze zagrany. "
-    "Po seansie rozmawialiśmy o nim jeszcze przez godzinę, siedząc w małej kawiarni na rogu ulicy."
-)
+# Wspólny tekst kontrolny (polski, ponad 300 tokenów — inaczej 422 TEXT_TOO_SHORT); ten sam w deploy.yml i admin-api.
+SMOKE_TEXT = (Path(__file__).resolve().parents[1] / "contracts" / "inference" / "smoke-text.txt").read_text(encoding="utf-8")
 WARM_CALLS = 3  # ile udanych wywołań po rozgrzaniu (stabilność + czasy warm)
 
 
@@ -65,7 +68,7 @@ class Invocation:
 
 
 def _event(text: str) -> dict:
-    """Zdarzenie w formacie HTTP API (payload 2.0) — handler czyta tylko `body`."""
+    """Wywołanie bezpośrednie (IAM): bez `requestContext` i nagłówków, więc handler pomija X-Origin-Verify."""
     return {"body": json.dumps({"text": text}, ensure_ascii=False), "isBase64Encoded": False}
 
 
@@ -93,21 +96,28 @@ def invoke(client, function: str, version: str, text: str) -> Invocation:
     return Invocation(payload.get("statusCode") == 200, payload.get("statusCode"), body, None, seconds)
 
 
+CATEGORIES = {"human_style", "ambiguous", "ai_style"}
+
+
 def check_evaluation(body: dict | None, expect_model_version: str | None) -> list[str]:
-    """Kontrakt odpowiedzi 200 (services/inference/README.md). Zwraca listę problemów."""
+    """Najważniejsze pola odpowiedzi 200 kontraktu 1.1 (contracts/inference). Zwraca listę problemów."""
     if not isinstance(body, dict):
         return ["odpowiedź nie jest obiektem JSON"]
     problems = []
-    if body.get("label") not in {"ai", "human"}:
-        problems.append(f"label={body.get('label')!r}")
-    p = body.get("ai_probability")
+    if not str(body.get("schema_version", "")).startswith("1."):
+        problems.append(f"schema_version={body.get('schema_version')!r}")
+    document = body.get("document") or {}
+    if document.get("category") not in CATEGORIES:
+        problems.append(f"document.category={document.get('category')!r}")
+    p = document.get("ai_probability")
     if not isinstance(p, (int, float)) or not 0.0 <= p <= 1.0:
-        problems.append(f"ai_probability={p!r}")
+        problems.append(f"document.ai_probability={p!r}")
     top = (body.get("explanation") or {}).get("top_features")
     if not isinstance(top, list) or len(top) != 5:
         problems.append("explanation.top_features nie ma 5 elementów")
-    if expect_model_version and body.get("model_version") != expect_model_version:
-        problems.append(f"model_version={body.get('model_version')!r}, oczekiwano {expect_model_version!r}")
+    version = (body.get("model") or {}).get("version")
+    if expect_model_version and version != expect_model_version:
+        problems.append(f"model.version={version!r}, oczekiwano {expect_model_version!r}")
     return problems
 
 
@@ -132,7 +142,35 @@ def model_version_from_uri(model_uri: str | None) -> str | None:
     return model_uri.rstrip("/").rsplit("/", 1)[-1] or None
 
 
-def publish_image(client, function: str, image_tag: str, log) -> str:
+def artifact_sha256(s3, model_uri: str) -> str:
+    """SHA-256 checksums.json artefaktu spod MODEL_URI — wartość MODEL_SHA256 wersji (ADR-0023)."""
+    parsed = urlparse(model_uri)
+    if parsed.scheme != "s3" or not parsed.netloc:
+        raise DeployError(f"MODEL_URI nie jest adresem S3: {model_uri!r}")
+    key = parsed.path.lstrip("/").rstrip("/") + "/checksums.json"
+    return hashlib.sha256(s3.get_object(Bucket=parsed.netloc, Key=key)["Body"].read()).hexdigest()
+
+
+def pin_model_sha256(client, s3, function: str, log) -> dict:
+    """Ustawia w $LATEST MODEL_SHA256 artefaktu z MODEL_URI (zachowując resztę zmiennych). Zwraca konfigurację $LATEST."""
+    latest = client.get_function_configuration(FunctionName=function)
+    variables = dict(latest.get("Environment", {}).get("Variables", {}))
+    model_uri = variables.get("MODEL_URI")
+    if not model_uri:
+        raise DeployError("$LATEST nie ma MODEL_URI")
+    sha = artifact_sha256(s3, model_uri)
+    if variables.get("MODEL_SHA256") == sha:
+        log(f"  MODEL_SHA256 aktualne ({sha[:12]}…)")
+        return latest
+    variables["MODEL_SHA256"] = sha
+    client.update_function_configuration(FunctionName=function, Environment={"Variables": variables},
+                                         RevisionId=latest["RevisionId"])
+    client.get_waiter("function_updated_v2").wait(FunctionName=function, WaiterConfig={"Delay": 5, "MaxAttempts": 60})
+    log(f"  MODEL_SHA256 = {sha[:12]}… (checksums.json z {model_uri})")
+    return client.get_function_configuration(FunctionName=function)
+
+
+def publish_image(client, s3, function: str, image_tag: str, log) -> str:
     """Ustawia obraz `image_tag` w $LATEST i publikuje z niego niezmienną wersję. Zwraca jej numer."""
     current = client.get_function(FunctionName=function)
     image_uri = current["Code"]["ImageUri"]
@@ -144,7 +182,7 @@ def publish_image(client, function: str, image_tag: str, log) -> str:
                                 RevisionId=current["Configuration"]["RevisionId"])
     client.get_waiter("function_updated_v2").wait(FunctionName=function, WaiterConfig={"Delay": 5, "MaxAttempts": 60})
 
-    latest = client.get_function_configuration(FunctionName=function)
+    latest = pin_model_sha256(client, s3, function, log)
     if latest.get("LastUpdateStatus") != "Successful":
         raise DeployError(f"Aktualizacja $LATEST nieudana: {latest.get('LastUpdateStatusReason')}")
     published = client.publish_version(FunctionName=function, CodeSha256=latest["CodeSha256"],
@@ -212,8 +250,9 @@ def smoke_test(client, function: str, version: str, expect_model_version: str | 
         if problems:
             raise DeployError(f"Test dymny, wywołanie {i}: " + "; ".join(problems))
         timing = result.body.get("timing", {})
-        log(f"  ocena {i}/{WARM_CALLS}: {result.body['label']} ({result.body['ai_probability']}), "
-            f"model {result.body.get('model_version')}, processing {timing.get('processing_ms')} ms")
+        document = result.body["document"]
+        log(f"  ocena {i}/{WARM_CALLS}: {document['category']} ({document['ai_probability']}), "
+            f"model {result.body['model']['version']}, processing {timing.get('processing_ms')} ms")
 
     rejected = invoke(client, function, version, "   ")
     if rejected.status != 400:
@@ -222,12 +261,14 @@ def smoke_test(client, function: str, version: str, expect_model_version: str | 
 
 
 def deploy(client, *, function: str, alias: str, version: str | None, expect_model_version: str | None,
-           attempts: int, wait_s: float, switch: bool, image_tag: str | None = None, ecr=None,
+           attempts: int, wait_s: float, switch: bool, image_tag: str | None = None, ecr=None, s3=None,
            log=print) -> str:
     if version and image_tag:
         raise DeployError("Podaj --version albo --image-tag, nie oba")
     if image_tag:
-        target = publish_image(client, function, image_tag, log)
+        if s3 is None:
+            raise DeployError("--image-tag wymaga klienta S3 (MODEL_SHA256 z checksums.json)")
+        target = publish_image(client, s3, function, image_tag, log)
     else:
         target = version or latest_version(client, function)
     current = client.get_alias(FunctionName=function, Name=alias)
@@ -276,7 +317,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--alias", default=DEFAULT_ALIAS)
     parser.add_argument("--region", default=DEFAULT_REGION)
     parser.add_argument("--expect-model-version",
-                        help="np. v1 — test sprawdzi model_version w odpowiedzi (domyślnie z MODEL_URI wersji)")
+                        help="np. v1 — test sprawdzi model.version w odpowiedzi (domyślnie z MODEL_URI wersji)")
     parser.add_argument("--attempts", type=int, default=6, help="maks. prób rozgrzania")
     parser.add_argument("--wait", type=float, default=5.0, help="przerwa między próbami (s)")
     parser.add_argument("--no-switch", action="store_true", help="tylko rozgrzanie i test, bez przełączania aliasu")
@@ -289,10 +330,11 @@ def main(argv: list[str] | None = None) -> int:
     client = boto3.client("lambda", region_name=args.region,
                           config=Config(read_timeout=150, connect_timeout=10, retries={"max_attempts": 1}))
     ecr = boto3.client("ecr", region_name=args.region)
+    s3 = boto3.client("s3", region_name=args.region)
     try:
         deploy(client, function=args.function, alias=args.alias, version=args.version,
                expect_model_version=args.expect_model_version, attempts=args.attempts, wait_s=args.wait,
-               switch=not args.no_switch, image_tag=args.image_tag, ecr=ecr)
+               switch=not args.no_switch, image_tag=args.image_tag, ecr=ecr, s3=s3)
     except DeployError as exc:
         print(f"PRZERWANO: {exc}. Alias bez zmian.", file=sys.stderr)
         return 1
