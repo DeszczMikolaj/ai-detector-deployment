@@ -139,7 +139,7 @@ class LambdaSmokeTest {
             problems.add("schema_version=" + body.schemaVersion());
         }
         Document document = body.document() == null ? new Document(null, null) : body.document();
-        if (!CATEGORIES.contains(document.category())) {
+        if (document.category() == null || !CATEGORIES.contains(document.category())) {  // Set.of: contains(null) → NPE
             problems.add("document.category=" + document.category());
         }
         if (document.aiProbability() == null || document.aiProbability() < 0.0 || document.aiProbability() > 1.0) {
