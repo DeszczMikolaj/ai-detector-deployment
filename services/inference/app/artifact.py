@@ -1,10 +1,11 @@
-"""Artefakt modelu championa: pobranie z S3, weryfikacja i załadowanie (ADR-0007, ADR-0012).
+"""Artefakt modelu championa: pobranie z S3, weryfikacja i załadowanie (ADR-0012, ADR-0023, ADR-0028).
 
-Format artefaktu tworzy `pipelines/retraining/train.py`:
+Format artefaktu (etap IV, tab. 15):
     model.ubj             model XGBoost (binary:logistic)
-    feature_profile.json  percentyle cech na zbiorze treningowym (flaga OOD)
-    metadata.json         wersja schematu cech, lista cech, wersje spaCy/xgboost, próg decyzji
-    checksums.json        SHA-256 trzech plików powyżej
+    feature_profile.json  percentyle cech na zbiorze treningowym (flaga OOD, percentyle w wyjaśnieniu)
+    metadata.json         od v1.1 według contracts/pipeline/model-metadata.v1.schema.json: wersje, lista cech,
+                          kalibracja, progi kategorii, m reguły OOD; v1 — starszy kształt (patrz LEGACY_*)
+    checksums.json        SHA-256 trzech plików powyżej; jego własny skrót to MODEL_SHA256 wersji Lambdy
 
 Każda niezgodność kończy się wyjątkiem `ArtifactError`. W Lambdzie oznacza to błąd fazy init,
 więc wersja z niepoprawnym modelem nie przyjmie ruchu (ADR-0012, pkt 3).
@@ -14,7 +15,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
+import math
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -28,11 +29,16 @@ from detector_features import FEATURE_NAMES, FEATURE_SCHEMA_VERSION
 CHECKSUMS_FILE = "checksums.json"
 ARTIFACT_FILES = ("model.ubj", "feature_profile.json", "metadata.json")
 
-# Flaga OOD (ADR-0007): poza p1–p99 treningu jest >= OOD_MIN_FEATURES dowolnych cech
-# albo co najmniej jedna z OOD_TOP_K najważniejszych cech modelu.
+# Flaga OOD (WF-C-09, U-09, ADR-0028 pkt 5): co najmniej m cech poza p1–p99 profilu treningu; m z metadata.json.
 OOD_LOW, OOD_HIGH = "p1", "p99"
-OOD_MIN_FEATURES = int(os.environ.get("OOD_MIN_FEATURES", "3"))
-OOD_TOP_K = int(os.environ.get("OOD_TOP_K", "5"))
+
+# Artefakt v1 (sprzed ADR-0028) nie ma kalibracji, progów ani m. Usługa oceny obsługuje go jako model bez kalibracji
+# (U-19: UI pisze „wynik modelu”): p = sigmoid(margines), czyli to samo, co dawał jeden próg 0,5. Kontrakt wymaga
+# human_max < ai_min, więc ai_min to najmniejsza liczba większa od 0,5 — kategorie są dokładnie jak przy progu 0,5.
+LEGACY_HUMAN_MAX = 0.5
+LEGACY_AI_MIN = math.nextafter(0.5, 1.0)
+LEGACY_POLICY = "artefakt v1 sprzed ADR-0028: jeden próg 0,5 bez kalibracji (p ≤ 0,5 → human_style, p > 0,5 → ai_style)"
+LEGACY_OOD_MIN_FEATURES = 3  # ADR-0007: ≥ 3 cechy poza p1–p99
 
 # Wyjaśnienie wyniku (ADR-0016): top N cech wg |SHAP| dla danej próbki.
 # exact = TreeSHAP (dokładny), approx = metoda Saabasa (~5× szybsza, mniej wiarygodna).
@@ -88,6 +94,15 @@ def _sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+def verify_artifact_sha256(directory: Path, expected: str) -> None:
+    """Skrót checksums.json = MODEL_SHA256 z konfiguracji wersji (ADR-0023): wersja Lambdy jest przypięta do artefaktu."""
+    path = directory / CHECKSUMS_FILE
+    if not path.is_file():
+        raise ArtifactError(f"Brak pliku {CHECKSUMS_FILE}")
+    if _sha256(path) != expected:
+        raise ArtifactError(f"Skrót {CHECKSUMS_FILE} nie zgadza się z MODEL_SHA256 wersji — inny artefakt niż wydany")
+
+
 def verify_checksums(directory: Path) -> None:
     try:
         expected = json.loads((directory / CHECKSUMS_FILE).read_text(encoding="utf-8"))
@@ -129,49 +144,115 @@ def verify_compatibility(metadata: dict, profile: dict, spacy_model: str, spacy_
 # ---------- model ----------
 
 
-def _top_features(metadata: dict, booster: xgb.Booster, k: int) -> tuple[tuple[int, ...], str]:
-    """Najważniejsze cechy modelu dla flagi OOD (ADR-0007).
-
-    Preferowany ranking globalny wg średniego |SHAP| zapisany przez train.py w metadata.json
-    (`feature_importance.ranking`). Starsze artefakty (np. v1) go nie mają — wtedy ranking total_gain
-    liczony z samego modelu.
-    """
-    ranking = metadata.get("feature_importance", {}).get("ranking")
-    if ranking:
-        unknown = set(ranking) - set(FEATURE_NAMES)
-        if unknown:
-            raise ArtifactError(f"Ranking ważności zawiera nieznane cechy: {sorted(unknown)}")
-        return tuple(FEATURE_NAMES.index(name) for name in ranking[:k]), "mean_abs_shap"
-    return _top_by_gain(booster, k), "total_gain"
+def _logistic(z: float) -> float:
+    """1 / (1 + exp(z)) bez przepełnienia dla dużych |z|."""
+    if z >= 0:
+        e = math.exp(-z)
+        return e / (1.0 + e)
+    return 1.0 / (1.0 + math.exp(z))
 
 
-def _top_by_gain(booster: xgb.Booster, k: int) -> tuple[int, ...]:
-    scores = booster.get_score(importance_type="total_gain")
-    index = {name: i for i, name in enumerate(FEATURE_NAMES)}
+@dataclass(frozen=True)
+class Calibration:
+    """ADR-0028 pkt 1: platt → p = 1 / (1 + exp(a · margines + b)); none → p = sigmoid(margines)."""
 
-    def to_index(key: str) -> int:
-        return index[key] if key in index else int(key.removeprefix("f"))
+    method: str
+    a: float | None = None
+    b: float | None = None
 
-    ranked = sorted(scores.items(), key=lambda kv: kv[1], reverse=True)
-    return tuple(to_index(key) for key, _ in ranked[:k])
+    @property
+    def calibrated(self) -> bool:
+        return self.method != "none"
+
+    def probability(self, margin: float) -> float:
+        if self.method == "platt":
+            return _logistic(self.a * margin + self.b)
+        return _logistic(-margin)
+
+
+@dataclass(frozen=True)
+class Thresholds:
+    """Progi kategorii na skalibrowanym p (ADR-0028 pkt 2–4, niezmiennik I5)."""
+
+    human_max: float
+    ai_min: float
+    policy: str
+
+    def category(self, probability: float) -> str:
+        if probability <= self.human_max:
+            return "human_style"
+        if probability >= self.ai_min:
+            return "ai_style"
+        return "ambiguous"
+
+
+def _number(value, name: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise ArtifactError(f"metadata.json: {name} musi być liczbą skończoną, jest {value!r}")
+    return float(value)
+
+
+def read_policy(metadata: dict) -> tuple[Calibration, Thresholds, int]:
+    """Kalibracja, progi i m z metadata.json (model-metadata.v1); artefakt v1 bez `schema_version` — wartości LEGACY_*."""
+    if "schema_version" not in metadata:
+        return Calibration("none"), Thresholds(LEGACY_HUMAN_MAX, LEGACY_AI_MIN, LEGACY_POLICY), LEGACY_OOD_MIN_FEATURES
+
+    if not str(metadata["schema_version"]).startswith("1."):
+        raise ArtifactError(f"metadata.json: nieobsługiwana wersja schematu {metadata['schema_version']!r}")
+    try:
+        cal, th, m = metadata["calibration"], metadata["thresholds"], metadata["ood_min_features"]
+    except KeyError as exc:
+        raise ArtifactError(f"metadata.json: brak pola {exc}") from None
+
+    method = cal.get("method")
+    if method == "platt":
+        calibration = Calibration("platt", _number(cal.get("a"), "calibration.a"), _number(cal.get("b"), "calibration.b"))
+        if calibration.a >= 0:
+            # a ≥ 0 odwraca kierunek (wyższy margines = mniej AI) albo spłaszcza wynik do stałej.
+            raise ArtifactError(f"metadata.json: calibration.a musi być ujemne, jest {calibration.a}")
+    elif method == "none":
+        calibration = Calibration("none")
+    else:
+        raise ArtifactError(f"metadata.json: nieznana metoda kalibracji {method!r}")
+
+    human_max, ai_min = _number(th.get("human_max"), "thresholds.human_max"), _number(th.get("ai_min"), "thresholds.ai_min")
+    if not 0.0 <= human_max < ai_min <= 1.0:
+        raise ArtifactError(f"metadata.json: wymagane 0 ≤ human_max < ai_min ≤ 1, jest {human_max}, {ai_min}")
+    policy = th.get("policy")
+    if not isinstance(policy, str) or not policy:
+        raise ArtifactError("metadata.json: thresholds.policy musi być niepustym tekstem")
+
+    if isinstance(m, bool) or not isinstance(m, int) or not 1 <= m <= len(FEATURE_NAMES):
+        raise ArtifactError(f"metadata.json: ood_min_features musi być liczbą całkowitą 1–{len(FEATURE_NAMES)}, jest {m!r}")
+    return calibration, Thresholds(human_max, ai_min, policy), m
 
 
 @dataclass(frozen=True)
 class Contribution:
-    feature: str
+    name: str
     value: float  # wartość cechy dla próbki
-    shap: float  # wpływ na wynik w skali log-odds; > 0 = w stronę klasy 1
-    towards: str | None  # etykieta klasy, w stronę której przesuwa wynik; None, gdy wpływ = 0
+    shap: float  # wkład w log-szansach; > 0 = w stronę AI
+    percentile: int  # I9: położenie wartości względem profilu treningu, 0–100
+
+
+@dataclass(frozen=True)
+class OodFeature:
+    name: str
+    value: float
+    p1: float
+    p99: float
 
 
 @dataclass(frozen=True)
 class Prediction:
+    logit: float  # surowy margines modelu (log-szanse przed kalibracją)
     ai_probability: float
-    label: str
+    category: str
     out_of_distribution: bool
-    ood_features: tuple[str, ...]
+    ood_features: tuple[OodFeature, ...]
     base_value: float  # wynik „średni” modelu (log-odds) — punkt odniesienia dla wartości SHAP
     top_contributions: tuple[Contribution, ...]
+    rest_shap_sum: float  # suma SHAP pozostałych cech: base_value + Σ top + rest = logit (I7)
     shap_ms: float
 
 
@@ -180,47 +261,61 @@ class ModelArtifact:
     version: str
     booster: xgb.Booster
     metadata: dict
-    threshold: float
-    labels: dict[int, str]
+    calibration: Calibration
+    thresholds: Thresholds
+    ood_min_features: int
+    profile_points: np.ndarray  # (38, k) wartości percentyli profilu, rosnąco
+    profile_levels: np.ndarray  # (k,) poziomy tych percentyli, np. 1, 5, …, 99
     low: np.ndarray
     high: np.ndarray
-    top_features: tuple[int, ...]
-    top_features_source: str
     shap_method: str
 
     def contributions(self, x: np.ndarray) -> np.ndarray:
-        """SHAP dla jednej próbki: 38 wartości + bias (ostatni element). Suma = logit wyniku."""
+        """SHAP dla jednej próbki: 38 wartości + bias (ostatni element). Suma = margines wyniku."""
         dmatrix = xgb.DMatrix(x.reshape(1, -1))
         return self.booster.predict(dmatrix, pred_contribs=True, approx_contribs=self.shap_method == "approx")[0]
 
+    def percentile(self, i: int, value: float) -> int:
+        """Percentyl wartości cechy i: interpolacja liniowa między percentylami profilu; poza p1–p99 → 0 albo 100."""
+        points = self.profile_points[i]
+        if value < points[0]:
+            return 0
+        if value > points[-1]:
+            return 100
+        return int(round(float(np.interp(value, points, self.profile_levels))))
+
     def predict(self, features: np.ndarray) -> Prediction:
         x = np.asarray(features, dtype=np.float64).reshape(1, -1)
-        proba = float(self.booster.inplace_predict(x)[0])  # binary:logistic → prawdopodobieństwo klasy 1
+        margin = float(self.booster.inplace_predict(x, predict_type="margin")[0])
+        probability = self.calibration.probability(margin)
 
         outside = np.flatnonzero((x[0] < self.low) | (x[0] > self.high))
-        flag = len(outside) >= OOD_MIN_FEATURES or any(i in self.top_features for i in outside)
 
         started = time.perf_counter()
         contribs = self.contributions(x)
         shap_ms = (time.perf_counter() - started) * 1000
-        shap_values, base_value = contribs[:-1], float(contribs[-1])
+        shap_values, base_value = contribs[:-1].astype(np.float64), float(contribs[-1])
         top = np.argsort(-np.abs(shap_values), kind="stable")[:EXPLAIN_TOP_K]
 
         return Prediction(
-            ai_probability=proba,
-            label=self.labels[int(proba >= self.threshold)],
-            out_of_distribution=bool(flag),
-            ood_features=tuple(FEATURE_NAMES[i] for i in outside),
+            logit=margin,
+            ai_probability=probability,
+            category=self.thresholds.category(probability),
+            out_of_distribution=bool(len(outside) >= self.ood_min_features),
+            ood_features=tuple(
+                OodFeature(FEATURE_NAMES[i], float(x[0, i]), float(self.low[i]), float(self.high[i])) for i in outside
+            ),
             base_value=base_value,
             top_contributions=tuple(
                 Contribution(
-                    feature=FEATURE_NAMES[i],
+                    name=FEATURE_NAMES[i],
                     value=float(x[0, i]),
                     shap=float(shap_values[i]),
-                    towards=self.labels[1] if shap_values[i] > 0 else self.labels[0] if shap_values[i] < 0 else None,
+                    percentile=self.percentile(i, float(x[0, i])),
                 )
                 for i in top
             ),
+            rest_shap_sum=float(np.delete(shap_values, top).sum()),
             shap_ms=shap_ms,
         )
 
@@ -230,9 +325,19 @@ def version_from_uri(uri: str) -> str:
     return uri.rstrip("/").rsplit("/", 1)[-1]
 
 
+def _profile_levels(profile: dict) -> list[str]:
+    """Klucze percentyli profilu (p1, p5, …, p99) posortowane według poziomu; muszą obejmować p1 i p99."""
+    keys = {key for stats in profile["features"].values() for key in stats if key[:1] == "p" and key[1:].isdigit()}
+    levels = sorted(keys, key=lambda key: int(key[1:]))
+    if OOD_LOW not in levels or OOD_HIGH not in levels:
+        raise ArtifactError(f"Profil cech musi mieć percentyle {OOD_LOW} i {OOD_HIGH}")
+    return levels
+
+
 def load(
     uri: str,
     *,
+    model_sha256: str,
     spacy_model: str,
     spacy_model_version: str,
     workdir: Path = Path("/tmp/model"),
@@ -243,6 +348,7 @@ def load(
         raise ArtifactError(f"Nieznana metoda SHAP: {shap_method!r} (dozwolone: {', '.join(SHAP_METHODS)})")
 
     directory = fetch(uri, workdir, s3_client)
+    verify_artifact_sha256(directory, model_sha256)
     verify_checksums(directory)
 
     metadata = json.loads((directory / "metadata.json").read_text(encoding="utf-8"))
@@ -255,19 +361,29 @@ def load(
     if booster.num_features() != len(FEATURE_NAMES):
         raise ArtifactError(f"Model oczekuje {booster.num_features()} cech, schemat ma {len(FEATURE_NAMES)}")
 
+    if metadata.get("label_meaning", {"0": "human", "1": "ai"}) != {"0": "human", "1": "ai"}:
+        raise ArtifactError("metadata.json: label_meaning musi być {0: human, 1: ai} — margines rośnie w stronę AI")
+    calibration, thresholds, ood_min_features = read_policy(metadata)
+
     features = profile["features"]
-    labels = {int(k): v for k, v in metadata.get("label_meaning", {"0": "human", "1": "ai"}).items()}
-    top_features, top_features_source = _top_features(metadata, booster, OOD_TOP_K)
+    levels = _profile_levels(profile)
+    try:
+        points = np.array([[float(features[name][key]) for key in levels] for name in FEATURE_NAMES])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ArtifactError(f"Profil cech nie ma wszystkich percentyli {levels} dla każdej cechy: {exc}") from None
+    if np.any(np.diff(points, axis=1) < 0):
+        raise ArtifactError("Profil cech: percentyle muszą być niemalejące")
 
     return ModelArtifact(
         version=version_from_uri(uri),
         booster=booster,
         metadata=metadata,
-        threshold=float(metadata.get("decision_threshold", 0.5)),
-        labels=labels,
-        low=np.array([features[name][OOD_LOW] for name in FEATURE_NAMES]),
-        high=np.array([features[name][OOD_HIGH] for name in FEATURE_NAMES]),
-        top_features=top_features,
-        top_features_source=top_features_source,
+        calibration=calibration,
+        thresholds=thresholds,
+        ood_min_features=ood_min_features,
+        profile_points=points,
+        profile_levels=np.array([float(key[1:]) for key in levels]),
+        low=points[:, levels.index(OOD_LOW)],
+        high=points[:, levels.index(OOD_HIGH)],
         shap_method=shap_method,
     )

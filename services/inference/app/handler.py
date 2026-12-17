@@ -1,7 +1,8 @@
-"""Lambda inference: tekst → cechy (detector_features) → XGBoost → ocena AI vs człowiek.
+"""Lambda inference: tekst → cechy (detector_features) → XGBoost → ocena według kontraktu 1.1 (contracts/inference).
 
 Faza INIT (kod na poziomie modułu) wykonuje się raz na środowisko wykonawcze:
-ładuje spaCy i detektor języka, pobiera model championa z S3 (MODEL_URI) i go weryfikuje (ADR-0012),
+ładuje spaCy i detektor języka, pobiera model championa z S3 (MODEL_URI) i go weryfikuje — także względem
+MODEL_SHA256, skrótu checksums.json zapisanego w konfiguracji wersji (ADR-0012, ADR-0023),
 czyta sekret X-Origin-Verify z SSM Parameter Store (nie ze zmiennej środowiskowej — etap IV, 6.2).
 Faza INVOKE (`handler`) wykonuje się przy każdym zapytaniu: najpierw tanie kontrole wejścia (`app.checks`),
 dopiero potem pełna analiza spaCy.
@@ -20,7 +21,13 @@ from pathlib import Path
 
 # ---------- INIT: raz na środowisko wykonawcze ----------
 _t0 = time.perf_counter()
-from detector_features import DEFAULT_SPACY_MODEL, FEATURE_SCHEMA_VERSION, extract, load_nlp  # noqa: E402 — importy mierzone
+from detector_features import (  # noqa: E402 — importy mierzone
+    DEFAULT_SPACY_MODEL,
+    FEATURE_SCHEMA_VERSION,
+    features_from_parsed,
+    load_nlp,
+    parse_doc,
+)
 from detector_features.text import sha256_hex  # noqa: E402
 
 from app import artifact, checks  # noqa: E402
@@ -29,6 +36,7 @@ IMPORT_SECONDS = round(time.perf_counter() - _t0, 3)
 
 SPACY_MODEL = os.environ.get("SPACY_MODEL", DEFAULT_SPACY_MODEL)
 MODEL_URI = os.environ["MODEL_URI"]  # brak = błąd init; Lambda bez modelu nie powinna przyjmować ruchu
+MODEL_SHA256 = os.environ["MODEL_SHA256"]  # skrót checksums.json; ustawia procedura wydania (ADR-0023); brak = błąd init
 ORIGIN_VERIFY_PARAM = os.environ["ORIGIN_VERIFY_PARAM"]  # nazwa parametru SSM; brak = błąd init (fail-closed)
 MAX_TEXT_CHARS = int(os.environ.get("MAX_TEXT_CHARS", "20000"))
 SHAP_METHOD = os.environ.get("SHAP_METHOD", "exact")  # ADR-0016
@@ -40,6 +48,7 @@ SPACY_LOAD_SECONDS = round(time.perf_counter() - _t0, 3)
 _t0 = time.perf_counter()
 MODEL = artifact.load(
     MODEL_URI,
+    model_sha256=MODEL_SHA256,
     spacy_model=SPACY_MODEL,
     spacy_model_version=NLP.meta.get("version", "unknown"),
     workdir=Path(os.environ.get("MODEL_WORKDIR", "/tmp/model")),
@@ -70,13 +79,33 @@ print(json.dumps({
     "spacy_model": SPACY_MODEL,
     "trained_with_xgboost": MODEL.metadata.get("xgboost_version"),
     "shap_method": MODEL.shap_method,
-    "ood_top_features_source": MODEL.top_features_source,
+    "calibration": MODEL.calibration.method,
+    "human_max": MODEL.thresholds.human_max,
+    "ai_min": MODEL.thresholds.ai_min,
+    "ood_min_features": MODEL.ood_min_features,
     "import_seconds": IMPORT_SECONDS,
     "spacy_load_seconds": SPACY_LOAD_SECONDS,
     "model_load_seconds": MODEL_LOAD_SECONDS,
     "language_load_seconds": LANGUAGE_LOAD_SECONDS,
     "origin_secret_count": len(ORIGIN_SECRETS),  # tylko liczba — nigdy wartość
 }))
+
+SCHEMA_VERSION = "1.1"
+DECIMALS = 6  # zaokrąglenie liczb w odpowiedzi; I5 i I7 liczone już na wartościach zaokrąglonych
+
+# Część `model` odpowiedzi jest stała dla środowiska wykonawczego.
+MODEL_INFO = {
+    "version": MODEL.version,
+    "feature_schema_version": FEATURE_SCHEMA_VERSION,
+    "spacy_model": f"{SPACY_MODEL}-{NLP.meta.get('version', 'unknown')}",
+    "calibration": {"calibrated": MODEL.calibration.calibrated, "method": MODEL.calibration.method},
+    "thresholds": {
+        "human_max": MODEL.thresholds.human_max,
+        "ai_min": MODEL.thresholds.ai_min,
+        "policy": MODEL.thresholds.policy,
+    },
+    "ood_min_features": MODEL.ood_min_features,
+}
 
 # True tylko dla pierwszego wywołania w danym środowisku (cold start).
 _is_cold = True
@@ -126,7 +155,8 @@ def handler(event, context):
     text_sha256 = sha256_hex(text)  # tekst już znormalizowany → text_sha256 z ADR-0026
     started = time.perf_counter()
     try:
-        prediction = MODEL.predict(extract(text, NLP))
+        doc = parse_doc(NLP(text))  # jedna pełna analiza spaCy: cechy i liczba zdań
+        prediction = MODEL.predict(features_from_parsed(doc))
     except Exception as exc:  # noqa: BLE001 — log bez treści tekstu, klient dostaje 500
         print(json.dumps({
             "event": "error",
@@ -138,48 +168,76 @@ def handler(event, context):
         return _problem("INTERNAL", request_id)
     processing_ms = round((time.perf_counter() - started) * 1000, 1)
 
-    result = {
-        "label": prediction.label,
-        "ai_probability": round(prediction.ai_probability, 4),
-        "threshold": MODEL.threshold,
-        "out_of_distribution": prediction.out_of_distribution,
-        "ood_features": list(prediction.ood_features),
-        "explanation": {
-            "method": f"shap_{MODEL.shap_method}",
-            "base_value": round(prediction.base_value, 4),
-            "top_features": [
-                {"feature": c.feature, "value": round(c.value, 4), "shap": round(c.shap, 4), "towards": c.towards}
-                for c in prediction.top_contributions
-            ],
-        },
-        "model_version": MODEL.version,
-        "feature_schema_version": FEATURE_SCHEMA_VERSION,
-        "timing": {
-            "cold_start": cold_start,
-            "init_seconds": INIT_SECONDS if cold_start else None,
-            "processing_ms": processing_ms,
-        },
+    result = _evaluation(prediction, request_id, token_count=token_count, char_count=len(text),
+                         sentence_count=max(1, len(doc.sent_lengths)))
+    result["timing"] = {
+        "processing_ms": processing_ms,
+        "cold_start": cold_start,
+        "init_seconds": INIT_SECONDS if cold_start else None,  # pole spoza schematu (tolerant reader), do pomiarów
     }
 
     # Log bez treści tekstu (ADR-0006): hash, długość, wynik, czasy.
+    document = result["document"]
     print(json.dumps({
         "event": "evaluate",
         "text_sha256": text_sha256,
-        "chars": len(text),
+        "chars": document["char_count"],
         "token_count": token_count,
-        "label": prediction.label,
-        "ai_probability": result["ai_probability"],
-        "out_of_distribution": prediction.out_of_distribution,
-        "ood_feature_count": len(prediction.ood_features),
+        "mode": document["mode"],
+        "logit": document["logit"],
+        "ai_probability": document["ai_probability"],
+        "category": document["category"],
+        "out_of_distribution": document["out_of_distribution"],
+        "ood_feature_count": len(document["ood_features"]),
         "model_version": MODEL.version,
         "cold_start": cold_start,
         "init_seconds": INIT_SECONDS if cold_start else None,
         "processing_ms": processing_ms,
         "shap_ms": round(prediction.shap_ms, 1),
         "shap_method": MODEL.shap_method,
-        "top_features": [c.feature for c in prediction.top_contributions],
+        "top_features": [c.name for c in prediction.top_contributions],
         "request_id": request_id,
         "lambda_request_id": lambda_request_id,
     }))
 
     return _response(200, result)
+
+
+def _evaluation(prediction, request_id: str, *, token_count: int, char_count: int, sentence_count: int) -> dict:
+    """Odpowiedź 200 kontraktu 1.1 (bez `timing`). Tryb windows (> 800 tokenów) dochodzi w #43."""
+    logit = round(prediction.logit, DECIMALS)
+    probability = round(prediction.ai_probability, DECIMALS)
+    base_value = round(prediction.base_value, DECIMALS)
+    top = [
+        {"name": c.name, "value": round(c.value, DECIMALS), "shap": round(c.shap, DECIMALS), "percentile": c.percentile}
+        for c in prediction.top_contributions
+    ]
+    # Reszta liczona z wartości zaokrąglonych, więc I7 (base + Σ top + reszta = logit) zachodzi dokładnie.
+    rest = round(logit - base_value - sum(f["shap"] for f in top), DECIMALS)
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "request_id": request_id,
+        "model": MODEL_INFO,
+        "document": {
+            "mode": "whole",
+            "token_count": token_count,
+            "char_count": char_count,
+            "sentence_count": sentence_count,
+            "logit": logit,
+            "ai_probability": probability,
+            "category": MODEL.thresholds.category(probability),  # I5 na wartości z odpowiedzi
+            "out_of_distribution": prediction.out_of_distribution,
+            "ood_features": [
+                # bez zaokrąglania: wartość tuż za p99 nie może po zaokrągleniu „wrócić” do zakresu
+                {"name": f.name, "value": f.value, "p1": f.p1, "p99": f.p99}
+                for f in prediction.ood_features
+            ],
+        },
+        "explanation": {
+            "method": f"shap_{MODEL.shap_method}",
+            "scale": "log_odds",
+            "base_value": base_value,
+            "top_features": top,
+            "rest_shap_sum": rest,
+        },
+    }

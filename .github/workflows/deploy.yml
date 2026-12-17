@@ -437,12 +437,13 @@ jobs:
             echo "::error::POST /evaluate zwrócił HTTP $status"; cat response.json || true; exit 1
           fi
           jq -e --arg m "$MODEL" '
-            (.label == "ai" or .label == "human")
-            and (.ai_probability >= 0 and .ai_probability <= 1)
+            (.schema_version | startswith("1."))
+            and (.document.category | IN("human_style", "ambiguous", "ai_style"))
+            and (.document.ai_probability >= 0 and .document.ai_probability <= 1)
             and (.explanation.top_features | length == 5)
-            and .model_version == $m' response.json >/dev/null \
-            || { echo "::error::Odpowiedź niezgodna z kontraktem"; cat response.json; exit 1; }
-          echo "label=$(jq -r .label response.json)" >> "$GITHUB_OUTPUT"
+            and .model.version == $m' response.json >/dev/null \
+            || { echo "::error::Odpowiedź niezgodna z kontraktem 1.1"; cat response.json; exit 1; }
+          echo "label=$(jq -r .document.category response.json)" >> "$GITHUB_OUTPUT"
           echo "processing_ms=$(jq -r .timing.processing_ms response.json)" >> "$GITHUB_OUTPUT"
 
           empty=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 35 -H 'content-type: application/json' \
@@ -455,7 +456,7 @@ jobs:
           if [ "$foreign" != "403" ]; then
             echo "::error::Żądanie bez X-Origin-Verify powinno dać HTTP 403, jest $foreign"; exit 1
           fi
-          echo "Endpoint OK: $(jq -c '{label, ai_probability, model_version, timing}' response.json)"
+          echo "Endpoint OK: $(jq -c '{category: .document.category, ai_probability: .document.ai_probability, model: .model.version, timing}' response.json)"
 
       # Panel (#45): nowy obraz albo nowe pliki Compose/Caddy → przeładowanie na działającej instancji. Świeżo
       # utworzoną instancję uruchamia cloud-init; zatrzymana pobierze nową konfigurację przy najbliższym starcie.

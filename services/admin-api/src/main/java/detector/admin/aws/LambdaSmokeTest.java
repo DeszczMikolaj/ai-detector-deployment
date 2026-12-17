@@ -22,9 +22,9 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * Rozgrzanie i test dymny wersji Lambdy wywoływanej bezpośrednio, z pominięciem API Gateway (ADR-0023, pkt 4) —
  * bez nagłówka X-Origin-Verify: usługa oceny nie sprawdza go przy wywołaniu przez IAM (zdarzenie bez requestContext);
- * te same sprawdzenia co {@code scripts/deploy_inference.py}: 3 oceny tekstu kontrolnego (etykieta,
- * prawdopodobieństwo, 5 cech wyjaśnienia, wersja modelu) i odrzucenie pustego tekstu (400).
- * Po kontrakcie 1.1 (M04) sprawdzenia trzeba dostosować.
+ * te same sprawdzenia co {@code scripts/deploy_inference.py}: 3 oceny tekstu kontrolnego według kontraktu 1.1
+ * ({@code schema_version}, kategoria, prawdopodobieństwo, 5 cech wyjaśnienia, wersja modelu) i odrzucenie pustego
+ * tekstu (400).
  */
 class LambdaSmokeTest {
 
@@ -46,7 +46,7 @@ class LambdaSmokeTest {
     static final int EVALUATIONS = 3;
 
     private static final Logger log = LoggerFactory.getLogger(LambdaSmokeTest.class);
-    private static final Set<String> LABELS = Set.of("ai", "human");
+    private static final Set<String> CATEGORIES = Set.of("human_style", "ambiguous", "ai_style");
     private static final JsonMapper JSON = JsonMapper.builder()
             .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
             .build();
@@ -135,18 +135,23 @@ class LambdaSmokeTest {
             return List.of("odpowiedź bez treści");
         }
         List<String> problems = new ArrayList<>();
-        if (!LABELS.contains(body.label())) {
-            problems.add("label=" + body.label());
+        if (body.schemaVersion() == null || !body.schemaVersion().startsWith("1.")) {
+            problems.add("schema_version=" + body.schemaVersion());
         }
-        if (body.aiProbability() == null || body.aiProbability() < 0.0 || body.aiProbability() > 1.0) {
-            problems.add("ai_probability=" + body.aiProbability());
+        Document document = body.document() == null ? new Document(null, null) : body.document();
+        if (!CATEGORIES.contains(document.category())) {
+            problems.add("document.category=" + document.category());
+        }
+        if (document.aiProbability() == null || document.aiProbability() < 0.0 || document.aiProbability() > 1.0) {
+            problems.add("document.ai_probability=" + document.aiProbability());
         }
         if (body.explanation() == null || body.explanation().topFeatures() == null
                 || body.explanation().topFeatures().size() != 5) {
             problems.add("explanation.top_features nie ma 5 elementów");
         }
-        if (expectedModelVersion != null && !expectedModelVersion.equals(body.modelVersion())) {
-            problems.add("model_version=" + body.modelVersion() + ", oczekiwano " + expectedModelVersion);
+        String modelVersion = body.model() == null ? null : body.model().version();
+        if (expectedModelVersion != null && !expectedModelVersion.equals(modelVersion)) {
+            problems.add("model.version=" + modelVersion + ", oczekiwano " + expectedModelVersion);
         }
         return problems;
     }
@@ -169,9 +174,18 @@ class LambdaSmokeTest {
     record HttpResponse(int statusCode, String body) {
     }
 
+    /** Pola odpowiedzi 200 kontraktu 1.1 sprawdzane w teście dymnym (contracts/inference/evaluate-response). */
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record Evaluation(String label, @JsonProperty("ai_probability") Double aiProbability, Explanation explanation,
-                      @JsonProperty("model_version") String modelVersion) {
+    record Evaluation(@JsonProperty("schema_version") String schemaVersion, Model model, Document document,
+                      Explanation explanation) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record Model(String version) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record Document(String category, @JsonProperty("ai_probability") Double aiProbability) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)
