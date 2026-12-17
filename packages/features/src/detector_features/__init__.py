@@ -15,7 +15,7 @@ import numpy as np
 from spacy.language import Language
 
 from .dynamics import dynamics_features
-from .parsing import ParsedDoc, load_nlp, parse_doc
+from .parsing import ParsedDoc, count_tokens, load_nlp, parse_doc
 from .schema import DEFAULT_SPACY_MODEL, FEATURE_NAMES, FEATURE_SCHEMA_VERSION, N_FEATURES
 from .stylometry import shallow_features
 from .zipf import zipf_features
@@ -28,6 +28,7 @@ __all__ = [
     "FEATURE_SCHEMA_VERSION",
     "N_FEATURES",
     "ParsedDoc",
+    "count_tokens",
     "extract",
     "extract_many",
     "features_from_parsed",

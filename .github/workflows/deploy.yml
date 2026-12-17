@@ -412,18 +412,23 @@ jobs:
           echo "model=$(basename "$model_uri")" >> "$GITHUB_OUTPUT"
 
       # Zawsze: ścieżka klienta (API Gateway → alias champion). Wykrywa też zmiany, które psują inference
-      # bez nowej wersji Lambdy (IAM do S3, throttling, integracja API Gateway).
+      # bez nowej wersji Lambdy (IAM do S3 i SSM, throttling, integracja API Gateway). Bez X-Origin-Verify
+      # brama musi odpowiedzieć 403 (#41); z sekretem z SSM — ocena tekstu kontrolnego (> 300 tokenów).
       - name: Test publicznego endpointu
         id: endpoint
         env:
           URL: ${{ steps.versions.outputs.url }}
           MODEL: ${{ steps.after.outputs.model }}
+          ORIGIN_PARAM: /ai-text-detector/inference/origin-verify
         run: |
-          text='Wczoraj wieczorem poszedłem do kina. Film był długi, ale bardzo ciekawy i dobrze zagrany. Po seansie rozmawialiśmy o nim jeszcze przez godzinę.'
-          body=$(jq -cn --arg t "$text" '{text: $t}')
+          secret=$(aws ssm get-parameter --name "$ORIGIN_PARAM" --with-decryption \
+                     --query Parameter.Value --output text | head -n 1)
+          echo "::add-mask::$secret"
+          body=$(jq -Rsc '{text: .}' contracts/inference/smoke-text.txt)
           for attempt in 1 2 3; do
             status=$(curl -sS -o response.json -w '%{http_code}' --max-time 35 \
-                       -H 'content-type: application/json; charset=utf-8' -d "$body" "$URL" || echo 000)
+                       -H 'content-type: application/json; charset=utf-8' -H "x-origin-verify: $secret" \
+                       -d "$body" "$URL" || echo 000)
             echo "Próba $attempt: HTTP $status"
             [ "$status" = "200" ] && break
             sleep 5
@@ -440,10 +445,15 @@ jobs:
           echo "label=$(jq -r .label response.json)" >> "$GITHUB_OUTPUT"
           echo "processing_ms=$(jq -r .timing.processing_ms response.json)" >> "$GITHUB_OUTPUT"
 
-          empty=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 35 \
-                    -H 'content-type: application/json' -d '{"text": "   "}' "$URL")
+          empty=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 35 -H 'content-type: application/json' \
+                    -H "x-origin-verify: $secret" -d '{"text": "   "}' "$URL")
           if [ "$empty" != "400" ]; then
             echo "::error::Pusty tekst powinien dać HTTP 400, jest $empty"; exit 1
+          fi
+          foreign=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 35 \
+                      -H 'content-type: application/json; charset=utf-8' -d "$body" "$URL")
+          if [ "$foreign" != "403" ]; then
+            echo "::error::Żądanie bez X-Origin-Verify powinno dać HTTP 403, jest $foreign"; exit 1
           fi
           echo "Endpoint OK: $(jq -c '{label, ai_probability, model_version, timing}' response.json)"
 

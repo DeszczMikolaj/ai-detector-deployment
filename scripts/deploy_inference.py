@@ -35,15 +35,14 @@ import json
 import sys
 import time
 from dataclasses import dataclass
+from pathlib import Path
 
 DEFAULT_FUNCTION = "ai-text-detector-inference"
 DEFAULT_ALIAS = "champion"
 DEFAULT_REGION = "eu-north-1"
 
-SMOKE_TEXT = (
-    "Wczoraj wieczorem poszedłem do kina. Film był długi, ale bardzo ciekawy i dobrze zagrany. "
-    "Po seansie rozmawialiśmy o nim jeszcze przez godzinę, siedząc w małej kawiarni na rogu ulicy."
-)
+# Wspólny tekst kontrolny (polski, ponad 300 tokenów — inaczej 422 TEXT_TOO_SHORT); ten sam w deploy.yml i admin-api.
+SMOKE_TEXT = (Path(__file__).resolve().parents[1] / "contracts" / "inference" / "smoke-text.txt").read_text(encoding="utf-8")
 WARM_CALLS = 3  # ile udanych wywołań po rozgrzaniu (stabilność + czasy warm)
 
 
@@ -65,7 +64,7 @@ class Invocation:
 
 
 def _event(text: str) -> dict:
-    """Zdarzenie w formacie HTTP API (payload 2.0) — handler czyta tylko `body`."""
+    """Wywołanie bezpośrednie (IAM): bez `requestContext` i nagłówków, więc handler pomija X-Origin-Verify."""
     return {"body": json.dumps({"text": text}, ensure_ascii=False), "isBase64Encoded": False}
 
 
