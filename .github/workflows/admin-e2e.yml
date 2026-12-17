@@ -1,0 +1,89 @@
+# Testy end-to-end panelu administratora (Z06): Playwright i axe-core na spakowanym admin-api z profilem fake,demo.
+# Bez bazy, Dockera, AWS i sekretów. Akcje przypięte do SHA (komentarz = wersja).
+name: Admin E2E
+
+on:
+  pull_request:
+    paths:
+      - "services/admin-api/**"
+      - "e2e/admin/**"
+      # CSS i fonty panelu powstają z systemu projektowego.
+      - "packages/design-system/src/**"
+      - "packages/design-system/fonts/**"
+      - ".github/workflows/admin-e2e.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: admin-e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  admin-e2e:
+    name: E2E panelu (Playwright, axe-core, CSP, WN-10)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: services/admin-api/pom.xml
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: packages/design-system/.nvmrc
+          cache: npm
+          cache-dependency-path: e2e/admin/package-lock.json
+
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: packages/design-system/.cache/tailwind-*
+          key: tailwind-${{ runner.os }}-${{ hashFiles('packages/design-system/scripts/tailwind.sha256', 'packages/design-system/scripts/tailwind.sh') }}
+
+      - name: CSS i fonty panelu
+        run: bash services/admin-api/scripts/sync-admin-css.sh
+
+      # Testy jednostkowe i pokrycie biegną w ci.yml (job admin-api); tu potrzebny jest tylko jar.
+      - name: Jar admin-api
+        working-directory: services/admin-api
+        run: ./mvnw -B -ntp -DskipTests package
+
+      - name: Instalacja zależności
+        working-directory: e2e/admin
+        run: npm ci
+
+      - name: Typy i lint
+        working-directory: e2e/admin
+        run: npm run typecheck && npm run lint
+
+      # Wersja przeglądarki wynika z przypiętego @playwright/test (package-lock.json).
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('e2e/admin/package-lock.json') }}
+
+      - name: Chromium dla Playwright
+        working-directory: e2e/admin
+        run: npx playwright install --with-deps chromium
+
+      - name: Testy E2E
+        working-directory: e2e/admin
+        run: npm test
+
+      - name: Raport Playwright i logi aplikacji (tylko przy błędzie)
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: admin-e2e-report
+          path: e2e/admin/.e2e/
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7

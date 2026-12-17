@@ -1,0 +1,3 @@
+node_modules/
+# Application logs, traces and the report of a run
+.e2e/
