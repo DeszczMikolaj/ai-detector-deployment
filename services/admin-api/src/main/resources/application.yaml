@@ -1,12 +1,21 @@
 spring:
   application:
     name: admin-api
+  web:
+    resources:
+      cache:
+        cachecontrol:
+          # Zasoby /assets/** bez skrótu w nazwie (admin.css): przeglądarka sprawdza ETag/Last-Modified przy każdym użyciu.
+          no-cache: true
   # Połączenie z bazą wyłącznie ze zmiennych środowiskowych (AGENTS.md, zasada 2: zero sekretów w repo).
   # Lokalnie: docker-compose.yml + .env (wzór w .env.example). Na EC2: parametry SSM (ADR-0024).
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/detector}
-    username: ${DB_USER:detector_app}
+    # Rola aplikacji: DML bez DDL (etap IV, tab. 29). Role zakłada db/init/01-roles.sh.
+    username: ${DB_USER:tai_app}
     password: ${DB_PASSWORD:}
+    hikari:
+      maximum-pool-size: 10  # max_connections = 30 na t3.medium (podrozdz. 7.9)
   jpa:
     open-in-view: false
     hibernate:
@@ -14,6 +23,10 @@ spring:
       ddl-auto: validate
   flyway:
     locations: classpath:db/migration
+    # Migracje osobnym połączeniem jako tai_migrator, działającym jako właściciel obiektów tai_owner (tab. 29).
+    user: ${DB_MIGRATOR_USER:tai_migrator}
+    password: ${DB_MIGRATOR_PASSWORD:}
+    init-sqls: SET ROLE tai_owner
 
 gg:
   jte:
@@ -21,6 +34,9 @@ gg:
     use-precompiled-templates: true
 
 detector:
+  ui:
+    # Oznaczenie środowiska w nagłówku każdej strony (badge--env, ink-1 na warn). Prototyp ma tylko DEV.
+    environment-label: DEV
   aws:
     # false: adaptery „AWS wyłączone” — start bez poświadczeń (testy, praca lokalna). Na EC2: DETECTOR_AWS_ENABLED=true.
     enabled: false
@@ -57,9 +73,10 @@ management:
     health:
       probes:
         enabled: true
-      # Szczegóły komponentów (m.in. championAlias). Do M08 (Spring Security) panel nie jest wystawiany publicznie;
-      # potem: when-authorized.
-      show-details: always
+      # Szczegóły komponentów (m.in. championAlias) tylko dla zalogowanego administratora (M08); bez logowania sam status
+      # (używa go deploy: curl /actuator/health na instancji).
+      show-details: when-authorized
+      roles: ADMIN
       status:
         # OUT_OF_SYNC (rozjazd aliasu z rejestrem, P7) jest poważniejszy niż UP, ale nie restartuje kontenera.
         order: DOWN, OUT_OF_SERVICE, OUT_OF_SYNC, UP, UNKNOWN
@@ -68,3 +85,12 @@ management:
 
 server:
   shutdown: graceful
+  servlet:
+    session:
+      # Etap IV 6.3: sesja wygasa po 30 min bezczynności. Ciasteczko według ADR-0027 pkt 3a (SameSite=Strict).
+      timeout: 30m
+      tracking-modes: cookie
+      cookie:
+        http-only: true
+        secure: true
+        same-site: strict

@@ -1,0 +1,237 @@
+{
+  "$comment": "Wektory testowe reguły contracts/text/normalization.v1.md i kubełka podziału (ADR-0026). Znaki inne niż ASCII i polskie litery są zapisane jako \\uXXXX, żeby niewidoczne znaki były jawne.",
+  "normalization_version": "1",
+  "split_salt": "split-v1",
+  "normalization": [
+    {
+      "id": "ascii",
+      "description": "Tekst ASCII bez zmian",
+      "input": "Ala ma kota.",
+      "normalized": "Ala ma kota.",
+      "text_sha256": "9b9ae722342758f4bb6a5dd94470ddfab3c95cda15186231f53bb4666e657605",
+      "char_count": 12
+    },
+    {
+      "id": "polish-composed",
+      "description": "Polskie znaki w postaci złożonej (NFC) zostają bez zmian",
+      "input": "Zażółć gęślą jaźń.",
+      "normalized": "Zażółć gęślą jaźń.",
+      "text_sha256": "86e304451a236279d1c4fa03190dd1273c81c278068975a1deb0d1bd1aa0a591",
+      "char_count": 18
+    },
+    {
+      "id": "polish-decomposed",
+      "description": "Polskie znaki rozłożone (litera + znak łączący) składa NFC; hash jak w polish-composed",
+      "input": "Zaz\u0307o\u0301łc\u0301 ge\u0328s\u0301la\u0328 jaz\u0301n\u0301.",
+      "normalized": "Zażółć gęślą jaźń.",
+      "text_sha256": "86e304451a236279d1c4fa03190dd1273c81c278068975a1deb0d1bd1aa0a591",
+      "char_count": 18
+    },
+    {
+      "id": "crlf",
+      "description": "CRLF zamienione na LF, końcowy znak nowej linii obcięty",
+      "input": "Pierwszy akapit.\r\nDrugi akapit.\r\n",
+      "normalized": "Pierwszy akapit.\nDrugi akapit.",
+      "text_sha256": "62d23d81c683d3badd33348ba58f4fc5bf0333207f82c2c61c9725991048f240",
+      "char_count": 30
+    },
+    {
+      "id": "lone-cr",
+      "description": "Samotny CR zamieniony na LF",
+      "input": "Linia 1\rLinia 2",
+      "normalized": "Linia 1\nLinia 2",
+      "text_sha256": "272b51757845e11e6409fb492ae44e1ce0939f3538e53e225ad67ff4d7959061",
+      "char_count": 15
+    },
+    {
+      "id": "cr-then-crlf",
+      "description": "CR, po nim CRLF: dwa podziały wiersza",
+      "input": "a\r\r\nb",
+      "normalized": "a\n\nb",
+      "text_sha256": "38022fd2b8dbc5cb3d2cee74e083edbf59e3d4e13d067ebcb5db633d4cff4d8c",
+      "char_count": 4
+    },
+    {
+      "id": "trim-ascii",
+      "description": "Spacje, tabulatory i nowe linie na brzegach obcięte",
+      "input": "  \t Tekst z odstępami.\n\n ",
+      "normalized": "Tekst z odstępami.",
+      "text_sha256": "e75a0cee45c07cb9b216c9a4d09c2c174ff638a30209218a6d85cca3491dd986",
+      "char_count": 18
+    },
+    {
+      "id": "trim-nbsp",
+      "description": "Twarde spacje (U+00A0, U+2007, U+202F) obcięte na brzegach, zachowane w środku; Java String.strip() ich nie obcina",
+      "input": "\u00a0Ala\u00a0ma\u202fkota\u2007",
+      "normalized": "Ala\u00a0ma\u202fkota",
+      "text_sha256": "0d2efbef3e46279911a9f3d1399493d19fa85c3c5be8a15defcabd991f420f6b",
+      "char_count": 11
+    },
+    {
+      "id": "trim-bom",
+      "description": "Znacznik BOM (U+FEFF) na początku obcięty",
+      "input": "\ufeffTekst z BOM.",
+      "normalized": "Tekst z BOM.",
+      "text_sha256": "d99b1048b58056f93c0836698a1c6757654ccbbec5e38467359e3f39734cd48a",
+      "char_count": 12
+    },
+    {
+      "id": "inner-whitespace",
+      "description": "Odstępy wewnątrz tekstu bez zmian (bez zwijania)",
+      "input": "Dwie  spacje,\ttab i\u00a0twarda.",
+      "normalized": "Dwie  spacje,\ttab i\u00a0twarda.",
+      "text_sha256": "ce3ef97ea6ea5cc298c59322126c87bb3e6e555a1f61dad7f9525d0522e474e1",
+      "char_count": 27
+    },
+    {
+      "id": "control-not-trimmed",
+      "description": "Separatory U+001C i U+001F nie należą do White_Space: zostają; Python str.strip() by je obciął",
+      "input": "\u001fTekst\u001c",
+      "normalized": "\u001fTekst\u001c",
+      "text_sha256": "6d4e7072ee129ed882b5be33579898dd62383356055a777ceb7aaaacf31b7c14",
+      "char_count": 7
+    },
+    {
+      "id": "zero-width-kept",
+      "description": "Spacja zerowej szerokości (U+200B) nie należy do White_Space: zostaje",
+      "input": "\u200bTekst\u200b",
+      "normalized": "\u200bTekst\u200b",
+      "text_sha256": "448b1294c75e4121119601cd25676c2a651f27b2a406bf77ed5e5dea8d6f4849",
+      "char_count": 7
+    },
+    {
+      "id": "emoji",
+      "description": "Znaki spoza BMP: jeden punkt kodowy każdy (w Javie dwa znaki char)",
+      "input": "Świetne! \ud83d\ude00\ud83d\udc4d\ud83c\udffd",
+      "normalized": "Świetne! \ud83d\ude00\ud83d\udc4d\ud83c\udffd",
+      "text_sha256": "60beab633cdbf3daf72f81b515378173595bfe33a1264a6da0ce556071cd4783",
+      "char_count": 12
+    },
+    {
+      "id": "nfc-singletons",
+      "description": "NFC zamienia U+2000 na U+2002 i U+212B na U+00C5",
+      "input": "a\u2000b, 1 \u212b",
+      "normalized": "a\u2002b, 1 \u00c5",
+      "text_sha256": "202fccf5074183cc61653dba1640a3e0b4bc12afdc8cfea043614c0254a7cac0",
+      "char_count": 8
+    },
+    {
+      "id": "multiline-paragraphs",
+      "description": "Akapity z pustym wierszem; wewnętrzne puste wiersze zostają",
+      "input": "\r\nPierwszy akapit tekstu.\r\n\r\nDrugi akapit, też po polsku — z myślnikiem.\r\n",
+      "normalized": "Pierwszy akapit tekstu.\n\nDrugi akapit, też po polsku — z myślnikiem.",
+      "text_sha256": "2ea846f376db5ead4cb12147e4901cf5b092fc7e6eb2c3263097e3410389de61",
+      "char_count": 68
+    },
+    {
+      "id": "empty",
+      "description": "Pusty tekst",
+      "input": "",
+      "error": "EMPTY_AFTER_NORMALIZATION"
+    },
+    {
+      "id": "whitespace-only",
+      "description": "Same znaki białe",
+      "input": " \r\n\u00a0\ufeff\u3000 ",
+      "error": "EMPTY_AFTER_NORMALIZATION"
+    },
+    {
+      "id": "unpaired-surrogate",
+      "description": "Osierocony surogat UTF-16 (np. ucięta para w Javie)",
+      "input": "Tekst \ud800 zepsuty",
+      "error": "UNPAIRED_SURROGATE"
+    }
+  ],
+  "split_bucket": [
+    {
+      "id": "key-zero-key",
+      "group_key": "0000000000000000000000000000000000000000000000000000000000000000",
+      "split_bucket": 29
+    },
+    {
+      "id": "key-max-key",
+      "group_key": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "split_bucket": 34
+    },
+    {
+      "id": "key-ascii",
+      "group_key": "9b9ae722342758f4bb6a5dd94470ddfab3c95cda15186231f53bb4666e657605",
+      "split_bucket": 64
+    },
+    {
+      "id": "key-polish-composed",
+      "group_key": "86e304451a236279d1c4fa03190dd1273c81c278068975a1deb0d1bd1aa0a591",
+      "split_bucket": 53
+    },
+    {
+      "id": "key-crlf",
+      "group_key": "62d23d81c683d3badd33348ba58f4fc5bf0333207f82c2c61c9725991048f240",
+      "split_bucket": 5
+    },
+    {
+      "id": "key-lone-cr",
+      "group_key": "272b51757845e11e6409fb492ae44e1ce0939f3538e53e225ad67ff4d7959061",
+      "split_bucket": 88
+    },
+    {
+      "id": "key-cr-then-crlf",
+      "group_key": "38022fd2b8dbc5cb3d2cee74e083edbf59e3d4e13d067ebcb5db633d4cff4d8c",
+      "split_bucket": 40
+    },
+    {
+      "id": "key-trim-ascii",
+      "group_key": "e75a0cee45c07cb9b216c9a4d09c2c174ff638a30209218a6d85cca3491dd986",
+      "split_bucket": 63
+    },
+    {
+      "id": "key-trim-nbsp",
+      "group_key": "0d2efbef3e46279911a9f3d1399493d19fa85c3c5be8a15defcabd991f420f6b",
+      "split_bucket": 71
+    },
+    {
+      "id": "key-trim-bom",
+      "group_key": "d99b1048b58056f93c0836698a1c6757654ccbbec5e38467359e3f39734cd48a",
+      "split_bucket": 26
+    },
+    {
+      "id": "key-inner-whitespace",
+      "group_key": "ce3ef97ea6ea5cc298c59322126c87bb3e6e555a1f61dad7f9525d0522e474e1",
+      "split_bucket": 41
+    },
+    {
+      "id": "key-control-not-trimmed",
+      "group_key": "6d4e7072ee129ed882b5be33579898dd62383356055a777ceb7aaaacf31b7c14",
+      "split_bucket": 0
+    },
+    {
+      "id": "key-zero-width-kept",
+      "group_key": "448b1294c75e4121119601cd25676c2a651f27b2a406bf77ed5e5dea8d6f4849",
+      "split_bucket": 66
+    },
+    {
+      "id": "key-emoji",
+      "group_key": "60beab633cdbf3daf72f81b515378173595bfe33a1264a6da0ce556071cd4783",
+      "split_bucket": 67
+    },
+    {
+      "id": "key-nfc-singletons",
+      "group_key": "202fccf5074183cc61653dba1640a3e0b4bc12afdc8cfea043614c0254a7cac0",
+      "split_bucket": 91
+    },
+    {
+      "id": "key-multiline-paragraphs",
+      "group_key": "2ea846f376db5ead4cb12147e4901cf5b092fc7e6eb2c3263097e3410389de61",
+      "split_bucket": 29
+    },
+    {
+      "id": "uppercase-hex",
+      "group_key": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "error": "INVALID_GROUP_KEY"
+    },
+    {
+      "id": "too-short",
+      "group_key": "abc123",
+      "error": "INVALID_GROUP_KEY"
+    }
+  ]
+}

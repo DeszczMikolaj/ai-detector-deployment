@@ -154,11 +154,16 @@ describe("presentShap", () => {
 
 describe("presentOod", () => {
   it("names the features and their side of the training range", () => {
-    const rows = presentOod(fixture("ok-windows-ai-ood"));
+    const response = fixture("ok-windows-ai-ood");
+    const sentenceLength = response.document.ood_features.find((f) => f.name === "Avg_Sent_Len");
+    if (!sentenceLength) throw new Error("fixture without Avg_Sent_Len");
+    // Own numbers in characters, so the test does not depend on the fixture's illustrative values.
+    Object.assign(sentenceLength, { value: 134.67, p1: 49.6, p99: 129.4 });
+    const rows = presentOod(response);
     expect(rows).toHaveLength(3);
     expect(rows[0]).toMatchObject({ label: "Zmienność lokalnej entropii słownictwa", sideText: "poniżej typowego zakresu" });
     expect(rows[1]).toMatchObject({ label: "Średnia długość zdania", sideText: "powyżej typowego zakresu" });
-    expect(rows[1]?.rangeText).toBe(`8–21${NBSP}znaków`);
+    expect(rows[1]?.rangeText).toBe(`50–129${NBSP}znaków`);
     expect(rows[0]?.rangeText).toBe("0,005–0,041");
   });
 

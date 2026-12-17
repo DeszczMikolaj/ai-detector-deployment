@@ -40,6 +40,12 @@
   },
   "overrides": [
     {
+      "files": ["src/fonts.css"],
+      "rules": {
+        "scale-unlimited/declaration-strict-value": null
+      }
+    },
+    {
       "files": ["src/theme.css"],
       "rules": {
         "function-disallowed-list": null,
