@@ -1,6 +1,6 @@
 """Liczby tokenów spaCy dla próbki tekstów korpusu — pomiar szacunku tokenów admin-api (R03, U-05).
 
-Token liczymy tak jak `detector_features` (token spaCy bez znaków białych), na tekście znormalizowanym regułą v1.
+Tokeny liczy `detector_features.count_tokens` (ta sama funkcja co w usłudze oceny), na tekście znormalizowanym regułą v1.
 Wynik (JSON Lines: {"text", "spacy_tokens"}) czyta test `TokenEstimateMeasurement` w admin-api, który porównuje
 z nim `TokenEstimator`. Plik zawiera teksty korpusu, więc zapisuj go poza repozytorium (AGENTS.md, zasada 3).
 
@@ -18,7 +18,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "pipelines" / "retraining"))
 
-from detector_features import DEFAULT_SPACY_MODEL, load_nlp, parse_doc  # noqa: E402
+from detector_features import DEFAULT_SPACY_MODEL, count_tokens, load_nlp  # noqa: E402
 from detector_features.text import TextNormalizationError, normalize_text  # noqa: E402
 from train import load_texts  # noqa: E402 — ten sam odczyt korpusu co w treningu
 
@@ -41,7 +41,7 @@ def main(argv: list[str] | None = None) -> int:
                 text = normalize_text(texts[row])
             except TextNormalizationError:
                 continue
-            tokens = len(parse_doc(nlp(text)).tokens)
+            tokens = count_tokens(text, nlp)
             out.write(json.dumps({"text": text, "spacy_tokens": tokens}, ensure_ascii=False) + "\n")
     print(f"Zapisano {args.out}")
     return 0

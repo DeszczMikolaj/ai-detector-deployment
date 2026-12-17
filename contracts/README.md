@@ -12,7 +12,7 @@ Schematy JSON (Draft 2020-12), fikstury i testy kontraktów przekraczających gr
 | C6, C7, … | Kontrakty pipeline'u (`job-params`, `sample-record`, `step-result`, `job-event`, `dataset-manifest`, `evaluation-report`, `inference-log`, `model-metadata`) | admin-api ↔ workery, Lambda → admin-api | `pipeline/*.v1.schema.json`, mapa i kody błędów w [`pipeline/README.md`](pipeline/README.md) | R. Rubaszek, zmiany przegląda M. Deszcz |
 | — | Normalizacja tekstu, `text_sha256` i kubełek podziału (reguła v1, ADR-0026) | admin-api (Java) ↔ workery i import korpusu (Python) | `text/normalization.v1.md`, `text/vectors.v1.json` | R. Rubaszek |
 
-Specyfikacja procedury wydania usługi oceny i wspólne scenariusze testowe (ADR-0023) trafią do `inference/` w zadaniu M02.
+Specyfikacja procedury wydania usługi oceny i wspólne scenariusze testowe (ADR-0023) trafią do `inference/` w zadaniu M02. Wspólny tekst kontrolny testów dymnych (polski, > 300 tokenów): `inference/smoke-text.txt` — używają go `scripts/deploy_inference.py`, `deploy.yml` i (kopia) `LambdaSmokeTest` w admin-api.
 
 ## Zasady wersjonowania
 

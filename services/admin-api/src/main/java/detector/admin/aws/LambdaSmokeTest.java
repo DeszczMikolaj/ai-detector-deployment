@@ -21,14 +21,28 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Rozgrzanie i test dymny wersji Lambdy wywoływanej bezpośrednio, z pominięciem API Gateway (ADR-0023, pkt 4) —
+ * bez nagłówka X-Origin-Verify: usługa oceny nie sprawdza go przy wywołaniu przez IAM (zdarzenie bez requestContext);
  * te same sprawdzenia co {@code scripts/deploy_inference.py}: 3 oceny tekstu kontrolnego (etykieta,
  * prawdopodobieństwo, 5 cech wyjaśnienia, wersja modelu) i odrzucenie pustego tekstu (400).
  * Po kontrakcie 1.1 (M04) sprawdzenia trzeba dostosować.
  */
 class LambdaSmokeTest {
 
-    static final String CONTROL_TEXT = "Wczoraj wieczorem poszedłem do kina. Film był długi, ale bardzo ciekawy i dobrze "
-            + "zagrany. Po seansie rozmawialiśmy o nim jeszcze przez godzinę, siedząc w małej kawiarni na rogu ulicy.";
+    /**
+     * Kopia {@code contracts/inference/smoke-text.txt} (ten sam tekst w {@code scripts/deploy_inference.py} i
+     * {@code deploy.yml}): polski, ponad 300 tokenów — krótszy dostałby 422 TEXT_TOO_SHORT (WF-C-02).
+     */
+    static final String CONTROL_TEXT = """
+            W sobotę rano wyruszyliśmy z Karpacza w stronę schroniska pod Śnieżką. Prognoza zapowiadała słońce, ale już przy pierwszym podejściu okazało się, że w górach pogoda zmienia się szybciej, niż przewidują to jakiekolwiek aplikacje. Mgła zeszła nisko, wiatr przybrał na sile, a szlak w kilku miejscach był pokryty cienką warstwą lodu. Zatrzymaliśmy się więc na krótką naradę i postanowiliśmy iść dalej, ale wolniej, z większymi odstępami i z raczkami założonymi na buty.
+
+            Po dwóch godzinach marszu dotarliśmy do schroniska, gdzie gospodarz poczęstował nas gorącą herbatą z sokiem malinowym. Przy drewnianym stole siedziała grupa studentów z Wrocławia, którzy od rana liczyli ptaki dla stacji badawczej. Opowiadali, że zimą najłatwiej zobaczyć tu orzechówki i gile, a przy odrobinie szczęścia także pomurnika, który wspina się po skałach jak mała, szara mysz z czerwonymi skrzydłami.
+
+            Rozmowa szybko zeszła na temat bezpieczeństwa. Jeden z ratowników, który akurat wpadł się ogrzać, przypomniał, że większość wypadków zdarza się nie na najtrudniejszych odcinkach, lecz podczas zejścia, gdy zmęczenie odbiera ostrożność. Radził, żeby zawsze zostawiać w schronisku informację o planowanej trasie i godzinie powrotu, a telefon trzymać w wewnętrznej kieszeni, bo na mrozie bateria rozładowuje się w kilkanaście minut.
+
+            Wracaliśmy już po południu, kiedy mgła się podniosła i zobaczyliśmy całą dolinę skąpaną w pomarańczowym świetle. Zatrzymaliśmy się na grani, żeby zrobić kilka zdjęć, choć żadne z nich nie oddawało tego, co widzieliśmy na własne oczy. Do Karpacza zeszliśmy tuż przed zmrokiem, zmęczeni, przemarznięci i bardzo zadowoleni z tego, że nie zrezygnowaliśmy przy pierwszej przeszkodzie.
+
+            Wieczorem, przy kolacji w małym pensjonacie, zaczęliśmy planować kolejną wyprawę, tym razem na Szrenicę, z noclegiem w schronisku i wczesnym wyjściem na wschód słońca. Tym razem zabierzemy cieplejsze rękawice, zapasową latarkę i termos, a trasę sprawdzimy wcześniej w komunikatach ratowników, żeby góry nie zaskoczyły nas po raz drugi.
+            """;
     static final int EVALUATIONS = 3;
 
     private static final Logger log = LoggerFactory.getLogger(LambdaSmokeTest.class);

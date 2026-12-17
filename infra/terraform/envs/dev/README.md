@@ -3,7 +3,7 @@
 Infrastruktura projektu w regionie `eu-north-1`. Stan w buckecie z `../../bootstrap`.
 
 Obecnie:
-- **inference** (ADR-0004, ADR-0012) — ECR + Lambda (spaCy + XGBoost, model championa z S3 `models/<inference_model_version>/`) + API Gateway (HTTP API) z aliasem `champion`; kontrakt API: `services/inference/README.md`,
+- **inference** (ADR-0004, ADR-0012) — ECR + Lambda (spaCy + XGBoost, model championa z S3 `models/<inference_model_version>/`) + API Gateway (HTTP API) z aliasem `champion`; kontrakt API: `services/inference/README.md`; sekret `X-Origin-Verify` w SSM `/ai-text-detector/inference/origin-verify` (SecureString, wartość *write-only* generowana przez Terraform, odczyt tylko dla roli Lambdy i administratorów),
 - **bucket artefaktów ML** (`artifacts.tf`, ADR-0012, ADR-0014) — modele, zbiory danych, wagi LLM, backupy.
 
 ## Zmienne przy każdym `plan` (ważne)
@@ -21,7 +21,7 @@ Merge do `main` zmieniający `services/inference/**`, `packages/features/**` lub
 2. obraz jest budowany tylko wtedy, gdy zmienił się kod obrazu (tag = 7 znaków SHA commita); w przeciwnym razie zostaje obraz obecnego championa,
 3. `terraform plan` → **bezpiecznik**: plan usuwający jakikolwiek zasób przerywa wdrożenie → `apply`,
 4. **tylko gdy `apply` opublikował nową wersję Lambdy:** `scripts/deploy_inference.py`, czyli rozgrzanie, test dymny i przełączenie aliasu `champion`,
-5. **zawsze:** test publicznego `POST /evaluate` przez API Gateway: HTTP 200, `label`, `ai_probability`, 5 cech w `explanation`, oczekiwany `model_version`, a dla pustego tekstu 400. Wykrywa też zmiany, które psują inference bez nowej wersji Lambdy, np. IAM, throttling czy integrację API Gateway.
+5. **zawsze:** test publicznego `POST /evaluate` przez API Gateway z nagłówkiem `X-Origin-Verify` (sekret z SSM) i tekstem kontrolnym `contracts/inference/smoke-text.txt`: HTTP 200, `label`, `ai_probability`, 5 cech w `explanation`, oczekiwany `model_version`; dla pustego tekstu 400, a bez nagłówka 403. Wykrywa też zmiany, które psują inference bez nowej wersji Lambdy, np. IAM, throttling czy integrację API Gateway. Po rollbacku do wersji sprzed #41 (bez kontroli nagłówka) test 403 nie przejdzie — to celowy alarm.
 
 Podsumowanie (obraz, wynik planu, wersja aliasu przed → po, komenda rollbacku) jest w zakładce *Summary* uruchomienia.
 Ponowne wdrożenie bez commita: **Actions → Deploy → Run workflow** (opcja „Zbuduj obraz” buduje obraz z bieżącego `main`).

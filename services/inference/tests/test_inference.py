@@ -25,7 +25,9 @@ HAS_SPACY_MODEL = importlib.util.find_spec(DEFAULT_SPACY_MODEL) is not None
 SPACY_MODEL_VERSION = importlib.metadata.version(DEFAULT_SPACY_MODEL) if HAS_SPACY_MODEL else "3.8.0"
 needs_spacy_model = pytest.mark.skipif(not HAS_SPACY_MODEL, reason=f"brak modelu {DEFAULT_SPACY_MODEL}")
 
-TEXT = "Wczoraj wieczorem poszedłem do kina. Film był długi, ale bardzo ciekawy i dobrze zagrany. " * 3
+CONTRACTS = Path(__file__).resolve().parents[3] / "contracts"
+# Tekst kontrolny testów dymnych: polski, ponad 300 tokenów (kontrola TEXT_TOO_SHORT).
+TEXT = (CONTRACTS / "inference" / "smoke-text.txt").read_text(encoding="utf-8")
 
 
 def _sha256(path: Path) -> str:
@@ -271,17 +273,93 @@ def test_unknown_feature_in_ranking_is_rejected(model_dir):
 
 # ---------- handler (kontrakt API) ----------
 
+SECRET = "sekret-testowy"
+ORIGIN_PARAM = "/ai-text-detector/inference/origin-verify"
+REQUEST_ID = "0193f2c4-7b1e-7c3a-9d2e-5f1a2b3c4e01"
+SHORT_POLISH = "Wczoraj wieczorem poszedłem do kina. Film był długi, ale bardzo ciekawy i dobrze zagrany. " * 3
+ENGLISH = "Yesterday evening I went to the cinema with my friends, and the film was long but very interesting. " * 20
+
+
+class FakeSsm:
+    def __init__(self, value: str):
+        self.value = value
+        self.calls = []
+
+    def get_parameter(self, **kwargs):
+        self.calls.append(kwargs)
+        return {"Parameter": {"Value": self.value}}
+
 
 @pytest.fixture
-def handler_module(model_dir, tmp_path, monkeypatch):
+def fake_ssm(monkeypatch):
+    import boto3
+
+    ssm = FakeSsm(SECRET)
+    monkeypatch.setattr(boto3, "client", lambda service, **_: ssm if service == "ssm" else pytest.fail(service))
+    return ssm
+
+
+@pytest.fixture
+def handler_module(model_dir, fake_ssm, monkeypatch):
     monkeypatch.setenv("MODEL_URI", str(model_dir))
-    monkeypatch.setenv("MAX_TEXT_CHARS", "1000")
+    monkeypatch.setenv("MAX_TEXT_CHARS", "5000")
+    monkeypatch.setenv("ORIGIN_VERIFY_PARAM", ORIGIN_PARAM)
     sys.modules.pop("app.handler", None)
     return importlib.import_module("app.handler")
 
 
-def _event(body) -> dict:
-    return {"body": body if isinstance(body, str) else json.dumps(body)}
+def _event(body, *, secret: str | None = SECRET, request_id: str | None = REQUEST_ID) -> dict:
+    """Zdarzenie z API Gateway (payload 2.0): nagłówki małymi literami, `requestContext` obecny."""
+    headers = {"content-type": "application/json"}
+    if secret is not None:
+        headers["x-origin-verify"] = secret
+    if request_id is not None:
+        headers["x-request-id"] = request_id
+    return {
+        "headers": headers,
+        "requestContext": {"http": {"method": "POST", "path": "/evaluate"}},
+        "body": body if isinstance(body, str) else json.dumps(body),
+    }
+
+
+def _direct_event(body) -> dict:
+    """Wywołanie przez API Lambdy (test dymny wydania): bez nagłówków i `requestContext`."""
+    return {"body": json.dumps(body)}
+
+
+def _problem_validator():
+    from jsonschema import Draft202012Validator
+
+    schema = json.loads((CONTRACTS / "inference" / "problem.v1.schema.json").read_text(encoding="utf-8"))
+    return Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER)
+
+
+def _assert_problem(response: dict, status: int, code: str) -> dict:
+    assert response["statusCode"] == status
+    assert response["headers"]["content-type"].startswith("application/problem+json")
+    body = json.loads(response["body"])
+    _problem_validator().validate(body)
+    assert body["code"] == code
+    return body
+
+
+class NoAnalysis:
+    """Model spaCy, który pozwala tylko na tokenizator — pełna analiza kończy test błędem."""
+
+    def __init__(self, nlp):
+        self._nlp = nlp
+
+    def make_doc(self, text):
+        return self._nlp.make_doc(text)
+
+    def __call__(self, *_args, **_kwargs):
+        pytest.fail("odrzucenie uruchomiło pełną analizę spaCy")
+
+
+@needs_spacy_model
+def test_init_reads_origin_secret_from_ssm(handler_module, fake_ssm):
+    assert fake_ssm.calls == [{"Name": ORIGIN_PARAM, "WithDecryption": True}]
+    assert handler_module.ORIGIN_SECRETS == (SECRET,)
 
 
 @needs_spacy_model
@@ -303,24 +381,73 @@ def test_handler_returns_prediction(handler_module, capsys):
     assert all(f["feature"] in FEATURE_NAMES and f["towards"] in {"ai", "human", None} for f in explanation["top_features"])
     assert body["timing"]["cold_start"] is True
 
-    second = json.loads(handler_module.handler(_event({"text": TEXT}), None)["body"])
+    # Test dymny wydania woła Lambdę bezpośrednio (IAM), bez nagłówka X-Origin-Verify (ADR-0023).
+    second = json.loads(handler_module.handler(_direct_event({"text": TEXT}), None)["body"])
     assert second["timing"]["cold_start"] is False
     assert second["ai_probability"] == body["ai_probability"]  # determinizm
 
     logs = capsys.readouterr().out
-    assert "Wczoraj" not in logs  # surowy tekst nigdy nie trafia do logów (ADR-0006)
+    assert "Karpacza" not in logs  # surowy tekst nigdy nie trafia do logów (ADR-0006)
+    assert SECRET not in logs
 
 
 @needs_spacy_model
 @pytest.mark.parametrize(
-    ("body", "status"),
+    ("event", "status", "code"),
     [
-        ("to nie json", 400),
-        ({"text": "   "}, 400),
-        ({"text": 123}, 400),
-        (["lista"], 400),
-        ({"text": "a" * 1001}, 413),
+        (_event({"text": TEXT}, secret=None), 403, "ORIGIN_NOT_ALLOWED"),
+        (_event({"text": TEXT}, secret="zły-sekret"), 403, "ORIGIN_NOT_ALLOWED"),
+        (_event("to nie json"), 400, "INVALID_BODY"),
+        (_event(["lista"]), 400, "INVALID_BODY"),
+        (_event({"text": 123}), 400, "INVALID_BODY"),
+        (_event({"text": ""}), 400, "INVALID_BODY"),
+        (_event({"text": "   \n "}), 400, "INVALID_BODY"),
+        (_event({"text": TEXT, "lang": "pl"}), 400, "INVALID_BODY"),
+        (_event({"text": "a" * 5001}), 413, "TEXT_TOO_LONG"),
+        (_event({"text": SHORT_POLISH}), 422, "TEXT_TOO_SHORT"),
+        (_event({"text": ENGLISH}), 422, "TEXT_NOT_POLISH"),
     ],
 )
-def test_handler_rejects_bad_input(handler_module, body, status):
-    assert handler_module.handler(_event(body), None)["statusCode"] == status
+def test_handler_rejects_without_spacy_analysis(handler_module, monkeypatch, capsys, event, status, code):
+    monkeypatch.setattr(handler_module, "NLP", NoAnalysis(handler_module.NLP))
+    monkeypatch.setattr(handler_module, "extract", lambda *_: pytest.fail("odrzucenie liczyło cechy"))
+
+    body = _assert_problem(handler_module.handler(event, None), status, code)
+    assert body["request_id"] == REQUEST_ID
+    assert "Karpacza" not in capsys.readouterr().out
+
+
+@needs_spacy_model
+def test_rejection_details(handler_module):
+    from detector_features import count_tokens
+
+    too_long = _assert_problem(handler_module.handler(_event({"text": "a" * 5001}), None), 413, "TEXT_TOO_LONG")
+    assert (too_long["char_count"], too_long["max_chars"]) == (5001, 5000)
+
+    too_short = _assert_problem(handler_module.handler(_event({"text": SHORT_POLISH}), None), 422, "TEXT_TOO_SHORT")
+    assert too_short["token_count"] == count_tokens(SHORT_POLISH.strip(), handler_module.NLP)  # dokładna liczba
+    assert too_short["min_tokens"] == 300
+
+    english = _assert_problem(handler_module.handler(_event({"text": ENGLISH}), None), 422, "TEXT_NOT_POLISH")
+    assert english["detected_language"] == "en"
+
+
+@needs_spacy_model
+def test_request_id_falls_back_to_lambda_request_id(handler_module):
+    class Context:
+        aws_request_id = "6f1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
+
+    for request_id in (None, "nie-uuid"):
+        response = handler_module.handler(_event("x", request_id=request_id), Context())
+        assert _assert_problem(response, 400, "INVALID_BODY")["request_id"] == Context.aws_request_id
+
+
+@needs_spacy_model
+def test_internal_error_is_problem(handler_module, monkeypatch, capsys):
+    def broken(*_args):
+        raise RuntimeError("błąd liczenia cech")
+
+    monkeypatch.setattr(handler_module, "extract", broken)
+    body = _assert_problem(handler_module.handler(_event({"text": TEXT}), None), 500, "INTERNAL")
+    assert body["request_id"] == REQUEST_ID
+    assert "Karpacza" not in capsys.readouterr().out
