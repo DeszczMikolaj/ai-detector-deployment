@@ -2,7 +2,7 @@ import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["node_modules/", "public/", "coverage/", ".wrangler/", "src/generated/", ".build/", ".e2e/", "dist/"] },
+  { ignores: ["node_modules/", "public/", "coverage/", ".wrangler/", "src/generated/", ".build/", ".e2e/", ".demo/", "dist/"] },
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
   {

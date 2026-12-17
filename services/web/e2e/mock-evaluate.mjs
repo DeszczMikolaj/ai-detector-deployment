@@ -7,6 +7,8 @@
 //   E2E-THROTTLE         429 without problem+json, as API Gateway throttling (Worker: 429)
 //   E2E-DELAY:<ms>       answer after <ms> milliseconds (cold-start hint after 3 s)
 //   E2E-HANG             never answer (the Worker gives up after 28 s: 504)
+//   PRZYPADEK-<1..5>     the cases of the interpretation test (P14). Neutral words on purpose:
+//                        the participant sees the text and must not read the answer in it
 // Default: ok-whole-ai. The service echoes X-Request-Id in request_id, as the real one
 // is expected to (question to M. Deszcz in P11).
 import { readFileSync } from "node:fs";
@@ -14,6 +16,15 @@ import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
 
 const FIXTURES = fileURLToPath(new URL("../../../contracts/inference/fixtures/", import.meta.url));
+
+/** Order is not the order of the scale, so the number gives nothing away. */
+export const DEMO_CASES = {
+  1: "ok-whole-ambiguous",
+  2: "ok-whole-human",
+  3: "problem-text-too-short",
+  4: "ok-whole-ai",
+  5: "ok-windows-ai-ood",
+};
 
 function fixture(name) {
   if (!/^(ok|problem)-[a-z0-9-]+$/.test(name)) throw new Error(`bad fixture name ${name}`);
@@ -56,7 +67,8 @@ export function startMockEvaluate({ port, secret }) {
         failedOnce.add(failKey);
         return send(500, "Internal Server Error", "text/plain");
       }
-      const name = /E2E-FIXTURE:([a-z0-9-]+)/.exec(text)?.[1] ?? "ok-whole-ai";
+      const demoCase = DEMO_CASES[/PRZYPADEK-([1-5])\b/.exec(text)?.[1]];
+      const name = /E2E-FIXTURE:([a-z0-9-]+)/.exec(text)?.[1] ?? demoCase ?? "ok-whole-ai";
       const delay = Number(/E2E-DELAY:(\d+)/.exec(text)?.[1] ?? 0);
       const body = fixture(name);
       const answer = () => {

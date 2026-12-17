@@ -1,0 +1,30 @@
+PRZYPADEK-5
+
+Spis wyposażenia warsztatu. Stan na 30.11, regały 1–4.
+
+1. Klucz płaski; regał 1, półka 1; sztuk: 1; nr 1040/24; cena 12,50 zł; stan: dobry.
+2. Wkrętak krzyżowy; regał 2, półka 2; sztuk: 8; nr 1053/25; cena 16,20 zł; stan: do naostrzenia.
+3. Młotek ślusarski; regał 3, półka 3; sztuk: 15; nr 1066/26; cena 19,90 zł; stan: zużyty.
+4. Pilnik półokrągły; regał 4, półka 4; sztuk: 22; nr 1079/24; cena 23,60 zł; stan: nowy.
+5. Szczypce boczne; regał 1, półka 5; sztuk: 6; nr 1092/25; cena 27,30 zł; stan: do wymiany.
+6. Wiertło do metalu; regał 2, półka 6; sztuk: 13; nr 1105/26; cena 31,00 zł; stan: dobry.
+7. Nakrętka M8; regał 3, półka 1; sztuk: 20; nr 1118/24; cena 34,70 zł; stan: do naostrzenia.
+8. Podkładka sprężysta; regał 4, półka 2; sztuk: 4; nr 1131/25; cena 38,40 zł; stan: zużyty.
+9. Taśma miernicza; regał 1, półka 3; sztuk: 11; nr 1144/26; cena 42,10 zł; stan: nowy.
+10. Poziomica; regał 2, półka 4; sztuk: 18; nr 1157/24; cena 45,80 zł; stan: do wymiany.
+11. Imadło; regał 3, półka 5; sztuk: 2; nr 1170/25; cena 49,50 zł; stan: dobry.
+12. Piła ręczna; regał 4, półka 6; sztuk: 9; nr 1183/26; cena 53,20 zł; stan: do naostrzenia.
+13. Dłuto stolarskie; regał 1, półka 1; sztuk: 16; nr 1196/24; cena 56,90 zł; stan: zużyty.
+14. Kątownik; regał 2, półka 2; sztuk: 23; nr 1209/25; cena 60,60 zł; stan: nowy.
+15. Suwmiarka; regał 3, półka 3; sztuk: 7; nr 1222/26; cena 64,30 zł; stan: do wymiany.
+16. Olejarka; regał 4, półka 4; sztuk: 14; nr 1235/24; cena 68,00 zł; stan: dobry.
+17. Szczotka druciana; regał 1, półka 5; sztuk: 21; nr 1248/25; cena 71,70 zł; stan: do naostrzenia.
+18. Zacisk stolarski; regał 2, półka 6; sztuk: 5; nr 1261/26; cena 75,40 zł; stan: zużyty.
+19. Obcęgi; regał 3, półka 1; sztuk: 12; nr 1274/24; cena 79,10 zł; stan: nowy.
+20. Przecinak; regał 4, półka 2; sztuk: 19; nr 1287/25; cena 82,80 zł; stan: do wymiany.
+21. Punktak; regał 1, półka 3; sztuk: 3; nr 1300/26; cena 86,50 zł; stan: dobry.
+22. Gwintownik M6; regał 2, półka 4; sztuk: 10; nr 1313/24; cena 90,20 zł; stan: do naostrzenia.
+23. Narzynka M10; regał 3, półka 5; sztuk: 17; nr 1326/25; cena 93,90 zł; stan: zużyty.
+24. Pędzel płaski; regał 4, półka 6; sztuk: 1; nr 1339/26; cena 97,60 zł; stan: nowy.
+
+Razem pozycji: 24. Braki: 3 (poz. 6, 13, 22). Następny spis: 31.03.

@@ -16,6 +16,8 @@ export interface ShellProps {
   children?: Child;
   /** Loads htmx and progressive.js (evaluation page only). */
   scripts?: boolean;
+  /** Says in the footer that results are samples (`npm run demo` only). */
+  demo?: boolean;
 }
 
 /**
@@ -37,7 +39,7 @@ export const HTMX_CONFIG = {
 } as const;
 
 /** Page frame: relative URLs only, so a later host change needs no code change. */
-export function Shell({ title, current, children, scripts = false }: ShellProps) {
+export function Shell({ title, current, children, scripts = false, demo = false }: ShellProps) {
   const pageTitle = title === messages.site.name ? title : `${title} · ${messages.site.name}`;
   return (
     <html lang="pl">
@@ -80,6 +82,11 @@ export function Shell({ title, current, children, scripts = false }: ShellProps)
         </main>
         <footer class="mx-auto max-w-240 border-t border-line-1 px-6 py-4">
           <p class="text-help">{messages.site.footer}</p>
+          {demo && (
+            <p class="font-semibold" data-demo-mode="">
+              {messages.site.demoFooter}
+            </p>
+          )}
         </footer>
       </body>
     </html>

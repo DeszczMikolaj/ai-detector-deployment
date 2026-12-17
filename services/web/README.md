@@ -66,9 +66,15 @@ Budżet CPU: walidacja i render największej fikstury zajmują ≤ 5 ms (darmowy
 - Teksty obu stron są w `messages-pl.ts` (sekcje z `id`), wspólny widok to `InfoPage` (`src/views/info.tsx`).
 - Przykładowe teksty (WF-C-15, Could) są na liście cięć i jeszcze ich nie ma.
 
+## Tryb demonstracyjny (P14)
+
+`npm run demo` uruchamia panel na `http://127.0.0.1:8793` z tą samą atrapą `/evaluate` co testy E2E. Wynik zależy od słowa `PRZYPADEK-1` … `PRZYPADEK-5` w tekście; gotowe teksty są w `demo/`, a scenariusz badania w `docs/research/p14-test-interpretacji.md`.
+
+Stopka „Tryb demonstracyjny — wyniki przykładowe” wymaga dwóch rzeczy naraz: zmiennej `DEMO_MODE=true`, którą ustawia tylko ten skrypt, i usługi oceny na pętli zwrotnej (`isDemoMode` w `src/config.ts`). Wdrożony Worker nie spełni drugiego warunku. `test/demo.test.ts` pilnuje też, żeby zmiennej nie było w `wrangler.jsonc` ani w workflow.
+
 ## Testy E2E (Z04)
 
-`npm run test:e2e` uruchamia Playwright (tylko Chromium) na `wrangler dev` w trybie lokalnym. `e2e/global-setup.ts` startuje:
+`npm run test:e2e` uruchamia Playwright (tylko Chromium) na `wrangler dev` w trybie lokalnym. `e2e/global-setup.ts` startuje lokalny stos (`e2e/local-stack.ts`):
 - atrapę `POST /evaluate` na `127.0.0.1:8792` (`e2e/mock-evaluate.mjs`). Zwraca fikstury z `contracts/inference/fixtures`, a wybiera je po słowach sterujących w tekście: `E2E-FIXTURE:<nazwa>`, `E2E-FAIL-ONCE:<klucz>`, `E2E-DROP`, `E2E-THROTTLE`, `E2E-DELAY:<ms>`, `E2E-HANG`;
 - `wrangler dev` na `127.0.0.1:8791` z `--var EVALUATE_URL:http://127.0.0.1:8792/evaluate` i atrapą sekretu `example-…`. Cały wynik wranglera, w tym logi JSON Workera, trafia do `.e2e/worker.log`.
 
@@ -100,6 +106,7 @@ cd packages/design-system && npm ci && npm run build
 cd ../../services/web && npm ci
 npm run check      # assets → typecheck → lint → testy z pokryciem → budżet
 npm run dev        # wrangler dev na http://localhost:8787
+npm run demo       # P14: panel z przykładowymi wynikami, bez sieci i sekretów (niżej)
 npm run test:e2e   # Z04: Playwright + axe-core na wrangler dev z atrapą /evaluate (niżej)
 ```
 
