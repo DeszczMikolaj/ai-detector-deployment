@@ -26,6 +26,32 @@ export const messages = {
     textLabel: "Tekst do oceny",
     textHint: "Do 20 000 znaków. Tekst nie jest zapisywany ani logowany.",
     submit: "Oceń styl tekstu",
+    pending: "Trwa ocena tekstu.",
+    coldStart: "Model się uruchamia. Pierwsza ocena po przerwie może potrwać do 30 sekund.",
+    resultRegion: "Wynik albo komunikat oceny",
+    // Templates for progressive.js (placeholders in braces). The numbers come from data-*
+    // attributes rendered by the Worker, never from constants in the browser code.
+    estimate: {
+      empty: "Wklej tekst, aby zobaczyć szacunkową liczbę tokenów.",
+      short: "Około {tokens} tokenów. Brakuje około {missing} do {target} (ok. 250 słów), więc ocena nie jest jeszcze możliwa.",
+      long: "Tekst ma {chars} znaków, o {over} za dużo. Skróć go do {max} znaków.",
+      ready: "Około {tokens} tokenów. Tekst można ocenić.",
+    },
+  },
+  result: {
+    title: "Wynik oceny",
+    categoryLabel: "Kategoria stylu",
+    categories: {
+      human_style: { symbol: "○", label: "Styl typowy dla tekstów pisanych przez ludzi" },
+      ambiguous: { symbol: "?", label: "Styl niejednoznaczny" },
+      ai_style: { symbol: "●", label: "Styl typowy dla tekstów generowanych przez AI" },
+    },
+    modeLabel: "Sposób oceny",
+    modes: {
+      whole: "Tekst oceniony w całości.",
+      windows: "Długi tekst oceniony we fragmentach; wynik to średnia ocen fragmentów.",
+    },
+    disclaimer: "To ocena stylu tekstu, nie dowód autorstwa. Nie używaj jej jako jedynej podstawy decyzji.",
   },
   methodology: {
     title: "Jak działa ocena",
@@ -62,9 +88,37 @@ export const messages = {
       title: "Ocena jest chwilowo niedostępna",
       body: "Usługa oceny nie jest teraz skonfigurowana. Spróbuj ponownie później.",
     },
-    notImplemented: {
-      title: "Ocena nie jest jeszcze dostępna",
-      body: "Ta wersja panelu nie wysyła jeszcze tekstów do oceny.",
+    empty: {
+      title: "Brak tekstu do oceny",
+      body: "Pole tekstu jest puste. Wklej tekst po polsku i spróbuj ponownie.",
+    },
+    textTooLong: (chars: number, max: number): ErrorMessage => ({
+      title: "Tekst jest za długi",
+      body: `Tekst ma ${String(chars)} znaków, a limit to ${String(max)}. Skróć go i spróbuj ponownie.`,
+    }),
+    textTooShort: (tokens: number, min: number): ErrorMessage => ({
+      title: "Tekst jest za krótki",
+      body: `Tekst ma ${String(tokens)} tokenów, a ocena wymaga co najmniej ${String(min)} (ok. 250 słów). Dopisz fragment i spróbuj ponownie.`,
+    }),
+    notPolish: {
+      title: "Tekst nie jest po polsku",
+      body: "Model ocenia tylko teksty w języku polskim. Wklej tekst po polsku.",
+    },
+    throttled: {
+      title: "Usługa oceny jest obciążona",
+      body: "Za dużo zgłoszeń w tej chwili. Spróbuj ponownie za 30 sekund.",
+    },
+    badGateway: {
+      title: "Nie udało się ocenić tekstu",
+      body: "Usługa oceny zwróciła nieoczekiwaną odpowiedź. Spróbuj ponownie. Jeśli problem wróci, podaj identyfikator zgłoszenia.",
+    },
+    unreachable: {
+      title: "Usługa oceny jest chwilowo niedostępna",
+      body: "Nie udało się połączyć z usługą oceny. Spróbuj ponownie za chwilę.",
+    },
+    timeout: {
+      title: "Model się uruchamia",
+      body: "Pierwsza ocena po przerwie trwa dłużej, bo model się uruchamia. Spróbuj ponownie za chwilę.",
     },
     internal: {
       title: "Wystąpił błąd",
