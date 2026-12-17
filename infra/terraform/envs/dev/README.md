@@ -206,6 +206,16 @@ docker compose exec -T db dropdb -U postgres restore_test && rm /var/tmp/restore
 ```
 **Odtworzenie właściwe** (awaria danych): `docker compose stop api`, potem jako `postgres`: `dropdb detector`, `createdb -O tai_owner detector` i `pg_restore -d detector` **bez** `--no-owner` (kopia zawiera właściciela `tai_owner` i uprawnienia ról), na końcu `docker compose start api`. Role muszą istnieć — tworzy je `01-roles.sh` przy inicjalizacji katalogu danych.
 
+### Konta administratorów (M08, WF-A-02)
+Panel wymaga logowania (Spring Security, `services/admin-api/README.md` → „Bezpieczeństwo”). Konto zakłada się poleceniem w kontenerze aplikacji — bez rejestracji w panelu; polecenie nie uruchamia aplikacji (schedulerów, konsumentów, wieczornego zatrzymania). W sesji SSM na instancji:
+```bash
+sudo -i
+cd /opt/admin
+docker compose run --rm --no-deps api create-user <login>    # hasło 12–256 znaków, dwa razy, bez echa
+docker compose run --rm --no-deps api set-password <login>   # zmiana zapomnianego hasła
+```
+Blokada po 5 nieudanych próbach dotyczy pary (login, IP) i mija po 15 minutach; ręcznie: `DELETE FROM core.login_attempt WHERE username_lower = '<login>';` (`docker compose exec db psql -U postgres -d detector`).
+
 ### Jednorazowe przejście na role bazy (M06, dev, przed merge'em #61)
 Katalog danych sprzed M06 powstał z użytkownikiem `detector_app` i bez ról, a `01-roles.sh` działa tylko na pustym katalogu. Baza jest pusta (przed R02 nie ma migracji), więc katalog czyścimy. W sesji SSM na instancji (`sudo -i`):
 ```bash

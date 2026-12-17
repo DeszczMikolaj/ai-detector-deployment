@@ -73,9 +73,10 @@ management:
     health:
       probes:
         enabled: true
-      # Szczegóły komponentów (m.in. championAlias). Do M08 (Spring Security) panel nie jest wystawiany publicznie;
-      # potem: when-authorized.
-      show-details: always
+      # Szczegóły komponentów (m.in. championAlias) tylko dla zalogowanego administratora (M08); bez logowania sam status
+      # (używa go deploy: curl /actuator/health na instancji).
+      show-details: when-authorized
+      roles: ADMIN
       status:
         # OUT_OF_SYNC (rozjazd aliasu z rejestrem, P7) jest poważniejszy niż UP, ale nie restartuje kontenera.
         order: DOWN, OUT_OF_SERVICE, OUT_OF_SYNC, UP, UNKNOWN
@@ -84,3 +85,12 @@ management:
 
 server:
   shutdown: graceful
+  servlet:
+    session:
+      # Etap IV 6.3: sesja wygasa po 30 min bezczynności. Ciasteczko według ADR-0027 pkt 3a (SameSite=Strict).
+      timeout: 30m
+      tracking-modes: cookie
+      cookie:
+        http-only: true
+        secure: true
+        same-site: strict
