@@ -8,6 +8,13 @@ import org.junit.jupiter.api.Test;
 /** Polskie formaty: przecinek dziesiętny, spacja tysięcy, czas warszawski, kreska dla braku wartości. */
 class FormatsTest {
 
+    /** Raport z bazy podaje NaN, gdy brakuje metryki (np. ECE championa, P09). */
+    @Test
+    void missingMetricIsADashNotNaN() {
+        assertThat(Formats.decimal(Double.NaN, 3)).isEqualTo("\u2014");
+        assertThat(Formats.signed(Double.NaN, 3)).isEqualTo("\u2014");
+    }
+
     @Test
     void numbersUsePolishSeparatorsAndDashForMissing() {
         assertThat(Formats.decimal(0.9138, 3)).isEqualTo("0,914");
