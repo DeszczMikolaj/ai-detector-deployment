@@ -73,6 +73,30 @@ class DemoProfileContextTest {
     }
 
     @Test
+    void modelsCatalogAndAuditRenderOnFakes() throws Exception {
+        var models = Jsoup.parse(mvc.perform(get("/admin/models")).andExpect(status().isOk()).andReturn().getResponse()
+                .getContentAsString());
+        assertThat(models.select("tbody th a").eachText()).containsExactly("v2", "v1");
+
+        var champion = Jsoup.parse(mvc.perform(get("/admin/models/v2")).andExpect(status().isOk()).andReturn()
+                .getResponse().getContentAsString());
+        assertThat(champion.select("#gates tbody tr")).hasSize(6);
+        assertThat(champion.select("h1").text()).isEqualTo("Model v2");
+
+        var archived = Jsoup.parse(mvc.perform(get("/admin/models/v1")).andExpect(status().isOk()).andReturn()
+                .getResponse().getContentAsString());
+        assertThat(archived.text()).contains("Ten model nie ma raportu ewaluacji");
+
+        mvc.perform(get("/admin/models/v7")).andExpect(status().isNotFound());
+        var generators = Jsoup.parse(mvc.perform(get("/admin/generators")).andExpect(status().isOk()).andReturn()
+                .getResponse().getContentAsString());
+        assertThat(generators.select("tbody tr")).isNotEmpty();
+        var audit = Jsoup.parse(mvc.perform(get("/admin/audit")).andExpect(status().isOk()).andReturn()
+                .getResponse().getContentAsString());
+        assertThat(audit.select("#audit tbody tr")).isNotEmpty();
+    }
+
+    @Test
     void panelStillRequiresLogin() throws Exception {
         mvc.perform(get("/admin").with(anonymous())).andExpect(redirectedUrl("/login"));
         mvc.perform(formLogin().user("admin").password("example-wrong-password"))
