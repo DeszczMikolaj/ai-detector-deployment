@@ -1,5 +1,6 @@
 package detector.admin;
 
+import detector.admin.security.AccountCommand;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
@@ -22,6 +23,10 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 public class AdminApiApplication {
 
     public static void main(String[] args) {
+        // create-user / set-password: polecenie zakładania kont (WF-A-02) zamiast startu aplikacji.
+        if (AccountCommand.handles(args)) {
+            System.exit(AccountCommand.main(args));
+        }
         SpringApplication.run(AdminApiApplication.class, args);
     }
 }

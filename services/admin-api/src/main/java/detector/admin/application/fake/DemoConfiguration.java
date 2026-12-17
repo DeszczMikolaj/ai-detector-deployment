@@ -2,6 +2,8 @@ package detector.admin.application.fake;
 
 import detector.admin.application.port.ChampionStatePort;
 import detector.admin.application.port.ChampionStatePort.RecordedChampion;
+import detector.admin.security.AdminUserDetailsService;
+import detector.admin.security.LoginAttempts;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
@@ -17,7 +19,7 @@ import org.springframework.core.env.Environment;
 /**
  * Profil {@code demo} (D5): panel na atrapach bez bazy danych. {@code application-demo.yaml} wyłącza autokonfiguracje
  * DataSource, JPA, Spring Data i Flyway; ta konfiguracja usuwa beany z {@code detector.admin.persistence} (adaptery na
- * repozytoriach R02, np. {@code ChampionStateAdapter}) i podaje championa z atrap. Profil {@code fake} bez {@code demo}
+ * repozytoriach R02, np. {@code ChampionStateAdapter}) oraz konta z bazy i podaje championa z atrap. Profil {@code fake} bez {@code demo}
  * zostaje bez zmian (baza z Testcontainers).
  */
 @Configuration(proxyBeanMethods = false)
@@ -25,6 +27,9 @@ import org.springframework.core.env.Environment;
 class DemoConfiguration {
 
     static final String PERSISTENCE_PACKAGE = "detector.admin.persistence.";
+    /** Konta i blokada prób z bazy (M08); w profilu demo zastępuje je {@code detector.admin.security.DemoLogin}. */
+    static final Set<String> DATABASE_LOGIN_BEANS =
+            Set.of(AdminUserDetailsService.class.getName(), LoginAttempts.class.getName());
 
     /** Usuwa definicje beanów z pakietu persistence, zanim kontekst spróbuje wstrzyknąć im repozytoria JPA. */
     @Bean
@@ -42,7 +47,8 @@ class DemoConfiguration {
         Arrays.stream(registry.getBeanDefinitionNames())
                 .filter(name -> {
                     String className = registry.getBeanDefinition(name).getBeanClassName();
-                    return className != null && className.startsWith(PERSISTENCE_PACKAGE);
+                    return className != null && (className.startsWith(PERSISTENCE_PACKAGE)
+                            || DATABASE_LOGIN_BEANS.contains(className));
                 })
                 .forEach(name -> {
                     registry.removeBeanDefinition(name);

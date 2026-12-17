@@ -4,6 +4,9 @@ locals {
   inference_enabled   = var.inference_image_tag != null
   inference_name      = "${var.project}-inference"
   inference_model_uri = "s3://${aws_s3_bucket.artifacts.bucket}/models/${var.inference_model_version}/"
+
+  # Sekret X-Origin-Verify (Worker `web` → usługa oceny, #41). Lambda czyta go z SSM w fazie init.
+  inference_origin_param = "/${var.project}/inference/origin-verify"
 }
 
 # --- Rola wykonawcza Lambdy: zapis własnych logów + odczyt modeli z S3 ---
@@ -55,6 +58,40 @@ resource "aws_iam_role_policy" "inference_models" {
   policy = data.aws_iam_policy_document.inference_models.json
 }
 
+# --- Sekret X-Origin-Verify (etap IV, 6.2; runbook Cloudflare, krok 7) ---
+# Wartość generowana w czasie apply i zapisywana tylko w SSM (atrybut write-only) — nie trafia do stanu Terraformu
+# ani do konfiguracji funkcji (zmienną środowiskową odczyta każda rola z ReadOnlyAccess). Worker dostaje tę samą
+# wartość przez `wrangler secret put`. Rotacja: dwie wartości w osobnych liniach (handler przyjmuje obie), potem
+# zostaje nowa; Terraform nie nadpisze ręcznej zmiany, dopóki nie zmieni się value_wo_version.
+ephemeral "random_password" "inference_origin_verify" {
+  length  = 48
+  special = false
+}
+
+resource "aws_ssm_parameter" "inference_origin_verify" {
+  count = local.inference_enabled ? 1 : 0
+
+  name             = local.inference_origin_param
+  type             = "SecureString"
+  value_wo         = ephemeral.random_password.inference_origin_verify.result
+  value_wo_version = 1
+}
+
+# Tylko ten jeden parametr; klucz aws/ssm (zarządzany przez AWS) pozwala odszyfrować go samym ssm:GetParameter.
+data "aws_iam_policy_document" "inference_origin_secret" {
+  statement {
+    actions   = ["ssm:GetParameter"]
+    resources = ["arn:aws:ssm:${var.region}:${data.aws_caller_identity.current.account_id}:parameter${local.inference_origin_param}"]
+  }
+}
+
+resource "aws_iam_role_policy" "inference_origin_secret" {
+  count  = local.inference_enabled ? 1 : 0
+  name   = "read-origin-secret"
+  role   = aws_iam_role.inference[0].id
+  policy = data.aws_iam_policy_document.inference_origin_secret.json
+}
+
 # Grupa logów tworzona jawnie, żeby ustawić retencję (domyślnie logi żyją wiecznie i kosztują).
 resource "aws_cloudwatch_log_group" "inference" {
   count             = local.inference_enabled ? 1 : 0
@@ -79,9 +116,11 @@ resource "aws_lambda_function" "inference" {
 
   environment {
     variables = {
-      MAX_TEXT_CHARS = tostring(var.inference_max_text_chars)
-      MODEL_URI      = local.inference_model_uri
-      SHAP_METHOD    = var.inference_shap_method
+      INFERENCE_LOG_QUEUE_URL = aws_sqs_queue.inference_log.url
+      MAX_TEXT_CHARS          = tostring(var.inference_max_text_chars)
+      MODEL_URI               = local.inference_model_uri
+      ORIGIN_VERIFY_PARAM     = local.inference_origin_param # nazwa parametru, nie sekret
+      SHAP_METHOD             = var.inference_shap_method
     }
   }
 
@@ -89,6 +128,9 @@ resource "aws_lambda_function" "inference" {
     aws_cloudwatch_log_group.inference,
     aws_iam_role_policy.inference_logs,
     aws_iam_role_policy.inference_models,
+    aws_iam_role_policy.inference_origin_secret,
+    aws_iam_role_policy.inference_log_send,
+    aws_ssm_parameter.inference_origin_verify,
     aws_ecr_repository_policy.inference,
   ]
 
