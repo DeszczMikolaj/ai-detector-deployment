@@ -1,0 +1,64 @@
+# Uruchomienie zatrzymanej instancji panelu administratora (ADR-0027 pkt 4, U-32, #46).
+# Link prowadzi tu ze strony 503 Workera `admin` (START_URL w services/admin-gateway/wrangler.jsonc).
+# Uruchomić może osoba z prawem zapisu w repozytorium: Actions → Admin start → Run workflow (gałąź main).
+# Rola AWS (stack infra/terraform/ci) pozwala tylko na ec2:StartInstances tej instancji i odczyt jej stanu.
+name: Admin start
+
+on:
+  workflow_dispatch:
+
+permissions:
+  id-token: write # token OIDC → rola admin-start w AWS
+  contents: read
+
+concurrency:
+  group: admin-start
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: eu-north-1
+  INSTANCE_NAME: ai-text-detector-admin
+
+jobs:
+  start:
+    name: Uruchom EC2 panelu
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Tylko z gałęzi main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Uruchom workflow z gałęzi main (rola AWS ufa tylko main)."; exit 1
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ADMIN_START_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Uruchomienie i oczekiwanie na stan running
+        run: |
+          read -r id state < <(aws ec2 describe-instances \
+            --filters "Name=tag:Name,Values=$INSTANCE_NAME" "Name=instance-state-name,Values=pending,running,stopping,stopped" \
+            --query 'Reservations[0].Instances[0].[InstanceId,State.Name]' --output text)
+          if [ -z "$id" ] || [ "$id" = "None" ]; then
+            echo "::error::Brak instancji $INSTANCE_NAME"; exit 1
+          fi
+          echo "Instancja $id: $state"
+          case "$state" in
+            running) echo "Już działa." ;;
+            pending) aws ec2 wait instance-running --instance-ids "$id" ;;
+            stopping)
+              aws ec2 wait instance-stopped --instance-ids "$id"
+              aws ec2 start-instances --instance-ids "$id" --output text >/dev/null
+              aws ec2 wait instance-running --instance-ids "$id" ;;
+            stopped)
+              aws ec2 start-instances --instance-ids "$id" --output text >/dev/null
+              aws ec2 wait instance-running --instance-ids "$id" ;;
+          esac
+          {
+            echo "### Panel administratora uruchomiony"
+            echo "Instancja \`$id\` działa. Panel odpowie za ok. 2–3 minuty (start Dockera, bazy i aplikacji):"
+            echo "https://admin.plai-detektor.workers.dev"
+            echo
+            echo "Wieczorem (20:00–01:30) bezczynna instancja zatrzyma się sama po co najmniej 60 minutach pracy (U-29)."
+          } >> "$GITHUB_STEP_SUMMARY"

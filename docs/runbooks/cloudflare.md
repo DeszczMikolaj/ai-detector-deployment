@@ -119,11 +119,12 @@ Wzmocnienie (zalecane):
 
 ## 8. Ochrona Workera `admin` (bez Access; po pierwszym wdrożeniu bramy)
 
-1. Sekret bramy — wspólny dla Workera `admin` i admin-api (filtr w M08):
+1. Sekret bramy — wspólny dla Workera `admin` i admin-api (filtr `GatewayVerifyFilter`, #46). Wartość tworzy Terraform (parametr SSM `/ai-text-detector/admin/gateway-verify`, *write-only*); admin-api czyta ją przy starcie (`prepare.sh`). Do Workera trafia ta sama wartość — odczytaj ją tylko po to, żeby wkleić w prompt (nie zapisuj do pliku):
    ```bash
-   openssl rand -base64 32 | aws ssm put-parameter --name /ai-text-detector/admin/gateway-verify --type SecureString --value file:///dev/stdin   # Mikołaj
-   cd services/admin-gateway && npx wrangler secret put GATEWAY_VERIFY_SECRET                                                      # ta sama wartość, w prompt
+   aws ssm get-parameter --name /ai-text-detector/admin/gateway-verify --with-decryption --query Parameter.Value --output text   # Mikołaj
+   cd services/admin-gateway && npx wrangler secret put GATEWAY_VERIFY_SECRET                                                        # w prompt
    ```
+   Do czasu ustawienia sekretu w Workerze panel odpowiada 403 na każde żądanie poza `/actuator/health` — także przez przekierowanie portu SSM. Rotacja: w parametrze dwie wartości w osobnych liniach (stara, nowa) → przeładowanie panelu → `wrangler secret put` z nową → parametr tylko z nową → przeładowanie.
 2. Workers & Pages → **`admin`** → **Settings** → **Domains & Routes**: `workers.dev` włączony, **Preview URLs wyłączone** (zgodnie z `wrangler.jsonc`: `preview_urls: false`).
 3. Limit logowania jest w `wrangler.jsonc` (wiązanie `LOGIN_LIMITER`, 5 / 60 s / IP) — nic nie klikasz.
 4. Test: okno prywatne → `https://admin.plai-detektor.workers.dev` → przy zatrzymanym EC2 strona 503 z linkiem do `admin-start.yml`; przy działającym — logowanie Spring Security. Szóste nieudane logowanie w minucie z jednego IP → 429.
@@ -200,6 +201,6 @@ Kiedy: przed prezentacją (czytelny adres) albo od razu, jeśli tunel / Workers 
 | `CLOUDFLARE_API_TOKEN_ADMIN_GW` | GitHub (repozytorium albo środowiska) | wdrożenie Workera `admin` (wiązanie VPC) | P. Stangret | 2027-03-31 |
 | `ORIGIN_VERIFY_SECRET` | sekret Workera `web`; SSM `/ai-text-detector/inference/origin-verify` | nagłówek `X-Origin-Verify` do usługi oceny | M. Deszcz | przy podejrzeniu wycieku; dwie wartości na czas zmiany |
 | `EVALUATE_URL` | sekret Workera `web` | adres `POST /evaluate` bramy API | M. Deszcz | przy zmianie bramy |
-| `GATEWAY_VERIFY_SECRET` | sekret Workera `admin`; SSM `/ai-text-detector/admin/gateway-verify` | nagłówek `X-Gateway-Verify` bramy → admin-api | M. Deszcz | przy podejrzeniu wycieku |
+| `GATEWAY_VERIFY_SECRET` | sekret Workera `admin`; SSM `/ai-text-detector/admin/gateway-verify` (tworzy Terraform) | nagłówek `X-Gateway-Verify` bramy → admin-api | M. Deszcz | przy podejrzeniu wycieku; dwie wartości na czas zmiany |
 | `ACCESS_AUD` (opcjonalnie) | sekret Workera `admin` | weryfikacja JWT, tylko jeśli zespół aktywuje Access | P. Stangret | — |
 | token tunelu | SSM `/ai-text-detector/admin/cloudflared-token` | `cloudflared` na EC2 | M. Deszcz | przy odtworzeniu tunelu |
