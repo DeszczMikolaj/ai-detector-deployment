@@ -48,7 +48,7 @@ class AdminApiApplicationTests {
         mockMvc.perform(get("/"))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith("text/html"))
-                .andExpect(content().string(org.hamcrest.Matchers.containsString("<h1>admin-api</h1>")));
+                .andExpect(content().string(org.hamcrest.Matchers.containsString(">admin-api</h1>")));
     }
 
     @Test

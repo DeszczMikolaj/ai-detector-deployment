@@ -1,6 +1,12 @@
 spring:
   application:
     name: admin-api
+  web:
+    resources:
+      cache:
+        cachecontrol:
+          # Zasoby /assets/** bez skrótu w nazwie (admin.css): przeglądarka sprawdza ETag/Last-Modified przy każdym użyciu.
+          no-cache: true
   # Połączenie z bazą wyłącznie ze zmiennych środowiskowych (AGENTS.md, zasada 2: zero sekretów w repo).
   # Lokalnie: docker-compose.yml + .env (wzór w .env.example). Na EC2: parametry SSM (ADR-0024).
   datasource:
@@ -21,6 +27,9 @@ gg:
     use-precompiled-templates: true
 
 detector:
+  ui:
+    # Oznaczenie środowiska w nagłówku każdej strony (badge--env, ink-1 na warn). Prototyp ma tylko DEV.
+    environment-label: DEV
   aws:
     # false: adaptery „AWS wyłączone” — start bez poświadczeń (testy, praca lokalna). Na EC2: DETECTOR_AWS_ENABLED=true.
     enabled: false
