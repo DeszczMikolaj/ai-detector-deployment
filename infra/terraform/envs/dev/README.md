@@ -3,8 +3,9 @@
 Infrastruktura projektu w regionie `eu-north-1`. Stan w buckecie z `../../bootstrap`.
 
 Obecnie:
-- **inference** (ADR-0004, ADR-0012) — ECR + Lambda (spaCy + XGBoost, model championa z S3 `models/<inference_model_version>/`) + API Gateway (HTTP API) z aliasem `champion`; kontrakt API: `services/inference/README.md`,
+- **inference** (ADR-0004, ADR-0012) — ECR + Lambda (spaCy + XGBoost, model championa z S3 `models/<inference_model_version>/`) + API Gateway (HTTP API) z aliasem `champion`; kontrakt API: `services/inference/README.md`; sekret `X-Origin-Verify` w SSM `/ai-text-detector/inference/origin-verify` (SecureString, wartość *write-only* generowana przez Terraform, odczyt tylko dla roli Lambdy i administratorów),
 - **bucket artefaktów ML** (`artifacts.tf`, ADR-0012, ADR-0014) — modele, zbiory danych, wagi LLM, backupy.
+- **log ocen** (`inference_log.tf`, #48) — SQS `ai-text-detector-inference-log` (retencja 14 dni, long polling, SSE) z DLQ `ai-text-detector-inference-log-dlq` (po 5 nieudanych odbiorach, alarm `ai-text-detector-inference-log-dlq-not-empty`). Producent: Lambda inference (tylko `sqs:SendMessage`, zmienna `INFERENCE_LOG_QUEUE_URL`), format `contracts/pipeline/inference-log.v1.schema.json`; konsument: admin-api (R07), jego uprawnienia do odbioru — w R07.
 
 ## Zmienne przy każdym `plan` (ważne)
 Terraform nie pamięta wartości `-var` z poprzednich uruchomień. Dopóki tag obrazu nie przychodzi z CI, **każdy** `plan` musi podawać aktualne wartości:
@@ -21,7 +22,7 @@ Merge do `main` zmieniający `services/inference/**`, `packages/features/**` lub
 2. obraz jest budowany tylko wtedy, gdy zmienił się kod obrazu (tag = 7 znaków SHA commita); w przeciwnym razie zostaje obraz obecnego championa,
 3. `terraform plan` → **bezpiecznik**: plan usuwający jakikolwiek zasób przerywa wdrożenie → `apply`,
 4. **tylko gdy `apply` opublikował nową wersję Lambdy:** `scripts/deploy_inference.py`, czyli rozgrzanie, test dymny i przełączenie aliasu `champion`,
-5. **zawsze:** test publicznego `POST /evaluate` przez API Gateway: HTTP 200, `label`, `ai_probability`, 5 cech w `explanation`, oczekiwany `model_version`, a dla pustego tekstu 400. Wykrywa też zmiany, które psują inference bez nowej wersji Lambdy, np. IAM, throttling czy integrację API Gateway.
+5. **zawsze:** test publicznego `POST /evaluate` przez API Gateway z nagłówkiem `X-Origin-Verify` (sekret z SSM) i tekstem kontrolnym `contracts/inference/smoke-text.txt`: HTTP 200 w kształcie kontraktu 1.1 (`schema_version` 1.x, `document.category`, `document.ai_probability`, 5 cech w `explanation`, oczekiwany `model.version`); dla pustego tekstu 400, a bez nagłówka 403. Wykrywa też zmiany, które psują inference bez nowej wersji Lambdy, np. IAM, throttling czy integrację API Gateway. Po rollbacku do wersji sprzed #41 (bez kontroli nagłówka) test 403 nie przejdzie — to celowy alarm.
 
 Podsumowanie (obraz, wynik planu, wersja aliasu przed → po, komenda rollbacku) jest w zakładce *Summary* uruchomienia.
 Ponowne wdrożenie bez commita: **Actions → Deploy → Run workflow** (opcja „Zbuduj obraz” buduje obraz z bieżącego `main`).
@@ -77,9 +78,9 @@ uv pip install "boto3[crt]"   # jednorazowo; [crt] jest potrzebne do logowania p
 python scripts/deploy_inference.py --image-tag $tag
 ```
 Skrypt:
-1. ustawia obraz w `$LATEST` (`UpdateFunctionCode` z `RevisionId`) i publikuje z niego wersję (`PublishVersion` z `CodeSha256` i `RevisionId`); ten sam tag co champion = wydanie samej konfiguracji zmienionej w kroku 3,
+1. ustawia obraz w `$LATEST` (`UpdateFunctionCode` z `RevisionId`), wpisuje `MODEL_SHA256` = SHA-256 `checksums.json` spod `MODEL_URI` (usługa oceny bez niego nie startuje, ADR-0023) i publikuje wersję (`PublishVersion` z `CodeSha256` i `RevisionId`); ten sam tag co champion = wydanie samej konfiguracji zmienionej w kroku 3,
 2. rozgrzewa nową wersję bezpośrednio, z pominięciem API Gateway (do 6 prób, aż odpowie `200`) — pierwsze uruchomienia świeżego obrazu mogą przekroczyć limit init 10 s i dać klientom **503** (spike `docs/spikes/2026-11-03-inference-lambda-cold-start.md`, pomiar 2),
-3. robi test dymny — 3 oceny tekstu (etykieta, prawdopodobieństwo, 5 cech w `explanation`, wersja modelu z `MODEL_URI` tej wersji) i odrzucenie pustego tekstu (`400`),
+3. robi test dymny — 3 oceny tekstu kontrolnego (`contracts/inference/smoke-text.txt`; kontrakt 1.1: kategoria, prawdopodobieństwo, 5 cech w `explanation`, `model.version` z `MODEL_URI` tej wersji) i odrzucenie pustego tekstu (`400`),
 4. przełącza alias `champion` (z `RevisionId` — nie nadpisze równoległej zmiany),
 5. nadaje obrazowi wersji tag `champion-N` w ECR. Reguła cyklu życia o najwyższym priorytecie zachowuje 10 ostatnich obrazów `champion-*`, a pozostałe reguły („10 ostatnich obrazów”, „nieotagowane po 1 dniu”) ich nie usuwają — rollback do jednej z 10 ostatnich wersji championa zawsze ma obraz (ADR-0023, U-22). Jeśli tagowanie się nie uda, skrypt kończy się kodem 2 (alias już przełączony) — wtedy powtórz go z `--version N`.
 
@@ -89,8 +90,11 @@ Przy błędzie alias zostaje bez zmian. **Rollback:** `python scripts/deploy_inf
 ```powershell
 cd infra\terraform\envs\dev
 $url = terraform output -raw evaluate_url
-$body = '{"text": "Wczoraj wieczorem poszedłem do kina. Film był długi, ale bardzo ciekawy i dobrze zagrany."}'
-Invoke-RestMethod -Method Post -Uri $url -ContentType "application/json; charset=utf-8" -Body ([Text.Encoding]::UTF8.GetBytes($body)) | ConvertTo-Json -Depth 5
+# sekret X-Origin-Verify (bez niego 403) i tekst > 300 tokenów (krótszy → 422); sekretu nie zapisuj do pliku
+$secret = (aws ssm get-parameter --name /ai-text-detector/inference/origin-verify --with-decryption --query Parameter.Value --output text).Split("`n")[0]
+$text = Get-Content -Raw -Encoding UTF8 ..\..\..\..\contracts\inference\smoke-text.txt
+$body = @{ text = $text } | ConvertTo-Json -Compress
+Invoke-RestMethod -Method Post -Uri $url -Headers @{ "X-Origin-Verify" = $secret } -ContentType "application/json; charset=utf-8" -Body ([Text.Encoding]::UTF8.GetBytes($body)) | ConvertTo-Json -Depth 6
 ```
 Szczegóły z CloudWatch (linie `REPORT`: `Init Duration`, `Duration`, `Max Memory Used`; logi `evaluate`: `processing_ms`, `shap_ms`):
 ```powershell
@@ -171,7 +175,8 @@ aws batch describe-job-queues --query "jobQueues[].[jobQueueName,status,state]" 
 EC2 `t3.medium` na żądanie (ADR-0024) z Docker Compose: `api` (admin-api z ECR `ai-text-detector/admin-api`), `db` (PostgreSQL `16.16`, bez publikowanego portu), `caddy` (`:80` → `api:8080`). Pliki Compose i Caddy: `services/admin-api/deploy/` → S3 `deploy/admin/` (Terraform).
 
 - **Dane bazy** na osobnym wolumenie EBS (`ai-text-detector-admin-data`, gp3, szyfrowany, `prevent_destroy`), zamontowanym w `/data`. Przetrwa wymianę instancji.
-- **Parametry SSM** `/ai-text-detector/admin/`: `api-image` (obraz), `db-password` (SecureString). Hasło generuje Terraform jako wartość *write-only* — nie trafia do stanu.
+- **Parametry SSM** `/ai-text-detector/admin/`: `api-image` (obraz) i hasła bazy (SecureString): `db-password` — superużytkownik `postgres`, `db-migrator-password`, `db-app-password`, `db-readonly-password` — role `tai_migrator`, `tai_app`, `tai_readonly` (etap IV, tab. 29). Hasła generuje Terraform jako wartości *write-only* — nie trafiają do stanu.
+- **Role bazy (M06):** skrypt `services/admin-api/db/init/01-roles.sh` → S3 `deploy/admin/db-init/` → `/opt/admin/db/init` → `/docker-entrypoint-initdb.d`. Postgres wykonuje go **tylko przy pierwszym starcie na pustym katalogu danych**. Flyway łączy się jako `tai_migrator` (`SET ROLE tai_owner`), aplikacja jako `tai_app`; `postgres` służy tylko do administracji i kopii.
 - **Rola instancji:** polityka `admin_api` (`admin_api.tf`) + odczyt parametrów panelu, pobieranie obrazów admin-api, `AmazonSSMManagedInstanceCore`. IMDSv2, limit przeskoków 2 (kontener w sieci bridge pobiera poświadczenia roli).
 - **Sieć:** security group bez ruchu przychodzącego, Elastic IP pod rekord w Cloudflare (#46).
 - **Usługa systemd `admin`:** przy starcie i przeładowaniu pobiera Compose i Caddyfile z S3, obraz i hasło z SSM, identyfikator instancji z IMDS, loguje się do ECR i uruchamia `docker compose up -d`.
@@ -194,12 +199,32 @@ sudo -i
 . /opt/admin/host.env && cd /opt/admin
 key=$(aws s3 ls "s3://$BUCKET/backups/db/" | sort | tail -1 | awk '{print $4}')
 aws s3 cp "s3://$BUCKET/backups/db/$key" /var/tmp/restore.dump
-docker compose exec -T db createdb -U detector_app restore_test
-docker compose exec -T db pg_restore -U detector_app -d restore_test --no-owner < /var/tmp/restore.dump
-docker compose exec -T db psql -U detector_app -d restore_test -c "select version, description from flyway_schema_history order by installed_rank desc limit 3"
-docker compose exec -T db dropdb -U detector_app restore_test && rm /var/tmp/restore.dump
+docker compose exec -T db createdb -U postgres restore_test
+docker compose exec -T db pg_restore -U postgres -d restore_test --no-owner < /var/tmp/restore.dump
+docker compose exec -T db psql -U postgres -d restore_test -c "select version, description from flyway_schema_history order by installed_rank desc limit 3"
+docker compose exec -T db dropdb -U postgres restore_test && rm /var/tmp/restore.dump
 ```
-**Odtworzenie właściwe** (awaria danych): `docker compose stop api`, potem `dropdb detector` + `createdb detector` i `pg_restore -d detector` jak wyżej, na końcu `docker compose start api`.
+**Odtworzenie właściwe** (awaria danych): `docker compose stop api`, potem jako `postgres`: `dropdb detector`, `createdb -O tai_owner detector` i `pg_restore -d detector` **bez** `--no-owner` (kopia zawiera właściciela `tai_owner` i uprawnienia ról), na końcu `docker compose start api`. Role muszą istnieć — tworzy je `01-roles.sh` przy inicjalizacji katalogu danych.
+
+### Konta administratorów (M08, WF-A-02)
+Panel wymaga logowania (Spring Security, `services/admin-api/README.md` → „Bezpieczeństwo”). Konto zakłada się poleceniem w kontenerze aplikacji — bez rejestracji w panelu; polecenie nie uruchamia aplikacji (schedulerów, konsumentów, wieczornego zatrzymania). W sesji SSM na instancji:
+```bash
+sudo -i
+cd /opt/admin
+docker compose run --rm --no-deps api create-user <login>    # hasło 12–256 znaków, dwa razy, bez echa
+docker compose run --rm --no-deps api set-password <login>   # zmiana zapomnianego hasła
+```
+Blokada po 5 nieudanych próbach dotyczy pary (login, IP) i mija po 15 minutach; ręcznie: `DELETE FROM core.login_attempt WHERE username_lower = '<login>';` (`docker compose exec db psql -U postgres -d detector`).
+
+### Jednorazowe przejście na role bazy (M06, dev, przed merge'em #61)
+Katalog danych sprzed M06 powstał z użytkownikiem `detector_app` i bez ról, a `01-roles.sh` działa tylko na pustym katalogu. Baza jest pusta (przed R02 nie ma migracji), więc katalog czyścimy. W sesji SSM na instancji (`sudo -i`):
+```bash
+systemctl start admin-backup.service && journalctl -u admin-backup --no-pager | tail -1   # kopia na wszelki wypadek
+systemctl stop admin
+rm -rf /data/postgres/pgdata
+shutdown -h now        # instancja się zatrzymuje; deploy po merge'u pominie przeładowanie
+```
+Potem merge PR M06 i deploy, następnie start instancji (`aws ec2 start-instances --instance-ids <id>`). Przy starcie Postgres zakłada role, a admin-api łączy się jako `tai_app`. Sprawdzenie: `docker compose exec -T db psql -U postgres -d detector -c '\du'` (role `tai_*`) i `curl -s localhost/actuator/health`.
 
 **Wdrożenie dwuetapowe:** pierwszy apply tworzy repozytorium ECR. Potem Actions → Deploy → Run workflow z `build_admin_api=true` — build, push, instancja, wolumen, parametry. Kolejne zmiany w `services/admin-api` budują obraz automatycznie; deploy zmienia parametr `api-image` i robi `systemctl reload admin` przez SSM Run Command (baza działa dalej), potem sprawdza `/actuator/health`.
 

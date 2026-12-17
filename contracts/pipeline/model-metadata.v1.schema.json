@@ -1,0 +1,452 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:tai-detektor:contracts:pipeline:model-metadata:v1",
+  "title": "metadata.json artefaktu modelu (od v1.1)",
+  "description": "Plik models/vN/metadata.json (etap IV, tab. 15). Producent: etap TRAIN pipeline'u (R06) albo jednorazowo skrypt artefaktu v1.1 (R04). Konsumenci: usługa oceny (M04: progi, kalibracja, reguła OOD, wersje), admin-api (karta modelu) i worker EVALUATE. Plik przypina checksums.json, a jego skrót jest wartością MODEL_SHA256 wersji Lambdy (ADR-0023). Artefakt v1 ma starszy kształt metadanych i nie podlega temu schematowi.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "model_version",
+    "run_id",
+    "created_at",
+    "git_commit",
+    "feature_schema_version",
+    "feature_names",
+    "detector_features_version",
+    "spacy",
+    "xgboost_version",
+    "model_format",
+    "label_meaning",
+    "hyperparameters",
+    "feature_importance",
+    "thresholds",
+    "calibration",
+    "ood_min_features",
+    "policy_parameters",
+    "validation",
+    "validation_metrics",
+    "data"
+  ],
+  "properties": {
+    "schema_version": {
+      "$ref": "#/$defs/schemaVersion"
+    },
+    "model_version": {
+      "$ref": "#/$defs/modelVersion",
+      "description": "Wersja z prefiksu models/vN/ (ADR-0012)."
+    },
+    "run_id": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/runId"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Uruchomienie pipeline'u, które wytrenowało model; null dla v1.1 (U-26)."
+    },
+    "created_at": {
+      "$ref": "#/$defs/timestamp"
+    },
+    "git_commit": {
+      "$ref": "#/$defs/gitCommit"
+    },
+    "base_model": {
+      "type": "object",
+      "description": "Tylko artefakt bez ponownego treningu (v1.1, U-26): z którego artefaktu pochodzi booster. model.ubj jest identyczny bajt w bajt.",
+      "required": [
+        "model_version",
+        "model_sha256",
+        "artifact_sha256"
+      ],
+      "properties": {
+        "model_version": {
+          "$ref": "#/$defs/modelVersion"
+        },
+        "model_sha256": {
+          "$ref": "#/$defs/sha256",
+          "description": "SHA-256 model.ubj."
+        },
+        "artifact_sha256": {
+          "$ref": "#/$defs/sha256",
+          "description": "SHA-256 checksums.json artefaktu bazowego."
+        }
+      }
+    },
+    "feature_schema_version": {
+      "$ref": "#/$defs/featureSchemaVersion"
+    },
+    "feature_names": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Kolejność kolumn modelu; równa FEATURE_NAMES pakietu cech (niezmiennik)."
+    },
+    "detector_features_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "spacy": {
+      "type": "object",
+      "required": [
+        "version",
+        "model",
+        "model_version"
+      ],
+      "properties": {
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "model": {
+          "type": "string",
+          "pattern": "^[a-z_]+$"
+        },
+        "model_version": {
+          "type": "string",
+          "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+        }
+      }
+    },
+    "xgboost_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "python_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "model_format": {
+      "const": "xgboost-ubj"
+    },
+    "label_meaning": {
+      "type": "object",
+      "required": [
+        "0",
+        "1"
+      ],
+      "properties": {
+        "0": {
+          "const": "human"
+        },
+        "1": {
+          "const": "ai"
+        }
+      }
+    },
+    "decision_threshold": {
+      "$ref": "#/$defs/probability",
+      "description": "Przestarzałe (artefakt v1: etykieta przy p ≥ 0,5). Kontrakt 1.1 używa thresholds."
+    },
+    "hyperparameters": {
+      "type": "object"
+    },
+    "split": {
+      "type": "object",
+      "description": "Podział danych przy treningu (v1: holdout 20 %, stratyfikacja, seed 42)."
+    },
+    "metrics": {
+      "type": "object",
+      "description": "Metryki z treningu, informacyjnie; porównanie modeli daje raport ewaluacji."
+    },
+    "feature_importance": {
+      "type": "object",
+      "description": "Globalna ważność cech wg średniego |SHAP| (ADR-0016): raporty i karta modelu.",
+      "required": [
+        "method",
+        "dataset",
+        "n_samples",
+        "ranking",
+        "mean_abs_shap"
+      ],
+      "properties": {
+        "method": {
+          "const": "mean_abs_shap"
+        },
+        "dataset": {
+          "type": "string",
+          "minLength": 1
+        },
+        "n_samples": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "ranking": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "mean_abs_shap": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "thresholds": {
+      "type": "object",
+      "description": "Progi kategorii na skalibrowanym prawdopodobieństwie p, czyli ai_probability (ADR-0028, pkt 2–4): p ≤ human_max → human_style, p ≥ ai_min → ai_style, inaczej ambiguous. human_max < ai_min (niezmiennik). Usługa oceny przepisuje je do model.thresholds odpowiedzi.",
+      "required": [
+        "human_max",
+        "ai_min",
+        "policy"
+      ],
+      "properties": {
+        "human_max": {
+          "$ref": "#/$defs/probability"
+        },
+        "ai_min": {
+          "$ref": "#/$defs/probability"
+        },
+        "policy": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Opis doboru progów, przepisywany do model.thresholds.policy odpowiedzi (WF-M-01)."
+        }
+      }
+    },
+    "calibration": {
+      "type": "object",
+      "description": "ADR-0028, pkt 1: platt → p = 1 / (1 + exp(a · margines + b)), gdzie margines to surowy wynik boostera (output_margin); none → p = 1 / (1 + exp(−margines)). W trybie okien kalibrujemy średnią marginesów okien ważoną liczbą tokenów.",
+      "required": [
+        "method"
+      ],
+      "properties": {
+        "method": {
+          "enum": [
+            "platt",
+            "none"
+          ]
+        },
+        "a": {
+          "type": "number"
+        },
+        "b": {
+          "type": "number"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "platt"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "a",
+              "b"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "method": {
+                "const": "none"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "a"
+                  ]
+                },
+                {
+                  "required": [
+                    "b"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "ood_min_features": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "m: flaga OOD, gdy co najmniej m cech wypada poza p1–p99 feature_profile.json (WF-C-09, U-09, ADR-0028 pkt 5). Nie większe niż liczba cech (niezmiennik)."
+    },
+    "policy_parameters": {
+      "type": "object",
+      "description": "Parametry reguł doboru (ADR-0028, pkt 6), z job-params etapu TRAIN albo wartości startowe.",
+      "required": [
+        "max_fpr",
+        "max_fnr",
+        "max_ood_flag_rate"
+      ],
+      "properties": {
+        "max_fpr": {
+          "$ref": "#/$defs/rate",
+          "description": "ai_min: odsetek próbek ludzkich z p ≥ ai_min ≤ max_fpr (ADR-0021, pkt 1)."
+        },
+        "max_fnr": {
+          "$ref": "#/$defs/rate",
+          "description": "human_max: odsetek próbek AI z p ≤ human_max ≤ max_fnr."
+        },
+        "max_ood_flag_rate": {
+          "$ref": "#/$defs/rate",
+          "description": "m: odsetek próbek walidacyjnych z flagą OOD ≤ max_ood_flag_rate."
+        }
+      }
+    },
+    "validation": {
+      "type": "object",
+      "description": "Zbiór, na którym wyznaczono kalibrację, progi i m.",
+      "required": [
+        "description",
+        "n",
+        "n_human",
+        "n_ai"
+      ],
+      "properties": {
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Np. „holdout v1, split_bucket < 50 (ADR-0028, pkt 7)” albo „snapshot train-run-42, kubełki 0–9”."
+        },
+        "n": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "n_human": {
+          "$ref": "#/$defs/count"
+        },
+        "n_ai": {
+          "$ref": "#/$defs/count"
+        },
+        "manifest_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "features_sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "validation_metrics": {
+      "type": "object",
+      "description": "Wartości osiągnięte na zbiorze validation przy wyznaczonych progach i m.",
+      "required": [
+        "fpr_at_ai_min",
+        "tpr_at_ai_min",
+        "fnr_at_human_max",
+        "ood_flag_rate"
+      ],
+      "properties": {
+        "roc_auc": {
+          "$ref": "#/$defs/probability"
+        },
+        "fpr_at_ai_min": {
+          "$ref": "#/$defs/probability"
+        },
+        "tpr_at_ai_min": {
+          "$ref": "#/$defs/probability"
+        },
+        "fnr_at_human_max": {
+          "$ref": "#/$defs/probability"
+        },
+        "ambiguous_share": {
+          "$ref": "#/$defs/probability"
+        },
+        "ood_flag_rate": {
+          "$ref": "#/$defs/probability"
+        },
+        "ece": {
+          "$ref": "#/$defs/probability"
+        },
+        "brier": {
+          "$ref": "#/$defs/probability"
+        }
+      }
+    },
+    "data": {
+      "type": "object",
+      "description": "Dane treningowe: manifest snapshotu (pipeline) albo pliki korpusu bazowego (v1, v1.1).",
+      "required": [
+        "n_samples"
+      ],
+      "properties": {
+        "n_samples": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "manifest_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "features_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "data_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "labels_sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "featureSchemaVersion": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]*$",
+      "description": "core.feature_schema.version, np. \"2\"."
+    },
+    "gitCommit": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "modelVersion": {
+      "type": "string",
+      "pattern": "^v[1-9][0-9]*(\\.[1-9][0-9]*)?$",
+      "description": "ml.model_registry.model_version, np. v1.1, v7."
+    },
+    "probability": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "rate": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "exclusiveMaximum": 1
+    },
+    "runId": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "ml.pipeline_run.id"
+    },
+    "schemaVersion": {
+      "type": "string",
+      "pattern": "^1\\.(0|[1-9][0-9]*)$",
+      "description": "Pełna wersja kontraktu 1.x; wersja główna jest w nazwie pliku."
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256, 64 znaki szesnastkowe małymi literami."
+    },
+    "timestamp": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?Z$",
+      "description": "RFC 3339 w UTC (z literą Z)."
+    }
+  }
+}

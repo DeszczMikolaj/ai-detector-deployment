@@ -168,6 +168,52 @@ public class Sample implements Persistable<Long> {
         return rejectionComment;
     }
 
+    /** Opis podany przy przyjęciu próbki (formularz albo import). */
+    public void describe(String domainCode, String sourceRef, String license, String note) {
+        this.domainCode = domainCode;
+        this.sourceRef = sourceRef;
+        this.license = license;
+        this.note = note;
+    }
+
+    /** Szacunek liczby tokenów przy przyjęciu; dokładną liczbę zapisuje etap VALIDATE (U-05). */
+    public void estimateTokens(int estimate) {
+        this.tokenCount = estimate;
+        this.tokenCountExact = Boolean.FALSE;
+    }
+
+    /** Kto dodał próbkę; {@code null} — system (np. przed włączeniem Spring Security, M08). */
+    public void createdBy(Long userId) {
+        this.createdBy = userId;
+    }
+
+    /** {@code pending → validated}; inny stan to błąd programu, bo serwis sprawdza go pod blokadą wiersza. */
+    public void approve(Long reviewer, Instant at) {
+        requirePending();
+        this.status = SampleStatus.VALIDATED;
+        this.reviewedBy = reviewer;
+        this.reviewedAt = at;
+    }
+
+    /** {@code pending → rejected} z powodem (CHECK {@code sample_rejected_has_reason}). */
+    public void reject(RejectionReason reason, String comment, Long reviewer, Instant at) {
+        requirePending();
+        if (reason == null) {
+            throw new IllegalArgumentException("odrzucenie wymaga powodu");
+        }
+        this.status = SampleStatus.REJECTED;
+        this.rejectionReason = reason;
+        this.rejectionComment = comment;
+        this.reviewedBy = reviewer;
+        this.reviewedAt = at;
+    }
+
+    private void requirePending() {
+        if (status != SampleStatus.PENDING) {
+            throw new IllegalStateException("próbka " + id + " nie jest pending, tylko " + status);
+        }
+    }
+
     @Override
     public boolean isNew() {
         return newEntity;
