@@ -7,7 +7,7 @@ import { startApp } from "./app.ts";
 
 export { expect };
 
-export const test = base.extend<{ app: App; cspViolations: string[]; pageErrors: string[]; failedAssets: string[] }>({
+export const test = base.extend<{ app: App; signedIn: boolean; cspViolations: string[]; pageErrors: string[]; failedAssets: string[] }>({
   // The fakes keep their state in memory and scenarios change it, so each test gets its own application.
   // eslint-disable-next-line no-empty-pattern -- Playwright requires a destructured first argument
   app: async ({}, use, testInfo) => {
@@ -17,6 +17,15 @@ export const test = base.extend<{ app: App; cspViolations: string[]; pageErrors:
   },
   baseURL: async ({ app }, use) => {
     await use(app.baseURL);
+  },
+  // Tests start as the administrator, logged in through the real form; test.use({ signedIn: false }) opts out.
+  signedIn: [true, { option: true }],
+  page: async ({ page, app, signedIn }, use) => {
+    if (signedIn) {
+      await signIn(page, app.password);
+      await expect(page).toHaveURL(/\/admin$/);
+    }
+    await use(page);
   },
   // Any Content Security Policy violation reported by the browser fails the test (megaprompt §5).
   cspViolations: [
@@ -53,6 +62,20 @@ export const test = base.extend<{ app: App; cspViolations: string[]; pageErrors:
     { auto: true },
   ],
 });
+
+export async function signIn(page: Page, password: string): Promise<void> {
+  await page.goto("/login");
+  await page.getByLabel("Login").fill("admin");
+  await page.getByLabel("Hasło").fill(password);
+  await page.getByRole("button", { name: "Zaloguj" }).click();
+}
+
+/** POST made outside the page (another administrator's action) with the CSRF token of the current page. */
+export async function postFromElsewhere(page: Page, path: string): Promise<number> {
+  const token = (await page.locator('meta[name="_csrf"]').getAttribute("content")) ?? "";
+  const response = await page.request.post(path, { headers: { "X-CSRF-TOKEN": token } });
+  return response.status();
+}
 
 /** WCAG 2.2 AA rules of axe-core on the current DOM; call it again after an htmx swap. */
 export async function expectAccessible(page: Page, state: string): Promise<void> {

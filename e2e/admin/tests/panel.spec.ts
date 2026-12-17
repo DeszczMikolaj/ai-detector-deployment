@@ -1,10 +1,11 @@
 // Panel-wide checks: overview polling, audit filter, accessibility of every page and the 404 page.
-import { challengerReady, expect, expectAccessible, responseTo, test } from "../src/fixtures.ts";
+import { challengerReady, expect, expectAccessible, postFromElsewhere, responseTo, test } from "../src/fixtures.ts";
 
 const PAGES = [
   ["/login", "login"],
   ["/login?error", "login after a failure"],
   ["/login?expired", "login after the session expired"],
+  ["/login?locked", "login while locked"],
   ["/admin", "overview"],
   ["/admin/models", "model list"],
   ["/admin/models/v1", "model without a report"],
@@ -50,7 +51,7 @@ test("the overview polls every 10 s: 204 without changes, 200 after a change, fo
   const fragment = "/admin/fragments/overview-status";
   const unchanged = await page.waitForResponse((r) => r.url().includes(fragment), { timeout: 15_000 });
   expect(unchanged.status()).toBe(204);
-  await page.request.post("/admin/samples/8/approve");
+  expect(await postFromElsewhere(page, "/admin/samples/8/approve")).toBe(200);
   const changed = await page.waitForResponse((r) => r.url().includes(fragment), { timeout: 15_000 });
   expect(changed.status()).toBe(200);
   await expect(page.locator("#overview-status")).toContainText("Czeka na decyzję: 1");

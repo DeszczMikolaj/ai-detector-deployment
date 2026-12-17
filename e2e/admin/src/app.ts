@@ -11,6 +11,8 @@ const STARTUP_TIMEOUT_MS = 60_000;
 
 export interface App {
   readonly baseURL: string;
+  /** Random password of the demo account admin, printed at startup (security.DemoLogin). */
+  readonly password: string;
   /** Everything the application has printed so far (JSON lines in the production ECS format). */
   log(): string;
   stop(): Promise<void>;
@@ -76,12 +78,15 @@ export async function startApp(logFile: string): Promise<App> {
   try {
     for (;;) {
       const port = /Tomcat started on port (\d+)/.exec(output)?.[1];
-      if (port !== undefined) {
-        const baseURL = `http://127.0.0.1:${port}`;
+      const password = /konto admin z hasłem ([\w-]+)/.exec(output)?.[1];
+      if (port !== undefined && password !== undefined) {
+        // localhost, not 127.0.0.1: the session cookie is Secure and clients accept it over http only there.
+        const baseURL = `http://localhost:${port}`;
         const health = await fetch(`${baseURL}/actuator/health/readiness`).catch(() => undefined);
         if (health?.ok) {
           return {
             baseURL,
+            password,
             log: () => output,
             stop: async () => {
               await stop(child);

@@ -1,5 +1,5 @@
 // Samples: add, duplicate, decisions, bulk actions and the JSON Lines import.
-import { expect, expectAccessible, responseTo, test } from "../src/fixtures.ts";
+import { expect, expectAccessible, postFromElsewhere, responseTo, test } from "../src/fixtures.ts";
 
 const TEXT = "Wczoraj po południu sąsiadka przyniosła słoik powideł i opowiedziała, jak dawniej wyglądał targ.";
 
@@ -61,8 +61,7 @@ test("rejecting from the drawer needs a comment for the last reason", async ({ p
 test("a bulk action reports skipped samples", async ({ page }) => {
   await page.goto("/admin/samples?status=PENDING");
   // Sample 9 is decided elsewhere while this list is open.
-  const other = await page.request.post("/admin/samples/9/approve");
-  expect(other.ok()).toBe(true);
+  expect(await postFromElsewhere(page, "/admin/samples/9/approve")).toBe(200);
   await page.getByRole("checkbox", { name: "Zaznacz próbkę #8" }).check();
   await page.getByRole("checkbox", { name: "Zaznacz próbkę #9" }).check();
   await page.getByRole("button", { name: "Wykonaj" }).click();
@@ -110,6 +109,18 @@ test("a file over 5 MB answers 413 on the import page", async ({ page }) => {
 
 test.describe("without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
+
+  test("a file over 5 MB answers with a page of the panel, although the CSRF filter rejects it first", async ({ page }) => {
+    await page.goto("/admin/samples/import");
+    await page.getByLabel("Plik JSON Lines (.jsonl)").setInputFiles({
+      name: "duzy.jsonl",
+      mimeType: "application/x-ndjson",
+      buffer: Buffer.alloc(5 * 1024 * 1024 + 1, "x"),
+    });
+    const refused = await responseTo(page, "/admin/samples/import", () => page.getByRole("button", { name: "Importuj" }).click());
+    expect(refused.status()).toBe(413);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Za duże żądanie.");
+  });
 
   test("add, duplicate, decision and import work as plain forms", async ({ page }) => {
     await page.goto("/admin/samples/new");
