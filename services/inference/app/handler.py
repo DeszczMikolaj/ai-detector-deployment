@@ -16,6 +16,8 @@ Zasady (AGENTS.md, ADR-0004, ADR-0006):
 import json
 import os
 import time
+
+import numpy as np
 import uuid
 from pathlib import Path
 
@@ -29,6 +31,12 @@ from detector_features import (  # noqa: E402 — importy mierzone
     parse_doc,
 )
 from detector_features.text import sha256_hex  # noqa: E402
+from detector_features.windows import (  # noqa: E402
+    WHOLE_MODE_MAX_TOKENS,
+    parse_windows,
+    plan_windows,
+    sentence_token_counts,
+)
 
 from app import artifact, checks  # noqa: E402
 
@@ -155,8 +163,16 @@ def handler(event, context):
     text_sha256 = sha256_hex(text)  # tekst już znormalizowany → text_sha256 z ADR-0026
     started = time.perf_counter()
     try:
-        doc = parse_doc(NLP(text))  # jedna pełna analiza spaCy: cechy i liczba zdań
-        prediction = MODEL.predict(features_from_parsed(doc))
+        doc = NLP(text)  # jedyna pełna analiza spaCy w żądaniu; okna to wycinki tej analizy
+        sentence_tokens = sentence_token_counts(doc)
+        if token_count <= WHOLE_MODE_MAX_TOKENS:
+            mode, window_count = "whole", 1
+            prediction = MODEL.predict(features_from_parsed(parse_doc(doc)))
+        else:  # WF-C-05, U-30: okna ok. 300 tokenów z krokiem ok. 150, na granicach zdań
+            windows = plan_windows(sentence_tokens)
+            mode, window_count = "windows", len(windows)
+            features = np.vstack([features_from_parsed(parsed) for parsed in parse_windows(doc, windows)])
+            prediction = MODEL.predict_windows(features, [w.token_count for w in windows])
     except Exception as exc:  # noqa: BLE001 — log bez treści tekstu, klient dostaje 500
         print(json.dumps({
             "event": "error",
@@ -168,8 +184,8 @@ def handler(event, context):
         return _problem("INTERNAL", request_id)
     processing_ms = round((time.perf_counter() - started) * 1000, 1)
 
-    result = _evaluation(prediction, request_id, token_count=token_count, char_count=len(text),
-                         sentence_count=max(1, len(doc.sent_lengths)))
+    result = _evaluation(prediction, request_id, mode=mode, token_count=token_count, char_count=len(text),
+                         sentence_count=max(1, len(sentence_tokens)))
     result["timing"] = {
         "processing_ms": processing_ms,
         "cold_start": cold_start,
@@ -184,6 +200,7 @@ def handler(event, context):
         "chars": document["char_count"],
         "token_count": token_count,
         "mode": document["mode"],
+        "window_count": window_count,
         "logit": document["logit"],
         "ai_probability": document["ai_probability"],
         "category": document["category"],
@@ -203,8 +220,8 @@ def handler(event, context):
     return _response(200, result)
 
 
-def _evaluation(prediction, request_id: str, *, token_count: int, char_count: int, sentence_count: int) -> dict:
-    """Odpowiedź 200 kontraktu 1.1 (bez `timing`). Tryb windows (> 800 tokenów) dochodzi w #43."""
+def _evaluation(prediction, request_id: str, *, mode: str, token_count: int, char_count: int, sentence_count: int) -> dict:
+    """Odpowiedź 200 kontraktu 1.1 (bez `timing`)."""
     logit = round(prediction.logit, DECIMALS)
     probability = round(prediction.ai_probability, DECIMALS)
     base_value = round(prediction.base_value, DECIMALS)
@@ -219,7 +236,7 @@ def _evaluation(prediction, request_id: str, *, token_count: int, char_count: in
         "request_id": request_id,
         "model": MODEL_INFO,
         "document": {
-            "mode": "whole",
+            "mode": mode,
             "token_count": token_count,
             "char_count": char_count,
             "sentence_count": sentence_count,

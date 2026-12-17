@@ -24,13 +24,15 @@ from urllib.parse import urlparse
 import numpy as np
 import xgboost as xgb
 
-from detector_features import FEATURE_NAMES, FEATURE_SCHEMA_VERSION
+from detector_features import FEATURE_NAMES, FEATURE_SCHEMA_VERSION, LENGTH_FEATURES
 
 CHECKSUMS_FILE = "checksums.json"
 ARTIFACT_FILES = ("model.ubj", "feature_profile.json", "metadata.json")
 
 # Flaga OOD (WF-C-09, U-09, ADR-0028 pkt 5): co najmniej m cech poza p1–p99 profilu treningu; m z metadata.json.
 OOD_LOW, OOD_HIGH = "p1", "p99"
+# W trybie okien cechy długości nie liczą się do reguły (okna mają z definicji ok. 300 tokenów, U-31).
+LENGTH_FEATURE_MASK = np.array([name in LENGTH_FEATURES for name in FEATURE_NAMES])
 
 # Artefakt v1 (sprzed ADR-0028) nie ma kalibracji, progów ani m. Usługa oceny obsługuje go jako model bez kalibracji
 # (U-19: UI pisze „wynik modelu”): p = sigmoid(margines), czyli to samo, co dawał jeden próg 0,5. Kontrakt wymaga
@@ -270,10 +272,9 @@ class ModelArtifact:
     high: np.ndarray
     shap_method: str
 
-    def contributions(self, x: np.ndarray) -> np.ndarray:
-        """SHAP dla jednej próbki: 38 wartości + bias (ostatni element). Suma = margines wyniku."""
-        dmatrix = xgb.DMatrix(x.reshape(1, -1))
-        return self.booster.predict(dmatrix, pred_contribs=True, approx_contribs=self.shap_method == "approx")[0]
+    def contributions(self, X: np.ndarray) -> np.ndarray:
+        """SHAP dla wierszy X: (n, 38 + 1) — wkłady cech i bias w ostatniej kolumnie. Suma wiersza = margines."""
+        return self.booster.predict(xgb.DMatrix(X), pred_contribs=True, approx_contribs=self.shap_method == "approx")
 
     def percentile(self, i: int, value: float) -> int:
         """Percentyl wartości cechy i: interpolacja liniowa między percentylami profilu; poza p1–p99 → 0 albo 100."""
@@ -285,34 +286,65 @@ class ModelArtifact:
         return int(round(float(np.interp(value, points, self.profile_levels))))
 
     def predict(self, features: np.ndarray) -> Prediction:
+        """Tryb whole: jeden wektor cech; OOD = co najmniej m cech poza p1–p99 (lista: wszystkie takie cechy)."""
         x = np.asarray(features, dtype=np.float64).reshape(1, -1)
-        margin = float(self.booster.inplace_predict(x, predict_type="margin")[0])
+        outside = np.flatnonzero((x[0] < self.low) | (x[0] > self.high))
+        ood = tuple(OodFeature(FEATURE_NAMES[i], float(x[0, i]), float(self.low[i]), float(self.high[i])) for i in outside)
+        return self._predict(x, np.ones(1), bool(len(outside) >= self.ood_min_features), ood)
+
+    def predict_windows(self, features: np.ndarray, token_counts) -> Prediction:
+        """Tryb windows (etap IV 6.2, WF-C-09, U-31): macierz cech okien, wagi = liczby tokenów okien.
+
+        Logit dokumentu = średnia ważona marginesów okien; SHAP uśredniany tak samo, więc I7 nadal zachodzi.
+        Okno spełnia regułę OOD, gdy ma co najmniej m cech poza p1–p99 bez cech długości; flaga dokumentu, gdy spełnia
+        ją co najmniej połowa okien. Lista: cechy poza zakresem z tych okien, każda z najbardziej skrajną wartością.
+        """
+        X = np.asarray(features, dtype=np.float64)
+        weights = np.asarray(token_counts, dtype=np.float64)
+        if X.ndim != 2 or X.shape[0] != len(weights) or X.shape[0] == 0 or np.any(weights <= 0):
+            raise ValueError("predict_windows: macierz (okna × cechy) i dodatnie wagi dla każdego okna")
+
+        outside = ((X < self.low) | (X > self.high)) & ~LENGTH_FEATURE_MASK
+        rule = outside.sum(axis=1) >= self.ood_min_features
+        flag = 2 * int(rule.sum()) >= len(X)
+        ood: tuple[OodFeature, ...] = ()
+        if flag:
+            distance = np.maximum(self.low - X, X - self.high)  # > 0 tylko poza zakresem
+            chosen = []
+            for i in np.flatnonzero(outside[rule].any(axis=0)):
+                rows = np.flatnonzero(rule & outside[:, i])
+                row = rows[np.argmax(distance[rows, i])]
+                chosen.append(OodFeature(FEATURE_NAMES[i], float(X[row, i]), float(self.low[i]), float(self.high[i])))
+            ood = tuple(chosen)
+        return self._predict(X, weights, flag, ood)
+
+    def _predict(self, X: np.ndarray, weights: np.ndarray, flag: bool, ood: tuple[OodFeature, ...]) -> Prediction:
+        w = weights / weights.sum()
+        margins = self.booster.inplace_predict(X, predict_type="margin").astype(np.float64).reshape(-1)
+        margin = float(w @ margins)
         probability = self.calibration.probability(margin)
 
-        outside = np.flatnonzero((x[0] < self.low) | (x[0] > self.high))
-
         started = time.perf_counter()
-        contribs = self.contributions(x)
+        contribs = self.contributions(X).astype(np.float64)  # jedno wywołanie dla wszystkich okien
         shap_ms = (time.perf_counter() - started) * 1000
-        shap_values, base_value = contribs[:-1].astype(np.float64), float(contribs[-1])
+        shap_values = w @ contribs[:, :-1]
+        base_value = float(w @ contribs[:, -1])  # bias jest ten sam dla każdego wiersza
+        values = w @ X
         top = np.argsort(-np.abs(shap_values), kind="stable")[:EXPLAIN_TOP_K]
+
+        def percentile(i: int) -> int:
+            # Pokazywany percentyl: średnia ważona percentyli okien (w trybie whole — percentyl jedynego wiersza).
+            return int(round(float(w @ np.array([self.percentile(i, float(row[i])) for row in X]))))
 
         return Prediction(
             logit=margin,
             ai_probability=probability,
             category=self.thresholds.category(probability),
-            out_of_distribution=bool(len(outside) >= self.ood_min_features),
-            ood_features=tuple(
-                OodFeature(FEATURE_NAMES[i], float(x[0, i]), float(self.low[i]), float(self.high[i])) for i in outside
-            ),
+            out_of_distribution=flag,
+            ood_features=ood,
             base_value=base_value,
             top_contributions=tuple(
-                Contribution(
-                    name=FEATURE_NAMES[i],
-                    value=float(x[0, i]),
-                    shap=float(shap_values[i]),
-                    percentile=self.percentile(i, float(x[0, i])),
-                )
+                Contribution(name=FEATURE_NAMES[i], value=float(values[i]), shap=float(shap_values[i]), percentile=percentile(i))
                 for i in top
             ),
             rest_shap_sum=float(np.delete(shap_values, top).sum()),
