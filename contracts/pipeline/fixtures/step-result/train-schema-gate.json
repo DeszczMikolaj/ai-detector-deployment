@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0",
+  "run_id": 42,
+  "step_attempt": 1,
+  "image_digest": "sha256:aa962c5f0870a5523b57b99c31cb977cc3fe93bf9287d186b0dcb6989c9c9906",
+  "git_commit": "16e6ed9bd24ddf1ab9071aac6de2a4b7dbfdbe90",
+  "step": "TRAIN",
+  "chunk_index": 0,
+  "aws_job_id": "b1f0c7e2-5555-4c8e-9a1e-000000000005",
+  "started_at": "2026-12-10T10:12:00Z",
+  "finished_at": "2026-12-10T10:12:09Z",
+  "counts": {
+    "total": 0,
+    "ok": 0,
+    "failed": 0
+  },
+  "failure": {
+    "code": "SCHEMA_GATE",
+    "detail": "kolumna 17: oczekiwano Entropy, jest TTR"
+  }
+}

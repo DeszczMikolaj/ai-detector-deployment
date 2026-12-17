@@ -1,14 +1,7 @@
+@import detector.admin.web.ui.LayoutContext
+@param LayoutContext layout
 @param String applicationName
-<!DOCTYPE html>
-<html lang="pl">
-<head>
-    <meta charset="utf-8">
-    <title>${applicationName}</title>
-</head>
-<body>
-<main>
-    <h1>${applicationName}</h1>
-    <p>Szkielet panelu administratora działa. Widoki powstają w zadaniach P05–P10.</p>
-</main>
-</body>
-</html>
+@template.layout.page(layout = layout, title = layout.t("status.title"), content = @`
+<h1 class="page-title">${applicationName}</h1>
+<p class="text-help">${layout.t("status.lead")}</p>
+`)
