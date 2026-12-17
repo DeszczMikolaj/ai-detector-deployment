@@ -29,12 +29,12 @@ public final class Formats {
     }
 
     public static String decimal(Double value, int digits) {
-        return value == null ? MISSING : String.format(POLISH, "%." + digits + "f", value);
+        return value == null || value.isNaN() ? MISSING : String.format(POLISH, "%." + digits + "f", value);
     }
 
     /** Różnica ze znakiem: plus albo minus typograficzny (U+2212), np. {@code +0,012}; zero bez znaku. */
     public static String signed(Double value, int digits) {
-        if (value == null) {
+        if (value == null || value.isNaN()) {
             return MISSING;
         }
         String plain = String.format(POLISH, "%." + digits + "f", Math.abs(value));
