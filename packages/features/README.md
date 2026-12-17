@@ -19,6 +19,10 @@ vec = extract("Jakiś tekst.", nlp)       # np.ndarray (38,), kolejność = FEAT
 X = extract_many(lista_tekstów, nlp)     # np.ndarray (n, 38)
 ```
 
+- `count_tokens(text, nlp)` — liczba tokenów samym tokenizatorem (bez pełnej analizy), ta sama co w `parse_doc`; jedyna funkcja liczenia tokenów (WF-C-02: usługa oceny, VALIDATE).
+- `detector_features.windows` — tryb okien dla tekstów > 800 tokenów (WF-C-05, U-30): `sentence_token_counts`, `plan_windows` (ok. 300 tokenów, krok ok. 150, granice zdań) i `parse_windows` (cechy okien z jednej analizy spaCy). Szczegóły: `services/inference/README.md`.
+- `LENGTH_FEATURES` — cechy długości tekstu, pomijane w regule OOD trybu okien (U-31).
+
 ## Kontrakt cech (schemat v2)
 | Grupa | Cechy | Plik |
 |---|---|---|
