@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0",
+  "schema_version": "1.1",
   "run_id": 42,
   "step_attempt": 1,
   "image_digest": "sha256:aa962c5f0870a5523b57b99c31cb977cc3fe93bf9287d186b0dcb6989c9c9906",
@@ -27,11 +27,13 @@
       "checksums.json": "a3b56528184ac40eeb540ec6137d94ddcce5ba97130dcc6162914bd2da2f69f7"
     },
     "ai_min": 0.612,
+    "human_max": 0.35,
     "calibration": {
       "method": "platt",
       "a": -4.21,
       "b": 2.07
     },
+    "ood_min_features": 3,
     "data": {
       "manifest_sha256": "6bffee6e60ee438af2f7d023d7fa5155cf31c5a8068de222aecde9a6363a0376",
       "features_sha256": "06c3f5df335774f25c79c9d2d5de6fc3d7f4e70e9d076869f791147c9a0c99d1"

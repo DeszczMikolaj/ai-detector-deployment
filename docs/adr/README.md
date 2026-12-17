@@ -10,7 +10,7 @@ Format: decyzja → uzasadnienie → konsekwencje / trade-offy. Przyjętych ADR 
 | [0004](0004-inference-lambda.md) | Inference — Lambda (container image) za API Gateway | przyjęta („model w obrazie” zastąpiony przez 0012) |
 | [0005](0005-admin-ec2-compose.md) | Panel admina — EC2 + Docker Compose | przyjęta (wybór FastAPI zastąpiony przez 0011; typ i tryb instancji — przez 0024) |
 | [0006](0006-logowanie-sqs.md) | Logowanie zapytań przez SQS, bez surowego tekstu | przyjęta |
-| [0007](0007-drift-ood.md) | Monitoring driftu i flaga OOD | przyjęta |
+| [0007](0007-drift-ood.md) | Monitoring driftu i flaga OOD | przyjęta (reguła flagi OOD per zapytanie zastąpiona przez 0028) |
 | [0008](0008-konto-koszty-aws.md) | Konto, region (`eu-north-1`) i koszty AWS | przyjęta |
 | [0009](0009-monorepo-repo-prywatne.md) | Monorepo na prywatnym koncie GitHub | przyjęta |
 | [0010](0010-workery-cpu-spot.md) | Workery pipeline'u — CPU na Spot, GPU opcjonalne, On-Demand jako tryb awaryjny | przyjęta |
@@ -23,14 +23,15 @@ Format: decyzja → uzasadnienie → konsekwencje / trade-offy. Przyjętych ADR 
 | [0017](0017-ci-dostep-do-aws-przez-oidc.md) | GitHub Actions: dostęp do AWS przez OIDC, bez stałych kluczy | przyjęta |
 | [0018](0018-trigger-douczania-reczny.md) | Trigger douczania — ręcznie, od progu N nowych próbek | przyjęta |
 | [0019](0019-pula-treningowa.md) | Pula treningowa — limit, kwoty warstw i deterministyczna selekcja | przyjęta (pkt 7: klucz rozstrzygania remisów zastąpiony przez 0026) |
-| [0020](0020-zamrozony-zbior-testowy.md) | Zamrożony zbiór testowy — wersjonowany, z rezerwą z nowych próbek | przyjęta (pkt 1: klucz hasha grupy zastąpiony przez 0026) |
-| [0021](0021-protokol-ewaluacji-i-promocji.md) | Protokół ewaluacji i reguła promocji | przyjęta |
+| [0020](0020-zamrozony-zbior-testowy.md) | Zamrożony zbiór testowy — wersjonowany, z rezerwą z nowych próbek | przyjęta (pkt 1: klucz hasha grupy zastąpiony przez 0026; pkt 2: reguła podziału holdoutu v1 w 0028) |
+| [0021](0021-protokol-ewaluacji-i-promocji.md) | Protokół ewaluacji i reguła promocji | przyjęta (uzupełniona przez 0028: `human_max`, wzór Platta, `m` reguły OOD) |
 | [0022](0022-renderowanie-hybrydowe-paneli.md) | Renderowanie hybrydowe — panel klienta w Cloudflare Workers, panel administratora jako SSR w admin-api | przyjęta |
 | [0023](0023-procedura-wydania-uslugi-oceny.md) | Jedna procedura wydania usługi oceny (CI i admin-api); Terraform nie publikuje wersji Lambdy | przyjęta (częściowo zastępuje konsekwencję 0012; pkt 5 „dwie implementacje” zastąpiony przez 0025) |
 | [0024](0024-ec2-panelu-na-zadanie.md) | EC2 panelu administratora (t3.medium) uruchamiane na żądanie | przyjęta (częściowo zastępuje 0005: typ i tryb instancji; pkt 2 i 5 — po przyjęciu 0027) |
 | [0025](0025-procedura-wydania-jedna-implementacja.md) | Procedura wydania usługi oceny — jedna implementacja w admin-api | przyjęta (częściowo zastępuje 0023: pkt 5) |
 | [0026](0026-klucz-podzialu-grupowego.md) | Klucz podziału grupowego — hash treści próbki ludzkiej zamiast identyfikatora z bazy | przyjęta (częściowo zastępuje 0020: pkt 1 i 0019: pkt 7) |
 | [0027](0027-hosting-cloudflare-workers-free.md) | Hosting paneli na darmowym planie Cloudflare Workers (`workers.dev`); wejście do panelu administratora przez Workers VPC i Cloudflare Tunnel | proponowana (częściowo zastępuje 0022: hosty i wejście; 0024: pkt 2 i 5) |
+| [0028](0028-progi-kategorii-kalibracja-i-regula-ood.md) | Progi kategorii, kalibracja Platta i reguła OOD wyznaczane na zbiorze walidacyjnym | przyjęta (częściowo zastępuje 0007: reguła flagi OOD) |
 
 Lustro do przeglądania: Confluence, przestrzeń TAI-DETEKTOR → Architektura → Decyzje architektoniczne (ADR). **Źródłem prawdy jest to repozytorium.**
 
