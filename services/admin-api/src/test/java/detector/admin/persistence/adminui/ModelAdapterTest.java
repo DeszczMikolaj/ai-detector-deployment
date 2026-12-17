@@ -11,6 +11,7 @@ import detector.admin.application.view.ModelStatus;
 import detector.admin.application.view.PromotionKind;
 import detector.admin.application.view.PromotionStatus;
 import detector.admin.application.view.SliceType;
+import detector.admin.security.AdminUserDetailsService;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.UUID;
@@ -19,6 +20,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,6 +41,9 @@ class ModelAdapterTest {
 
     @Autowired
     ApplicationEvents events;
+
+    @Autowired
+    AdminUserDetailsService users;
 
     @Test
     void registerIsNewestFirstWithChampionPeriodsAndMetrics() {
@@ -122,6 +128,28 @@ class ModelAdapterTest {
                   AND details ->> 'promotion_id' = ?""", Integer.class, String.valueOf(id))).isEqualTo(1);
         assertThat(adapter.detail("v3").promotable()).as("procedura w toku").isFalse();
         assertThat(seed.v3).isPositive();
+    }
+
+    @Test
+    void promotionAndAuditNameTheSignedInAdministrator() {
+        new ModelSeed(jdbc, true);
+        Long userId = jdbc.queryForObject("""
+                INSERT INTO core.app_user (username, password_hash, password_changed_at)
+                VALUES ('p09-admin', 'example-hash', now()) RETURNING id""", Long.class);
+        var admin = users.loadUserByUsername("p09-admin");
+        SecurityContextHolder.getContext().setAuthentication(
+                UsernamePasswordAuthenticationToken.authenticated(admin, null, admin.getAuthorities()));
+        try {
+            long id = adapter.promote("v3", "v2", "v3", UUID.randomUUID());
+
+            assertThat(jdbc.queryForObject("SELECT actor_user_id FROM ml.model_promotion WHERE id = ?", Long.class, id))
+                    .isEqualTo(userId);
+            assertThat(jdbc.queryForObject("""
+                    SELECT actor_user_id FROM core.audit_log WHERE action = 'MODEL_PROMOTION_STARTED'
+                      AND details ->> 'promotion_id' = ?""", Long.class, String.valueOf(id))).isEqualTo(userId);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 
     @Test

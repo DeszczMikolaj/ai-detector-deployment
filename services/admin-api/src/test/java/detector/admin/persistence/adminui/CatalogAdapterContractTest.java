@@ -27,7 +27,7 @@ class CatalogAdapterContractTest extends CatalogPortContractTest {
     @Autowired
     PlatformTransactionManager transactions;
 
-    private RollbackAfterTest tx;
+    private RollbackAfterEach tx;
 
     private short generator(String family, String version, boolean active) {
         return jdbc.queryForObject("""
@@ -41,7 +41,7 @@ class CatalogAdapterContractTest extends CatalogPortContractTest {
     @Override
     protected CatalogPort newPort() {
         if (tx == null) {
-            tx = new RollbackAfterTest(transactions);
+            tx = new RollbackAfterEach(transactions);
         }
         tx.begin();
         generator("pllum", "8b-instruct", false);

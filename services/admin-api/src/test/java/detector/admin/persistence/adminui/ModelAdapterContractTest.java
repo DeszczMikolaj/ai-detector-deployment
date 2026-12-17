@@ -12,7 +12,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 
 /**
  * Kontrakt {@link ModelPort} z P03 na realizacji z bazą (P09); dane z {@link ModelSeed} w transakcji wycofywanej po
- * każdym teście ({@link RollbackAfterTest}).
+ * każdym teście ({@link RollbackAfterEach}).
  */
 @SpringBootTest
 @Import(PostgresContainerConfiguration.class)
@@ -27,11 +27,11 @@ class ModelAdapterContractTest extends ModelPortContractTest {
     @Autowired
     PlatformTransactionManager transactions;
 
-    private RollbackAfterTest tx;
+    private RollbackAfterEach tx;
 
     @Override
     protected ModelPort newPort() {
-        tx = new RollbackAfterTest(transactions);
+        tx = new RollbackAfterEach(transactions);
         tx.begin();
         new ModelSeed(jdbc, true);
         return adapter;

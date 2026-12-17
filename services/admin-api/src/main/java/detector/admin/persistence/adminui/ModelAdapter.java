@@ -1,5 +1,6 @@
 package detector.admin.persistence.adminui;
 
+import detector.admin.application.audit.CurrentActor;
 import detector.admin.application.model.PromotionRequested;
 import detector.admin.application.port.ConflictException;
 import detector.admin.application.port.ModelPort;
@@ -84,10 +85,15 @@ public class ModelAdapter implements ModelPort {
 
     private final NamedParameterJdbcTemplate jdbc;
     private final ApplicationEventPublisher events;
+    private final AuditWriter audit;
+    private final CurrentActor actor;
 
-    public ModelAdapter(NamedParameterJdbcTemplate jdbc, ApplicationEventPublisher events) {
+    public ModelAdapter(NamedParameterJdbcTemplate jdbc, ApplicationEventPublisher events, AuditWriter audit,
+                        CurrentActor actor) {
         this.jdbc = jdbc;
         this.events = events;
+        this.audit = audit;
+        this.actor = actor;
     }
 
     // ---------- odczyt ----------
@@ -186,7 +192,7 @@ public class ModelAdapter implements ModelPort {
         jdbc.update("""
                 UPDATE ml.model_registry SET status = 'rejected', rejected_at = now(), rejected_reason = :reason
                 WHERE id = :id AND status = 'challenger'""", Map.of("id", model.id(), "reason", text));
-        audit("MODEL_REJECTED", version, Map.of("reason_chars", text.length()));
+        audit.write(AuditWriter.MODEL_REJECTED, "model", version, Map.of("reason_chars", text.length()));
     }
 
     private long start(PromotionKind kind, Registered from, Registered to, UUID key) {
@@ -195,18 +201,21 @@ public class ModelAdapter implements ModelPort {
                 .addValue("from", from == null ? null : from.id())
                 .addValue("to", to.id())
                 .addValue("run", kind == PromotionKind.PROMOTE ? to.runId() : null)
-                .addValue("key", key);
+                .addValue("key", key)
+                .addValue("actor", actor.userId().orElse(null));
         long id;
         try {
             id = jdbc.queryForObject("""
-                    INSERT INTO ml.model_promotion (kind, from_model_id, to_model_id, run_id, idempotency_key)
-                    VALUES (:kind, :from, :to, :run, :key) RETURNING id""", params, Long.class);
+                    INSERT INTO ml.model_promotion (kind, from_model_id, to_model_id, run_id, idempotency_key,
+                                                    actor_user_id)
+                    VALUES (:kind, :from, :to, :run, :key, :actor) RETURNING id""", params, Long.class);
         } catch (DataIntegrityViolationException e) {
             // Wyścig z inną procedurą (model_promotion_one_running) albo z tym samym kluczem — stan się zmienił.
             throw new ConflictException(ConflictException.INVALID_STATE, "Trwa inna procedura wydania");
         }
         String fromVersion = from == null ? null : from.row().version();
-        audit(kind == PromotionKind.PROMOTE ? "MODEL_PROMOTION_STARTED" : "MODEL_ROLLBACK_STARTED", to.row().version(),
+        audit.write(kind == PromotionKind.PROMOTE ? AuditWriter.MODEL_PROMOTION_STARTED
+                        : AuditWriter.MODEL_ROLLBACK_STARTED, "model", to.row().version(),
                 fromVersion == null ? Map.of("promotion_id", id) : Map.of("promotion_id", id, "from", fromVersion));
         events.publishEvent(new PromotionRequested(id, kind, fromVersion, to.row().version()));
         return id;
@@ -228,13 +237,6 @@ public class ModelAdapter implements ModelPort {
             }
             return rs.getLong("id");
         }).stream().findFirst();
-    }
-
-    private void audit(String action, String version, Map<String, Object> details) {
-        jdbc.update("""
-                INSERT INTO core.audit_log (actor_user_id, action, target_type, target_id, details)
-                VALUES (NULL, :action, 'model', :target, CAST(:details AS jsonb))""",
-                Map.of("action", action, "target", version, "details", JSON.writeValueAsString(details)));
     }
 
     // ---------- pomocnicze odczyty ----------
