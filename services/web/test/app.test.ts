@@ -4,7 +4,7 @@ import { findCspViolations } from "../../../packages/design-system/scripts/lib/c
 import { createApp } from "../src/app.tsx";
 import { assets } from "../src/generated/asset-manifest.ts";
 import { MAX_BODY_BYTES } from "../src/middleware/body-limit.ts";
-import { SECURITY_HEADERS } from "../src/security-policy.ts";
+import { SECURITY_HEADERS } from "@tai-detektor/worker-shared/security-policy";
 
 const UUID_V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const CONFIGURED = {

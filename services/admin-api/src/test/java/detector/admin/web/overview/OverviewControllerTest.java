@@ -8,25 +8,20 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import detector.admin.application.view.AlertItem;
 import detector.admin.application.view.Severity;
+import detector.admin.web.PanelWebTest;
 import detector.admin.web.StubOverviewPort;
-import detector.admin.web.ui.Texts;
-import gg.jte.springframework.boot.autoconfigure.JteAutoConfiguration;
-import gg.jte.springframework.boot.autoconfigure.ServletJteAutoConfiguration;
 import java.util.List;
 import org.jsoup.Jsoup;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
-import org.springframework.boot.autoconfigure.context.MessageSourceAutoConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 
 /** Przegląd: strona, fragment z wersją stanu (204/200), przekierowanie bez htmx, formaty polskie. */
 @WebMvcTest
-@Import({Texts.class, StubOverviewPort.class})
-@ImportAutoConfiguration({JteAutoConfiguration.class, ServletJteAutoConfiguration.class,
-        MessageSourceAutoConfiguration.class})
+@PanelWebTest
+@Import(StubOverviewPort.class)
 class OverviewControllerTest {
 
     @Autowired

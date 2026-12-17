@@ -1,0 +1,43 @@
+// Worker `admin`: thin gateway in front of admin-api (ADR-0027). No domain logic:
+// login rate limit, gateway secret, proxy over Workers VPC + Cloudflare Tunnel, and its
+// own 503 page while the EC2 instance is stopped to save budget.
+//
+// Secrets (never in this file; set by a human per docs/runbooks/cloudflare.md):
+//   GATEWAY_VERIFY_SECRET  value of X-Gateway-Verify checked by admin-api (M08)
+//   ACCESS_AUD, ACCESS_TEAM_DOMAIN  optional Cloudflare Access JWT check, both or none
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "admin",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-08",
+  "workers_dev": true,
+  // Preview URLs would expose the admin panel under extra hostnames.
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    // Everything except /_gateway/assets/* reaches the Worker and is proxied.
+    "run_worker_first": false
+  },
+  "vpc_services": [
+    {
+      "binding": "ADMIN_API",
+      // PLACEHOLDER: the Workers VPC service id of the tunnel to admin-api is created
+      // in M06 (M. Deszcz). CI skips deployment until a real id replaces this value.
+      "service_id": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+  "ratelimits": [
+    {
+      "name": "LOGIN_LIMITER",
+      // Unique per account; the client panel's EVAL_LIMITER uses 1001.
+      "namespace_id": "1002",
+      "simple": { "limit": 5, "period": 60 }
+    }
+  ],
+  "vars": {
+    // Workflow that starts the admin EC2 instance (created in M06).
+    "START_URL": "https://github.com/DeszczMikolaj/ai-detector-deployment/actions/workflows/admin-start.yml"
+  }
+}

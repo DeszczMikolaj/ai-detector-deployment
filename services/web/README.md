@@ -17,18 +17,18 @@ Kod używa wyłącznie adresów względnych. Przejście na własną domenę nie 
 | inne | 404 z `request_id` |
 
 Każda odpowiedź Workera ma:
-- nagłówki bezpieczeństwa z `src/security-policy.ts` (CSP bez `unsafe-inline`, `nosniff`, `Referrer-Policy: no-referrer`, `frame-ancestors 'none'`, …);
+- nagłówki bezpieczeństwa z `packages/worker-shared/src/security-policy.ts` (wspólne z bramą panelu administratora) (CSP bez `unsafe-inline`, `nosniff`, `Referrer-Policy: no-referrer`, `frame-ancestors 'none'`, …);
 - `Cache-Control: no-store`;
 - `X-Request-Id`.
 
 Klient może podać własny `X-Request-Id` w formacie kanonicznym RFC 9562 (dowolna wersja 1–8). Inną wartość Worker zastępuje własnym UUIDv7.
 
-Statyczne pliki obsługuje Cloudflare, zanim uruchomi się Worker. Dlatego te same nagłówki trafiają też do `public/_headers`, które generuje `scripts/build-assets.mjs`.
+Statyczne pliki obsługuje Cloudflare, zanim uruchomi się Worker. Dlatego te same nagłówki trafiają też do `public/_headers`, które generuje `packages/worker-shared/scripts/build-assets.mjs` (`npm run assets`).
 
 ## Prywatność i logi
 
 - Logi to jedna linia JSON na żądanie: `request_id`, metoda, **wzorzec trasy**, kod odpowiedzi i czas. Nigdy URL, query string, treść ciała ani adres IP (ADR-0006).
-- Logi zapisuje wyłącznie `src/log.ts`; ESLint blokuje `console.*` w pozostałych plikach `src/`.
+- Logi zapisuje wyłącznie `logEvent` z `@tai-detektor/worker-shared/log`; ESLint blokuje `console.*` w pozostałych plikach `src/`.
 - Brak ciasteczek, `localStorage` i skryptów firm trzecich.
 
 ## Komendy (Node ≥ 24)

@@ -18,19 +18,16 @@ import detector.admin.application.view.ImportReport;
 import detector.admin.application.view.PageOf;
 import detector.admin.application.view.SampleDetail;
 import detector.admin.application.view.SampleRow;
+import detector.admin.web.PanelWebTest;
 import detector.admin.web.ui.LayoutAdvice;
 import detector.admin.web.ui.Texts;
 import detector.admin.web.ui.UiProperties;
-import gg.jte.springframework.boot.autoconfigure.JteAutoConfiguration;
-import gg.jte.springframework.boot.autoconfigure.ServletJteAutoConfiguration;
 import java.util.List;
 import org.jsoup.Jsoup;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
-import org.springframework.boot.autoconfigure.context.MessageSourceAutoConfiguration;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Bean;
@@ -45,9 +42,8 @@ import org.springframework.web.servlet.ModelAndView;
  * duplikat z linkiem {@code /samples/{id}} (bez {@code /admin}), {@code TEST_SET_DUPLICATE} w raporcie importu.
  */
 @WebMvcTest({SamplesController.class, SampleImportController.class})
-@Import({Texts.class, SampleErrorCodesTest.Stub.class})
-@ImportAutoConfiguration({JteAutoConfiguration.class, ServletJteAutoConfiguration.class,
-        MessageSourceAutoConfiguration.class})
+@PanelWebTest
+@Import(SampleErrorCodesTest.Stub.class)
 class SampleErrorCodesTest {
 
     /** Port, który zawsze odrzuca dodanie wskazanym naruszeniem i zwraca stały raport importu. */

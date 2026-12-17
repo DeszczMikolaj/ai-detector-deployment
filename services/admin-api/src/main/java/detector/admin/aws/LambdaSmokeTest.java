@@ -21,18 +21,32 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Rozgrzanie i test dymny wersji Lambdy wywoływanej bezpośrednio, z pominięciem API Gateway (ADR-0023, pkt 4) —
- * te same sprawdzenia co {@code scripts/deploy_inference.py}: 3 oceny tekstu kontrolnego (etykieta,
- * prawdopodobieństwo, 5 cech wyjaśnienia, wersja modelu) i odrzucenie pustego tekstu (400).
- * Po kontrakcie 1.1 (M04) sprawdzenia trzeba dostosować.
+ * bez nagłówka X-Origin-Verify: usługa oceny nie sprawdza go przy wywołaniu przez IAM (zdarzenie bez requestContext);
+ * te same sprawdzenia co {@code scripts/deploy_inference.py}: 3 oceny tekstu kontrolnego według kontraktu 1.1
+ * ({@code schema_version}, kategoria, prawdopodobieństwo, 5 cech wyjaśnienia, wersja modelu) i odrzucenie pustego
+ * tekstu (400).
  */
 class LambdaSmokeTest {
 
-    static final String CONTROL_TEXT = "Wczoraj wieczorem poszedłem do kina. Film był długi, ale bardzo ciekawy i dobrze "
-            + "zagrany. Po seansie rozmawialiśmy o nim jeszcze przez godzinę, siedząc w małej kawiarni na rogu ulicy.";
+    /**
+     * Kopia {@code contracts/inference/smoke-text.txt} (ten sam tekst w {@code scripts/deploy_inference.py} i
+     * {@code deploy.yml}): polski, ponad 300 tokenów — krótszy dostałby 422 TEXT_TOO_SHORT (WF-C-02).
+     */
+    static final String CONTROL_TEXT = """
+            W sobotę rano wyruszyliśmy z Karpacza w stronę schroniska pod Śnieżką. Prognoza zapowiadała słońce, ale już przy pierwszym podejściu okazało się, że w górach pogoda zmienia się szybciej, niż przewidują to jakiekolwiek aplikacje. Mgła zeszła nisko, wiatr przybrał na sile, a szlak w kilku miejscach był pokryty cienką warstwą lodu. Zatrzymaliśmy się więc na krótką naradę i postanowiliśmy iść dalej, ale wolniej, z większymi odstępami i z raczkami założonymi na buty.
+
+            Po dwóch godzinach marszu dotarliśmy do schroniska, gdzie gospodarz poczęstował nas gorącą herbatą z sokiem malinowym. Przy drewnianym stole siedziała grupa studentów z Wrocławia, którzy od rana liczyli ptaki dla stacji badawczej. Opowiadali, że zimą najłatwiej zobaczyć tu orzechówki i gile, a przy odrobinie szczęścia także pomurnika, który wspina się po skałach jak mała, szara mysz z czerwonymi skrzydłami.
+
+            Rozmowa szybko zeszła na temat bezpieczeństwa. Jeden z ratowników, który akurat wpadł się ogrzać, przypomniał, że większość wypadków zdarza się nie na najtrudniejszych odcinkach, lecz podczas zejścia, gdy zmęczenie odbiera ostrożność. Radził, żeby zawsze zostawiać w schronisku informację o planowanej trasie i godzinie powrotu, a telefon trzymać w wewnętrznej kieszeni, bo na mrozie bateria rozładowuje się w kilkanaście minut.
+
+            Wracaliśmy już po południu, kiedy mgła się podniosła i zobaczyliśmy całą dolinę skąpaną w pomarańczowym świetle. Zatrzymaliśmy się na grani, żeby zrobić kilka zdjęć, choć żadne z nich nie oddawało tego, co widzieliśmy na własne oczy. Do Karpacza zeszliśmy tuż przed zmrokiem, zmęczeni, przemarznięci i bardzo zadowoleni z tego, że nie zrezygnowaliśmy przy pierwszej przeszkodzie.
+
+            Wieczorem, przy kolacji w małym pensjonacie, zaczęliśmy planować kolejną wyprawę, tym razem na Szrenicę, z noclegiem w schronisku i wczesnym wyjściem na wschód słońca. Tym razem zabierzemy cieplejsze rękawice, zapasową latarkę i termos, a trasę sprawdzimy wcześniej w komunikatach ratowników, żeby góry nie zaskoczyły nas po raz drugi.
+            """;
     static final int EVALUATIONS = 3;
 
     private static final Logger log = LoggerFactory.getLogger(LambdaSmokeTest.class);
-    private static final Set<String> LABELS = Set.of("ai", "human");
+    private static final Set<String> CATEGORIES = Set.of("human_style", "ambiguous", "ai_style");
     private static final JsonMapper JSON = JsonMapper.builder()
             .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
             .build();
@@ -121,18 +135,23 @@ class LambdaSmokeTest {
             return List.of("odpowiedź bez treści");
         }
         List<String> problems = new ArrayList<>();
-        if (!LABELS.contains(body.label())) {
-            problems.add("label=" + body.label());
+        if (body.schemaVersion() == null || !body.schemaVersion().startsWith("1.")) {
+            problems.add("schema_version=" + body.schemaVersion());
         }
-        if (body.aiProbability() == null || body.aiProbability() < 0.0 || body.aiProbability() > 1.0) {
-            problems.add("ai_probability=" + body.aiProbability());
+        Document document = body.document() == null ? new Document(null, null) : body.document();
+        if (document.category() == null || !CATEGORIES.contains(document.category())) {  // Set.of: contains(null) → NPE
+            problems.add("document.category=" + document.category());
+        }
+        if (document.aiProbability() == null || document.aiProbability() < 0.0 || document.aiProbability() > 1.0) {
+            problems.add("document.ai_probability=" + document.aiProbability());
         }
         if (body.explanation() == null || body.explanation().topFeatures() == null
                 || body.explanation().topFeatures().size() != 5) {
             problems.add("explanation.top_features nie ma 5 elementów");
         }
-        if (expectedModelVersion != null && !expectedModelVersion.equals(body.modelVersion())) {
-            problems.add("model_version=" + body.modelVersion() + ", oczekiwano " + expectedModelVersion);
+        String modelVersion = body.model() == null ? null : body.model().version();
+        if (expectedModelVersion != null && !expectedModelVersion.equals(modelVersion)) {
+            problems.add("model.version=" + modelVersion + ", oczekiwano " + expectedModelVersion);
         }
         return problems;
     }
@@ -155,9 +174,18 @@ class LambdaSmokeTest {
     record HttpResponse(int statusCode, String body) {
     }
 
+    /** Pola odpowiedzi 200 kontraktu 1.1 sprawdzane w teście dymnym (contracts/inference/evaluate-response). */
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record Evaluation(String label, @JsonProperty("ai_probability") Double aiProbability, Explanation explanation,
-                      @JsonProperty("model_version") String modelVersion) {
+    record Evaluation(@JsonProperty("schema_version") String schemaVersion, Model model, Document document,
+                      Explanation explanation) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record Model(String version) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record Document(String category, @JsonProperty("ai_probability") Double aiProbability) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

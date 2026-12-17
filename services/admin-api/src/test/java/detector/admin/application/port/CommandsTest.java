@@ -74,6 +74,16 @@ class CommandsTest {
     }
 
     @Test
+    void newSampleNormalisesTextWithTheSharedRule() {
+        // Reguła v1 zamiast String.strip(): NFC, LF, obcięcie U+00A0 i U+FEFF, ale nie U+001F (normalization.v1.md).
+        assertThat(new NewSample("\ufeff\u00a0Zaz\u0307o\u0301\u0142c\u0301\r\n", null, null, null, null).text())
+                .isEqualTo("Zażółć");
+        assertThat(new NewSample("\u001fTekst", null, null, null, null).text()).isEqualTo("\u001fTekst");
+        assertViolation(() -> new NewSample("Tekst \ud800 zepsuty", null, null, null, null), "text", "ENCODING");
+        assertViolation(() -> new NewSample("\u3000\ufeff", null, null, null, null), "text", "REQUIRED");
+    }
+
+    @Test
     void newSampleCountsCodePointsNotUtf16Units() {
         String emoji = "😀"; // jeden punkt kodowy, dwie jednostki UTF-16
         assertThat(new NewSample(emoji.repeat(NewSample.MAX_TEXT_CHARS), null, null, null, null).text())

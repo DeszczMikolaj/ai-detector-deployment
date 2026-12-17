@@ -52,6 +52,16 @@ output "job_events_dlq_url" {
   value       = aws_sqs_queue.job_events_dlq.url
 }
 
+output "inference_log_queue_url" {
+  description = "Kolejka SQS inference-log: log ocen usługi oceny bez tekstu klienta (#48)."
+  value       = aws_sqs_queue.inference_log.url
+}
+
+output "inference_log_dlq_url" {
+  description = "DLQ kolejki inference-log (alarm ai-text-detector-inference-log-dlq-not-empty)."
+  value       = aws_sqs_queue.inference_log_dlq.url
+}
+
 output "generator_repository_url" {
   description = "Repozytorium ECR obrazu GENERATE (llama.cpp)."
   value       = aws_ecr_repository.generator.repository_url

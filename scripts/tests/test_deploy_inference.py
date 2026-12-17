@@ -12,11 +12,11 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import deploy_inference as d  # noqa: E402
 
-GOOD_BODY = {
-    "label": "human",
-    "ai_probability": 0.23,
-    "explanation": {"top_features": [{"feature": f"f{i}"} for i in range(5)]},
-    "model_version": "v1",
+GOOD_BODY = {  # najważniejsze pola odpowiedzi 200 kontraktu 1.1
+    "schema_version": "1.1",
+    "model": {"version": "v1"},
+    "document": {"ai_probability": 0.23, "category": "human_style"},
+    "explanation": {"top_features": [{"name": f"f{i}"} for i in range(5)]},
     "timing": {"cold_start": False, "init_seconds": None, "processing_ms": 48.0},
 }
 
@@ -94,7 +94,7 @@ def test_gives_up_and_keeps_alias_when_version_never_answers():
 
 def test_smoke_test_rejects_wrong_model_version():
     client = FakeLambda(healthy)
-    with pytest.raises(d.DeployError, match="model_version"):
+    with pytest.raises(d.DeployError, match="model.version"):
         run(client, expect_model_version="v2")
     assert client.updates == []
 
@@ -137,3 +137,64 @@ def test_inactive_version_is_rejected():
     with pytest.raises(d.DeployError, match="nie jest aktywna"):
         run(client)
     assert client.invocations == []
+
+
+def test_smoke_test_rejects_contract_1_0_body():
+    old = {"label": "human", "ai_probability": 0.23, "explanation": GOOD_BODY["explanation"], "model_version": "v1"}
+    assert {p.split("=")[0] for p in d.check_evaluation(old, "v1")} == {
+        "schema_version", "document.category", "document.ai_probability", "model.version"}
+
+
+class FakeS3:
+    def __init__(self, content: bytes):
+        self.content = content
+        self.requests = []
+
+    def get_object(self, Bucket, Key):
+        self.requests.append((Bucket, Key))
+        return {"Body": io.BytesIO(self.content)}
+
+
+class FakeWaiter:
+    def wait(self, **_):
+        pass
+
+
+class FakeConfigLambda:
+    def __init__(self, variables):
+        self.variables = dict(variables)
+        self.updates = []
+
+    def get_function_configuration(self, FunctionName):
+        return {"Environment": {"Variables": dict(self.variables)}, "RevisionId": "rev-7", "LastUpdateStatus": "Successful"}
+
+    def update_function_configuration(self, **kwargs):
+        self.updates.append(kwargs)
+        self.variables = kwargs["Environment"]["Variables"]
+
+    def get_waiter(self, _name):
+        return FakeWaiter()
+
+
+def test_pins_model_sha256_of_checksums_and_keeps_other_variables():
+    import hashlib
+
+    client = FakeConfigLambda({"MODEL_URI": "s3://bucket/models/v1.1/", "ORIGIN_VERIFY_PARAM": "/p"})
+    s3 = FakeS3(b'{"model.ubj": "abc"}')
+    d.pin_model_sha256(client, s3, "fn", lambda _: None)
+    assert s3.requests == [("bucket", "models/v1.1/checksums.json")]
+    assert client.updates == [{
+        "FunctionName": "fn",
+        "Environment": {"Variables": {"MODEL_URI": "s3://bucket/models/v1.1/", "ORIGIN_VERIFY_PARAM": "/p",
+                                      "MODEL_SHA256": hashlib.sha256(b'{"model.ubj": "abc"}').hexdigest()}},
+        "RevisionId": "rev-7",
+    }]
+
+
+def test_current_model_sha256_is_not_rewritten():
+    import hashlib
+
+    sha = hashlib.sha256(b"{}").hexdigest()
+    client = FakeConfigLambda({"MODEL_URI": "s3://bucket/models/v1/", "MODEL_SHA256": sha})
+    d.pin_model_sha256(client, FakeS3(b"{}"), "fn", lambda _: None)
+    assert client.updates == []
