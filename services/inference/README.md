@@ -31,7 +31,13 @@ Liczby są zaokrąglone do 6 miejsc; kategoria i `rest_shap_sum` są liczone z w
 
 **Artefakt v1 (sprzed ADR-0028)** nie ma kalibracji, progów ani m. Usługa obsługuje go jako model bez kalibracji (`method: none`, U-19: UI pisze „wynik modelu”): `p = sigmoid(logit)` jak dotąd, `human_max = 0.5`, `ai_min` = najmniejsza liczba większa od 0,5 (kontrakt wymaga `human_max < ai_min`), czyli kategorie dokładnie jak przy jednym progu 0,5, bez `ambiguous`; m = 3 (ADR-0007).
 
-**Teksty powyżej 800 tokenów** (do czasu #43) są oceniane w całości z `mode: whole` — to tymczasowo łamie regułę trybu (WF-C-05). Tryb okien wchodzi w #43.
+### Tryb okien (> 800 tokenów; WF-C-05, WF-C-09, U-30, U-31)
+Tekst do 800 tokenów jest oceniany w całości (`mode: whole`), dłuższy — oknami (`mode: windows`). Okna to wycinki **jednej** analizy spaCy (`detector_features.windows`), więc żądanie nigdy nie uruchamia spaCy drugi raz. Okna są potrzebne, bo cechy dynamiki (RQA, CRQA, NVG) są liczone na pierwszych 300 tokenach (U-08).
+
+- **Podział:** okno zaczyna się na początku zdania i dobiera całe zdania do co najmniej 300 tokenów (zdanie dłuższe niż 300 tokenów jest oknem samo); następne okno zaczyna się od pierwszego zdania leżącego co najmniej 150 tokenów za początkiem poprzedniego; ostatnie okno to najkrótszy koniec tekstu z ≥ 300 tokenami, więc zawsze kończy się na końcu tekstu. Gdy zaczyna się mniej niż 150 tokenów za poprzednim, zastępuje je (o ile nie zostaje dziura).
+- **Wynik:** cechy wszystkich okien w jednej macierzy, jedno wywołanie XGBoosta i SHAP. `logit` = średnia marginesów okien ważona liczbą tokenów; wektory SHAP uśredniane tak samo, więc `base_value + Σ shap + rest_shap_sum = logit` (I7). Kalibracja i kategoria — z uśrednionego logitu. `value` i `percentile` cech wyjaśnienia to średnie ważone okien.
+- **OOD:** okno spełnia regułę, gdy ma co najmniej m cech poza p1–p99 **bez cech długości** (`Token_Count`, `Char_Length` — `LENGTH_FEATURES`); flaga dokumentu, gdy regułę spełnia co najmniej połowa okien (reguła „którekolwiek okno” zapalałaby flagę tym częściej, im dłuższy tekst). Lista: cechy poza zakresem w tych oknach, każda z najbardziej skrajną wartością (średnia mogłaby wrócić do zakresu); przy zgaszonej fladze lista jest pusta.
+- **Koszt (pomiar lokalny, 2 vCPU, 2026-12-17):** tekst 20 000 znaków = 3372 tokeny, 19 okien, `processing_ms` ≈ 5,7–6,0 s. Prawie cały czas to `NVG_Avg_Path_Length` (networkx, czysty Python) — ok. 0,3 s na okno; analiza spaCy ≈ 0,3 s, SHAP < 1 ms. Mieści się w limicie Workera 28 s; pomiar w Lambdzie po wdrożeniu.
 
 ### Kontrole wejścia i błędy (#41, etap IV 6.2 kroki 1–4)
 Kontrole są ułożone od najtańszej (`app/checks.py`), więc odrzucone żądanie **nie uruchamia pełnej analizy spaCy**. Błędy mają format RFC 9457 (`application/problem+json`) zgodny z `contracts/inference/problem.v1.schema.json` i fiksturami `problem-*.json`.

@@ -319,6 +319,62 @@ def test_unknown_shap_method_is_rejected(model_dir):
         load(model_dir, shap_method="fast")
 
 
+# ---------- tryb okien (WF-C-05, WF-C-09, U-31) ----------
+
+
+def test_single_window_equals_whole_prediction(model_dir):
+    model = load(model_dir)
+    x = np.zeros(N_FEATURES)
+    x[4], x[0] = 1.5, -0.7
+    whole, windowed = model.predict(x), model.predict_windows(x.reshape(1, -1), [420])
+    assert windowed.logit == pytest.approx(whole.logit)
+    assert windowed.top_contributions == whole.top_contributions
+
+
+def test_windows_average_logits_and_shap_by_token_count(model_dir):
+    model = load(model_dir)
+    X = np.zeros((3, N_FEATURES))
+    X[:, 4] = [1.5, -1.0, 0.2]
+    tokens = [300, 310, 450]
+    pred = model.predict_windows(X, tokens)
+    margins = [model.predict(row).logit for row in X]
+    assert pred.logit == pytest.approx(np.average(margins, weights=tokens), abs=1e-6)
+    assert pred.ai_probability == pytest.approx(model.calibration.probability(pred.logit))
+    shap_sum = sum(c.shap for c in pred.top_contributions)
+    assert pred.base_value + shap_sum + pred.rest_shap_sum == pytest.approx(pred.logit, abs=1e-4)  # I7
+    value_4 = next(c.value for c in pred.top_contributions if c.name == FEATURE_NAMES[4])
+    assert value_4 == pytest.approx(np.average(X[:, 4], weights=tokens))  # wartość = średnia ważona okien
+
+
+def _windows_with_outliers(rows_out: list[list[int]]) -> np.ndarray:
+    X = np.zeros((len(rows_out), N_FEATURES))
+    for row, features in enumerate(rows_out):
+        X[row, features] = 100.0 + row  # większy indeks okna = wartość dalej od zakresu
+    return X
+
+
+@pytest.mark.parametrize(
+    ("rows_out", "flag"),
+    [
+        ([[2, 3, 5, 7], [], [], []], False),  # 1 z 4 okien spełnia regułę (m = 4)
+        ([[2, 3, 5, 7], [2, 3, 5, 7], [], []], True),  # połowa okien
+        ([[0, 1, 2, 3], [0, 1, 2, 3], [], []], False),  # Token_Count i Char_Length nie liczą się (U-31)
+    ],
+)
+def test_windows_ood_needs_half_of_windows(model_dir, rows_out, flag):
+    pred = load(model_dir).predict_windows(_windows_with_outliers(rows_out), [300] * len(rows_out))
+    assert pred.out_of_distribution is flag
+    if not flag:
+        assert pred.ood_features == ()  # lista tylko z okien spełniających regułę, gdy flaga się pali
+
+
+def test_windows_ood_lists_most_extreme_value_without_length_features(model_dir):
+    pred = load(model_dir).predict_windows(_windows_with_outliers([[0, 2, 3, 5, 7], [2, 3, 5, 7, 9]]), [300, 300])
+    assert pred.out_of_distribution
+    assert [f.name for f in pred.ood_features] == [FEATURE_NAMES[i] for i in (2, 3, 5, 7, 9)]
+    assert {f.name: f.value for f in pred.ood_features}[FEATURE_NAMES[2]] == 101.0  # skrajniejsze z dwóch okien
+
+
 # ---------- handler (kontrakt API) ----------
 
 SECRET = "sekret-testowy"
@@ -350,7 +406,7 @@ def fake_ssm(monkeypatch):
 def _import_handler(monkeypatch, model_dir: Path):
     monkeypatch.setenv("MODEL_URI", str(model_dir))
     monkeypatch.setenv("MODEL_SHA256", _sha256(model_dir / "checksums.json"))
-    monkeypatch.setenv("MAX_TEXT_CHARS", "5000")
+    monkeypatch.setenv("MAX_TEXT_CHARS", "20000")
     monkeypatch.setenv("ORIGIN_VERIFY_PARAM", ORIGIN_PARAM)
     sys.modules.pop("app.handler", None)
     return importlib.import_module("app.handler")
@@ -475,6 +531,40 @@ def test_handler_serves_uncalibrated_v1_artifact(tmp_path, fake_ssm, monkeypatch
     assert body["document"]["category"] in {"human_style", "ai_style"}  # jeden próg 0,5 — bez „ambiguous”
 
 
+class CountingNlp:
+    """Liczy pełne analizy spaCy (tokenizator `make_doc` jest dozwolony bez limitu)."""
+
+    def __init__(self, nlp):
+        self._nlp = nlp
+        self.calls = 0
+
+    def make_doc(self, text):
+        return self._nlp.make_doc(text)
+
+    def __call__(self, text):
+        self.calls += 1
+        return self._nlp(text)
+
+
+@needs_spacy_model
+def test_long_text_is_evaluated_in_windows_with_one_analysis(handler_module, monkeypatch, capsys):
+    nlp = CountingNlp(handler_module.NLP)
+    monkeypatch.setattr(handler_module, "NLP", nlp)
+    long_text = "\n\n".join([TEXT.strip()] * 3)  # ok. 1000 tokenów > 800
+
+    body = json.loads(handler_module.handler(_event({"text": long_text}), None)["body"])
+    assert nlp.calls == 1  # jedna analiza spaCy na żądanie; okna to wycinki tej analizy
+    assert _contract_violations(body) == []  # m.in. tryb, I5, I7, I8, OOD bez cech długości (U-31)
+    assert body["document"]["mode"] == "windows"
+    assert body["document"]["token_count"] == 3 * 342
+
+    again = json.loads(handler_module.handler(_event({"text": long_text}), None)["body"])
+    assert (again["document"], again["explanation"]) == (body["document"], body["explanation"])  # I10
+
+    log = [json.loads(line) for line in capsys.readouterr().out.splitlines() if '"event": "evaluate"' in line][-1]
+    assert log["mode"] == "windows" and log["window_count"] >= 5
+
+
 @needs_spacy_model
 def test_init_requires_model_sha256(model_dir, fake_ssm, monkeypatch):
     monkeypatch.setenv("MODEL_URI", str(model_dir))
@@ -497,7 +587,7 @@ def test_init_requires_model_sha256(model_dir, fake_ssm, monkeypatch):
         (_event({"text": ""}), 400, "INVALID_BODY"),
         (_event({"text": "   \n "}), 400, "INVALID_BODY"),
         (_event({"text": TEXT, "lang": "pl"}), 400, "INVALID_BODY"),
-        (_event({"text": "a" * 5001}), 413, "TEXT_TOO_LONG"),
+        (_event({"text": "a" * 20001}), 413, "TEXT_TOO_LONG"),
         (_event({"text": SHORT_POLISH}), 422, "TEXT_TOO_SHORT"),
         (_event({"text": ENGLISH}), 422, "TEXT_NOT_POLISH"),
     ],
@@ -515,8 +605,8 @@ def test_handler_rejects_without_spacy_analysis(handler_module, monkeypatch, cap
 def test_rejection_details(handler_module):
     from detector_features import count_tokens
 
-    too_long = _assert_problem(handler_module.handler(_event({"text": "a" * 5001}), None), 413, "TEXT_TOO_LONG")
-    assert (too_long["char_count"], too_long["max_chars"]) == (5001, 5000)
+    too_long = _assert_problem(handler_module.handler(_event({"text": "a" * 20001}), None), 413, "TEXT_TOO_LONG")
+    assert (too_long["char_count"], too_long["max_chars"]) == (20001, 20000)
 
     too_short = _assert_problem(handler_module.handler(_event({"text": SHORT_POLISH}), None), 422, "TEXT_TOO_SHORT")
     assert too_short["token_count"] == count_tokens(SHORT_POLISH.strip(), handler_module.NLP)  # dokładna liczba
