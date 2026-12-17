@@ -80,6 +80,11 @@ public class ErrorAdvice {
         return render(HttpStatus.INTERNAL_SERVER_ERROR, "error.500", List.of(), request, response);
     }
 
+    /** Błąd znany tylko z kodu HTTP ({@link FilterErrorController}). */
+    ModelAndView forStatus(HttpStatus status, HttpServletRequest request, HttpServletResponse response) {
+        return render(status, "error." + status.value(), List.of(), request, response);
+    }
+
     private ModelAndView render(HttpStatus status, String key, List<String> details, HttpServletRequest request,
                                 HttpServletResponse response) {
         String messageKey = hasMessage(key) ? key

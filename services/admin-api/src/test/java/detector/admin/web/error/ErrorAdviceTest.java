@@ -9,9 +9,12 @@ import detector.admin.application.port.ConflictException;
 import detector.admin.application.port.NotFoundException;
 import detector.admin.application.port.ValidationException;
 import detector.admin.web.PanelWebTest;
+import jakarta.servlet.RequestDispatcher;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -149,6 +152,28 @@ class ErrorAdviceTest {
                 .andReturn().getResponse().getContentAsString()).selectFirst(".toast");
         assertThat(toast.hasClass("toast--danger")).isTrue();
         assertThat(toast.select(".toast__symbol").text()).isEqualTo("✗");
+    }
+
+    /** Błędy z filtrów (CSRF, limit żądania) kontener przekazuje na /error. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "403 | Odmowa dostępu.", "413 | Za duże żądanie.", "400 | Nie można obsłużyć żądania.",
+            "500 | Błąd panelu.", "599 | Błąd panelu."})
+    void errorsRaisedByFiltersGetThePanelPage(int code, String title) throws Exception {
+        int expected = code == 599 ? 500 : code;
+        var page = Jsoup.parse(mvc.perform(get("/error").requestAttr(RequestDispatcher.ERROR_STATUS_CODE, code))
+                .andExpect(status().is(expected)).andReturn().getResponse().getContentAsString());
+        assertThat(page.select("h1").text()).isEqualTo("✗ " + title);
+
+        var toast = Jsoup.parseBodyFragment(mvc.perform(get("/error").header("HX-Request", "true")
+                        .requestAttr(RequestDispatcher.ERROR_STATUS_CODE, code)).andExpect(status().is(expected))
+                .andReturn().getResponse().getContentAsString());
+        assertThat(toast.select(".toast strong").text()).isEqualTo(title);
+    }
+
+    @Test
+    void errorAddressOpenedDirectlyIsNotFound() throws Exception {
+        mvc.perform(get("/error")).andExpect(status().isNotFound());
     }
 
     @Test
