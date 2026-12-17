@@ -171,5 +171,4 @@ Miejsca, które przy przygotowaniu zestawu wyglądały na trudne. Nie sugeruj ic
 
 - Słowo „token” pojawia się w formularzu i w komunikacie o za krótkim tekście, a „Jak działa ocena” go nie objaśnia.
 - „Zmienność lokalnej entropii słownictwa” jest najsilniejszym argumentem w przypadkach 4 i 5. Opis pod spodem może nie wystarczyć.
-- W przypadku 5 średnia długość zdania to „21 znaków” przy zakresie „8–21 znaków” i dopisku „powyżej typowego zakresu”. Po zaokrągleniu wygląda to na sprzeczność, a jednostka czeka na potwierdzenie (znaki czy słowa).
 - Wartości „0. percentyl” i „100. percentyl” w przypadku 5.
