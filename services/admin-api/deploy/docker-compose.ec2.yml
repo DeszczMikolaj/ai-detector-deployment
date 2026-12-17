@@ -1,6 +1,11 @@
 # Panel administratora na EC2 (#45, ADR-0005, ADR-0024; etap IV, podrozdz. 7.9). Plik trafia do S3 (Terraform,
 # deploy/admin/) i pobiera go usługa systemd `admin` przy każdym starcie i przeładowaniu. Zmienne API_IMAGE,
-# DB_USER, DB_PASSWORD i INSTANCE_ID zapisuje w .env skrypt host/bin/prepare.sh (SSM, IMDS) — nie ma ich w repo.
+# INSTANCE_ID i hasła bazy (DB_SUPERUSER_PASSWORD, TAI_*_PASSWORD) zapisuje w .env skrypt host/bin/prepare.sh
+# (SSM, IMDS) — nie ma ich w repo.
+#
+# Role bazy (etap IV, tab. 29; M06): superużytkownik `postgres` tylko do inicjalizacji, administracji i kopii;
+# Flyway jako tai_migrator (SET ROLE tai_owner), aplikacja jako tai_app. Role zakłada db/init/01-roles.sh przy
+# PIERWSZYM starcie na pustym katalogu danych — katalog sprzed M06 trzeba raz wyczyścić (opis w README envs/dev).
 #
 # Pamięć t3.medium (4 GB): db 1 GB, api 1,8 GB (JVM: MaxRAMPercentage=60 z Dockerfile), caddy 128 MB, reszta
 # dla systemu i Dockera. Pomiar: docs/spikes/ (#45).
@@ -28,16 +33,20 @@ services:
       - log_parameter_max_length=0
     environment:
       POSTGRES_DB: detector
-      POSTGRES_USER: ${DB_USER:?brak DB_USER}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:?brak DB_PASSWORD}
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_SUPERUSER_PASSWORD:?brak DB_SUPERUSER_PASSWORD}
+      TAI_MIGRATOR_PASSWORD: ${TAI_MIGRATOR_PASSWORD:?brak TAI_MIGRATOR_PASSWORD}
+      TAI_APP_PASSWORD: ${TAI_APP_PASSWORD:?brak TAI_APP_PASSWORD}
+      TAI_READONLY_PASSWORD: ${TAI_READONLY_PASSWORD:?brak TAI_READONLY_PASSWORD}
       PGDATA: /var/lib/postgresql/data/pgdata
     volumes:
       # Osobny wolumen EBS zamontowany w /data (prevent_destroy w Terraformie).
       - /data/postgres:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
     shm_size: 256m
     mem_limit: 1g
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d detector"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d detector"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -51,8 +60,15 @@ services:
         condition: service_healthy
     environment:
       DB_URL: jdbc:postgresql://db:5432/detector
-      DB_USER: ${DB_USER}
-      DB_PASSWORD: ${DB_PASSWORD}
+      DB_USER: tai_app
+      DB_PASSWORD: ${TAI_APP_PASSWORD}
+      DB_MIGRATOR_USER: tai_migrator
+      DB_MIGRATOR_PASSWORD: ${TAI_MIGRATOR_PASSWORD}
+      # Flyway jako tai_migrator także dla obrazów sprzed #61 (bez spring.flyway.user w application.yaml);
+      # zmienne środowiskowe mają pierwszeństwo przed application.yaml, więc działają z każdą wersją obrazu.
+      SPRING_FLYWAY_USER: tai_migrator
+      SPRING_FLYWAY_PASSWORD: ${TAI_MIGRATOR_PASSWORD}
+      SPRING_FLYWAY_INIT_SQLS: SET ROLE tai_owner
       # Klienci AWS z roli instancji (IMDSv2, limit przeskoków 2 — kontener w sieci bridge).
       DETECTOR_AWS_ENABLED: "true"
       AWS_REGION: eu-north-1

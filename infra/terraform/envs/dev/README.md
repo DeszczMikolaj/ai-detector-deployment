@@ -171,7 +171,8 @@ aws batch describe-job-queues --query "jobQueues[].[jobQueueName,status,state]" 
 EC2 `t3.medium` na żądanie (ADR-0024) z Docker Compose: `api` (admin-api z ECR `ai-text-detector/admin-api`), `db` (PostgreSQL `16.16`, bez publikowanego portu), `caddy` (`:80` → `api:8080`). Pliki Compose i Caddy: `services/admin-api/deploy/` → S3 `deploy/admin/` (Terraform).
 
 - **Dane bazy** na osobnym wolumenie EBS (`ai-text-detector-admin-data`, gp3, szyfrowany, `prevent_destroy`), zamontowanym w `/data`. Przetrwa wymianę instancji.
-- **Parametry SSM** `/ai-text-detector/admin/`: `api-image` (obraz), `db-password` (SecureString). Hasło generuje Terraform jako wartość *write-only* — nie trafia do stanu.
+- **Parametry SSM** `/ai-text-detector/admin/`: `api-image` (obraz) i hasła bazy (SecureString): `db-password` — superużytkownik `postgres`, `db-migrator-password`, `db-app-password`, `db-readonly-password` — role `tai_migrator`, `tai_app`, `tai_readonly` (etap IV, tab. 29). Hasła generuje Terraform jako wartości *write-only* — nie trafiają do stanu.
+- **Role bazy (M06):** skrypt `services/admin-api/db/init/01-roles.sh` → S3 `deploy/admin/db-init/` → `/opt/admin/db/init` → `/docker-entrypoint-initdb.d`. Postgres wykonuje go **tylko przy pierwszym starcie na pustym katalogu danych**. Flyway łączy się jako `tai_migrator` (`SET ROLE tai_owner`), aplikacja jako `tai_app`; `postgres` służy tylko do administracji i kopii.
 - **Rola instancji:** polityka `admin_api` (`admin_api.tf`) + odczyt parametrów panelu, pobieranie obrazów admin-api, `AmazonSSMManagedInstanceCore`. IMDSv2, limit przeskoków 2 (kontener w sieci bridge pobiera poświadczenia roli).
 - **Sieć:** security group bez ruchu przychodzącego, Elastic IP pod rekord w Cloudflare (#46).
 - **Usługa systemd `admin`:** przy starcie i przeładowaniu pobiera Compose i Caddyfile z S3, obraz i hasło z SSM, identyfikator instancji z IMDS, loguje się do ECR i uruchamia `docker compose up -d`.
@@ -194,12 +195,22 @@ sudo -i
 . /opt/admin/host.env && cd /opt/admin
 key=$(aws s3 ls "s3://$BUCKET/backups/db/" | sort | tail -1 | awk '{print $4}')
 aws s3 cp "s3://$BUCKET/backups/db/$key" /var/tmp/restore.dump
-docker compose exec -T db createdb -U detector_app restore_test
-docker compose exec -T db pg_restore -U detector_app -d restore_test --no-owner < /var/tmp/restore.dump
-docker compose exec -T db psql -U detector_app -d restore_test -c "select version, description from flyway_schema_history order by installed_rank desc limit 3"
-docker compose exec -T db dropdb -U detector_app restore_test && rm /var/tmp/restore.dump
+docker compose exec -T db createdb -U postgres restore_test
+docker compose exec -T db pg_restore -U postgres -d restore_test --no-owner < /var/tmp/restore.dump
+docker compose exec -T db psql -U postgres -d restore_test -c "select version, description from flyway_schema_history order by installed_rank desc limit 3"
+docker compose exec -T db dropdb -U postgres restore_test && rm /var/tmp/restore.dump
 ```
-**Odtworzenie właściwe** (awaria danych): `docker compose stop api`, potem `dropdb detector` + `createdb detector` i `pg_restore -d detector` jak wyżej, na końcu `docker compose start api`.
+**Odtworzenie właściwe** (awaria danych): `docker compose stop api`, potem jako `postgres`: `dropdb detector`, `createdb -O tai_owner detector` i `pg_restore -d detector` **bez** `--no-owner` (kopia zawiera właściciela `tai_owner` i uprawnienia ról), na końcu `docker compose start api`. Role muszą istnieć — tworzy je `01-roles.sh` przy inicjalizacji katalogu danych.
+
+### Jednorazowe przejście na role bazy (M06, dev, przed merge'em #61)
+Katalog danych sprzed M06 powstał z użytkownikiem `detector_app` i bez ról, a `01-roles.sh` działa tylko na pustym katalogu. Baza jest pusta (przed R02 nie ma migracji), więc katalog czyścimy. W sesji SSM na instancji (`sudo -i`):
+```bash
+systemctl start admin-backup.service && journalctl -u admin-backup --no-pager | tail -1   # kopia na wszelki wypadek
+systemctl stop admin
+rm -rf /data/postgres/pgdata
+shutdown -h now        # instancja się zatrzymuje; deploy po merge'u pominie przeładowanie
+```
+Potem merge PR M06 i deploy, następnie start instancji (`aws ec2 start-instances --instance-ids <id>`). Przy starcie Postgres zakłada role, a admin-api łączy się jako `tai_app`. Sprawdzenie: `docker compose exec -T db psql -U postgres -d detector -c '\du'` (role `tai_*`) i `curl -s localhost/actuator/health`.
 
 **Wdrożenie dwuetapowe:** pierwszy apply tworzy repozytorium ECR. Potem Actions → Deploy → Run workflow z `build_admin_api=true` — build, push, instancja, wolumen, parametry. Kolejne zmiany w `services/admin-api` budują obraz automatycznie; deploy zmienia parametr `api-image` i robi `systemctl reload admin` przez SSM Run Command (baza działa dalej), potem sprawdza `/actuator/health`.
 
