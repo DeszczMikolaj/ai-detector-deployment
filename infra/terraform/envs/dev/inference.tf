@@ -116,10 +116,11 @@ resource "aws_lambda_function" "inference" {
 
   environment {
     variables = {
-      MAX_TEXT_CHARS      = tostring(var.inference_max_text_chars)
-      MODEL_URI           = local.inference_model_uri
-      ORIGIN_VERIFY_PARAM = local.inference_origin_param # nazwa parametru, nie sekret
-      SHAP_METHOD         = var.inference_shap_method
+      INFERENCE_LOG_QUEUE_URL = aws_sqs_queue.inference_log.url
+      MAX_TEXT_CHARS          = tostring(var.inference_max_text_chars)
+      MODEL_URI               = local.inference_model_uri
+      ORIGIN_VERIFY_PARAM     = local.inference_origin_param # nazwa parametru, nie sekret
+      SHAP_METHOD             = var.inference_shap_method
     }
   }
 
@@ -128,6 +129,7 @@ resource "aws_lambda_function" "inference" {
     aws_iam_role_policy.inference_logs,
     aws_iam_role_policy.inference_models,
     aws_iam_role_policy.inference_origin_secret,
+    aws_iam_role_policy.inference_log_send,
     aws_ssm_parameter.inference_origin_verify,
     aws_ecr_repository_policy.inference,
   ]
