@@ -6,7 +6,9 @@
 <section class="panel" aria-labelledby="login-title">
     <div class="panel__header"><span class="panel__label">${layout.t("login.label")}</span></div>
     <h1 class="page-title" id="login-title">${layout.t("login.title")}</h1>
-    @if(login.error())
+    @if(login.locked())
+    <p class="field__error" role="alert"><span aria-hidden="true">✗ </span>${layout.t("login.locked")}</p>
+    @elseif(login.error())
     <p class="field__error" role="alert"><span aria-hidden="true">✗ </span>${layout.t("login.error")}</p>
     @elseif(login.expired())
     <p class="text-help" role="status"><span aria-hidden="true">⚠ </span>${layout.t("login.expired")}</p>

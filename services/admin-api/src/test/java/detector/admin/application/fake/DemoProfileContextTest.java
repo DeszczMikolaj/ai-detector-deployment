@@ -1,12 +1,16 @@
 package detector.admin.application.fake;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestBuilders.formLogin;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.anonymous;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import detector.admin.application.port.ChampionStatePort;
 import detector.admin.application.port.OverviewPort;
 import javax.sql.DataSource;
+import detector.admin.web.SignedInAdmin;
 import org.flywaydb.core.Flyway;
 import org.jsoup.Jsoup;
 import org.junit.jupiter.api.Test;
@@ -24,6 +28,7 @@ import org.springframework.test.web.servlet.MockMvc;
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles({"fake", "demo"})
+@SignedInAdmin
 class DemoProfileContextTest {
 
     @Autowired
@@ -89,6 +94,13 @@ class DemoProfileContextTest {
         var audit = Jsoup.parse(mvc.perform(get("/admin/audit")).andExpect(status().isOk()).andReturn()
                 .getResponse().getContentAsString());
         assertThat(audit.select("#audit tbody tr")).isNotEmpty();
+    }
+
+    @Test
+    void panelStillRequiresLogin() throws Exception {
+        mvc.perform(get("/admin").with(anonymous())).andExpect(redirectedUrl("/login"));
+        mvc.perform(formLogin().user("admin").password("example-wrong-password"))
+                .andExpect(redirectedUrl("/login?error"));
     }
 
     @Test

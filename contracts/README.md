@@ -9,10 +9,10 @@ Schematy JSON (Draft 2020-12), fikstury i testy kontraktów przekraczających gr
 | C1 | `POST /evaluate` — żądanie i odpowiedź 200, wersja **1.1** | Worker `web` ↔ Lambda inference | `inference/evaluate-request.v1.schema.json`, `inference/evaluate-response.v1.schema.json` | M. Deszcz (producent), zatwierdza zmiany razem z P. Stangretem (konsument) |
 | C2 | Błędy `/evaluate` (RFC 9457, `application/problem+json`) | Lambda → Worker `web` | `inference/problem.v1.schema.json` | jak C1 |
 | — | Lista cech schematu v2 (eksport z `packages/features`) | `packages/features` → Worker `web` (słownik cech), testy | `features/feature-schema.v2.json` | zespół ML |
-| C6, C7, … | Kontrakty pipeline'u (`job-params`, `sample-record`, `step-result`, `job-event`, `dataset-manifest`, `evaluation-report`, `inference-log`) | admin-api ↔ workery, Lambda → admin-api | `pipeline/*.v1.schema.json`, mapa i kody błędów w [`pipeline/README.md`](pipeline/README.md) | R. Rubaszek, zmiany przegląda M. Deszcz |
+| C6, C7, … | Kontrakty pipeline'u (`job-params`, `sample-record`, `step-result`, `job-event`, `dataset-manifest`, `evaluation-report`, `inference-log`, `model-metadata`) | admin-api ↔ workery, Lambda → admin-api | `pipeline/*.v1.schema.json`, mapa i kody błędów w [`pipeline/README.md`](pipeline/README.md) | R. Rubaszek, zmiany przegląda M. Deszcz |
 | — | Normalizacja tekstu, `text_sha256` i kubełek podziału (reguła v1, ADR-0026) | admin-api (Java) ↔ workery i import korpusu (Python) | `text/normalization.v1.md`, `text/vectors.v1.json` | R. Rubaszek |
 
-Specyfikacja procedury wydania usługi oceny i wspólne scenariusze testowe (ADR-0023) trafią do `inference/` w zadaniu M02.
+Specyfikacja procedury wydania usługi oceny i wspólne scenariusze testowe (ADR-0023) trafią do `inference/` w zadaniu M02. Wspólny tekst kontrolny testów dymnych (polski, > 300 tokenów): `inference/smoke-text.txt` — używają go `scripts/deploy_inference.py`, `deploy.yml` i (kopia) `LambdaSmokeTest` w admin-api.
 
 ## Zasady wersjonowania
 
@@ -35,7 +35,7 @@ Specyfikacja procedury wydania usługi oceny i wspólne scenariusze testowe (ADR
 | `problem-*.json` | każdy kod błędu handlera: `INVALID_BODY`, `ORIGIN_NOT_ALLOWED`, `TEXT_TOO_LONG`, `TEXT_TOO_SHORT`, `TEXT_NOT_POLISH`, `INTERNAL` |
 | `invalid/*.json` | odpowiedzi, które schemat **musi odrzucić** (test obsługi naruszenia kontraktu po stronie Workera → 502) |
 
-Progi i liczby w fiksturach są **ilustracyjne**. Docelowe wartości (`ai_min`, `human_max`, `ood_min_features`, kalibracja) pochodzą z artefaktu modelu v1.1 (zadanie R04, ADR-0020, ADR-0021).
+Progi i liczby w fiksturach są **ilustracyjne**. Docelowe wartości (`ai_min`, `human_max`, `ood_min_features`, kalibracja) pochodzą z artefaktu modelu v1.1 (zadanie R04, ADR-0020, ADR-0021, ADR-0028).
 
 ## Niezmienniki (poza JSON Schema)
 

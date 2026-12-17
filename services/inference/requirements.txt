@@ -3,3 +3,5 @@ spacy==3.8.13
 # xgboost-cpu: ten sam silnik co xgboost, bez bibliotek NVIDIA (setki MB mniej w obrazie → krótszy cold start).
 # Wersja >= wersji użytej w treningu (metadata.json → xgboost_version).
 xgboost-cpu==3.4.1
+# Wykrywanie języka (TEXT_NOT_POLISH, WF-C-17): model ~4 MB. Lingua (jak w admin-api) ma w Pythonie paczkę 170 MB.
+py3langid==0.4.0

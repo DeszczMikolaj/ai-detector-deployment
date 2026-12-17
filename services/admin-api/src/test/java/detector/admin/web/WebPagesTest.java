@@ -5,42 +5,25 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import detector.admin.web.ui.Texts;
-import gg.jte.springframework.boot.autoconfigure.JteAutoConfiguration;
-import gg.jte.springframework.boot.autoconfigure.ServletJteAutoConfiguration;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
-import org.springframework.boot.autoconfigure.context.MessageSourceAutoConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Układ stron panelu i strona logowania: struktura, dostępność, CSP bez wyjątków, CSRF, konfiguracja htmx. */
+/**
+ * Układ stron panelu i strona logowania: struktura, dostępność, CSP bez wyjątków, CSRF, konfiguracja htmx. Strony
+ * działają za Spring Security (M08) jako zalogowany administrator; logowanie i blokadę testuje
+ * {@code SecurityIntegrationTest}.
+ */
 @WebMvcTest
-@Import({Texts.class, StubOverviewPort.class})
-@ImportAutoConfiguration({JteAutoConfiguration.class, ServletJteAutoConfiguration.class,
-        MessageSourceAutoConfiguration.class})
+@PanelWebTest
+@Import(StubOverviewPort.class)
 class WebPagesTest {
-
-    /** Atrapa tokenu Spring Security (M08) — te same metody co {@code CsrfToken}. */
-    public static final class StubCsrfToken {
-        public String getHeaderName() {
-            return "X-CSRF-TOKEN";
-        }
-
-        public String getParameterName() {
-            return "_csrf";
-        }
-
-        public String getToken() {
-            return "example-csrf-token";
-        }
-    }
 
     @Autowired
     MockMvc mvc;
@@ -101,20 +84,12 @@ class WebPagesTest {
     }
 
     @Test
-    void withoutSecurityThereIsNoCsrfMeta() throws Exception {
+    void csrfTokenFromSecurityGoesToMetaAndForm() throws Exception {
         Document doc = page(get("/login"));
 
-        assertThat(doc.select("meta[name=_csrf], meta[name=_csrf_header]")).isEmpty();
-        assertThat(doc.select("form input[type=hidden]")).isEmpty();
-    }
-
-    @Test
-    void csrfTokenFromSecurityGoesToMetaAndForm() throws Exception {
-        Document doc = page(get("/login").requestAttr("_csrf", new StubCsrfToken()));
-
         assertThat(doc.select("meta[name=_csrf_header]").attr("content")).isEqualTo("X-CSRF-TOKEN");
-        assertThat(doc.select("meta[name=_csrf]").attr("content")).isEqualTo("example-csrf-token");
-        assertThat(doc.select("form input[type=hidden][name=_csrf]").val()).isEqualTo("example-csrf-token");
+        assertThat(doc.select("meta[name=_csrf]").attr("content")).isNotBlank();
+        assertThat(doc.select("form input[type=hidden][name=_csrf]").val()).isNotBlank();
     }
 
     @Test
@@ -149,5 +124,7 @@ class WebPagesTest {
                 .startsWith("⚠ Sesja wygasła po 30 minutach");
         assertThat(page(get("/login").queryParam("logout", "")).select("[role=status]").text())
                 .isEqualTo("✓ Wylogowano.");
+        assertThat(page(get("/login").queryParam("locked", "")).select("[role=alert]").text())
+                .startsWith("✗ Zbyt wiele nieudanych prób logowania.");
     }
 }
