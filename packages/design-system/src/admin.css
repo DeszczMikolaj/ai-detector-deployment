@@ -10,6 +10,7 @@
 @import "./components/index.css";
 
 @source "../../../services/admin-api/src/main/jte";
+@source "../../../services/admin-gateway/src";
 
 /*
  * Reflow (WCAG 1.4.10): on narrow screens a data table scrolls inside its panel instead of

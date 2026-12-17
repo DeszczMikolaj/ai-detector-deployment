@@ -1,6 +1,7 @@
 package detector.admin;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -54,7 +55,8 @@ class AdminApiApplicationTests {
     @Test
     void healthEndpointIsUpWithAwsDisabled() throws Exception {
         // Domyślnie detector.aws.enabled=false: aplikacja działa bez AWS, a status aliasu championa jest nieznany.
-        mockMvc.perform(get("/actuator/health"))
+        // Szczegóły komponentów tylko dla zalogowanego administratora (show-details: when-authorized).
+        mockMvc.perform(get("/actuator/health").with(user("admin").roles("ADMIN")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"))
                 .andExpect(jsonPath("$.components.championAlias.status").value("UNKNOWN"))

@@ -2,7 +2,7 @@
 
 Schematy JSON (Draft 2020-12), fikstury i niezmienniki danych przekraczających granicę Java–Python w pipelinie douczania (OGR-05, ADR-0011, AGENTS.md zasada 8). Źródło projektu: etap IV, podrozdz. 7.3, tab. 22. Właściciel: R. Rubaszek; zmiany przegląda M. Deszcz (workery GENERATE, VALIDATE i EXTRACT).
 
-Katalog obejmuje też log ocen usługi oceny (`inference-log`, etap IV, tab. 24). Nie należy do pipeline'u, ale przekracza tę samą granicę i korzysta z tych samych testów; jego producentem jest usługa oceny (M04, M. Deszcz).
+Katalog obejmuje też log ocen usługi oceny (`inference-log`, etap IV, tab. 24). Nie należy do pipeline'u, ale przekracza tę samą granicę i korzysta z tych samych testów; jego producentem jest usługa oceny (M04, M. Deszcz). Podobnie metadane artefaktu modelu (`model-metadata`, etap IV, tab. 15): powstają w etapie TRAIN, a czyta je usługa oceny i admin-api.
 
 Reguła normalizacji tekstu, `text_sha256` i kubełka podziału jest osobnym kontraktem: [`../text/normalization.v1.md`](../text/normalization.v1.md).
 
@@ -17,6 +17,7 @@ Reguła normalizacji tekstu, `text_sha256` i kubełka podziału jest osobnym kon
 | dataset-manifest.v1 | admin-api (pipeline-io) → workery TRAIN i EVALUATE | `datasets/{train\|test}/{snapshot}/manifest.json` i `features.csv` obok | [`dataset-manifest.v1.schema.json`](dataset-manifest.v1.schema.json) |
 | evaluation-report.v1 | worker EVALUATE → admin-api (ingest, karta modelu) | `runs/{run_id}/evaluate/report.json` | [`evaluation-report.v1.schema.json`](evaluation-report.v1.schema.json) |
 | inference-log.v1 | usługa oceny → SQS `inference-log` → admin-api (event-consumers) | wiadomość SQS, wiersz `obs.inference_log` | [`inference-log.v1.schema.json`](inference-log.v1.schema.json) |
+| model-metadata.v1 | worker TRAIN (R06), jednorazowo skrypt artefaktu v1.1 (R04) → usługa oceny (M04), admin-api, worker EVALUATE | `models/{model_version}/metadata.json`, przypięty przez `checksums.json` | [`model-metadata.v1.schema.json`](model-metadata.v1.schema.json) |
 
 `{step}` w ścieżkach S3 to kod etapu małymi literami (`validate`, `generate`, `extract`, `train`, `evaluate`). `sample-record.v1` nie występuje w tab. 22 etapu IV, ale plik z tekstami próbek też przekracza granicę Java–Python, więc ma własny schemat.
 
@@ -38,6 +39,7 @@ Reguła normalizacji tekstu, `text_sha256` i kubełka podziału jest osobnym kon
 - **Log ocen ma jeden kształt dla oceny i odrzucenia.** Wszystkie pola `inference-log` są zawsze obecne: przy ocenie `error_code` jest `null`, przy odrzuceniu pola wyniku są `null`, a listy cech puste — tak jak ograniczenie `inference_log_outcome` w bazie. Do logu trafiają oceny i odrzucenia przypisane tekstowi klienta (`TEXT_TOO_LONG`, `TEXT_TOO_SHORT`, `TEXT_NOT_POLISH`). Nie trafiają: `INVALID_BODY` i `ORIGIN_NOT_ALLOWED` (nie ma tekstu do oceny), tekst pusty po normalizacji (nie ma hasha) ani `INTERNAL` (błędy usługi widać w metrykach i logach CloudWatch, a wiersz bez wyniku zaburzałby agregaty dryfu; decyzja M. Deszcza w #75). `text_sha256` i `char_count` dotyczą tekstu znormalizowanego (`normalization.v1`), więc log da się porównać z `core.sample`.
 - **Log ocen nie zawiera tekstu klienta** (ADR-0006), tylko `text_sha256`. Schemat zostaje otwarty jak pozostałe (zasada 2), a przed doklejeniem tekstu chronią dwa miejsca: testy producenta (M04) sprawdzają wysyłane wiadomości wersją zamkniętą schematu, tak jak fikstury, a konsument zapisuje w `obs.inference_log` tylko znane kolumny, więc dodatkowe pole nie trafi do bazy.
 - **Ponowienie wysyłki nie dubluje wiersza:** producent wysyła ponownie tę samą wiadomość, z tym samym `request_id` i `created_at`, a konsument pomija duplikat z SQS dzięki kluczowi głównemu `(created_at, request_id)` w `obs.inference_log`.
+- **Progi, kalibracja i reguła OOD w `metadata.json`** (ADR-0028). Kalibracja Platta: `p = 1 / (1 + exp(a · margines + b))`, gdzie margines to surowy wynik boostera; bez kalibracji `p = 1 / (1 + exp(−margines))`. Progi `human_max < ai_min` dotyczą skalibrowanego `p`, czyli `ai_probability` z odpowiedzi API. Flaga OOD zapala się od `ood_min_features` cech poza p1–p99 `feature_profile.json`. Wynik etapu TRAIN (od `step-result` 1.1) niesie te same wartości co `metadata.json`, a parametry reguł (`max_fnr`, `max_ood_flag_rate`, od `job-params` 1.1) przychodzą z ustawień; brak pola oznacza wartość startową 0,05. Schemat obejmuje artefakty od v1.1; `metadata.json` modelu v1 ma starszy kształt.
 - **Klucz grupy** w manifeście to `text_sha256` próbki ludzkiej grupy (ADR-0026); służy do podziału i do bootstrapu grupowego (ADR-0021).
 
 ## Uruchomienie etapu w AWS Batch
@@ -75,15 +77,16 @@ Zbiór kodów jest otwarty (wzorzec `^[A-Z][A-Z0-9_]*$`), więc nowy kod nie ła
 | Kontrakt | Reguły |
 |---|---|
 | job-params | `output_prefix` kończy się na `/runs/{run_id}/steps/{step}/`; porcje numerowane od 0 i rozłączne; `model_prefix` = `…/models/{model_version}/`; champion ≠ challenger |
-| step-result | `counts` zgodne z `items`; wektor cech ma tyle wartości, ile `FEATURE_NAMES`, i tylko liczby skończone; `failure` wyklucza wynik etapu; `model_sha256` = SHA-256 `model.ubj` |
+| step-result | `counts` zgodne z `items`; wektor cech ma tyle wartości, ile `FEATURE_NAMES`, i tylko liczby skończone; `failure` wyklucza wynik etapu; `model_sha256` = SHA-256 `model.ubj`; w TRAIN `human_max < ai_min` |
 | dataset-manifest | `feature_names` = `FEATURE_NAMES` pakietu cech; `split_bucket` wynika z `group_key` (ADR-0026); w snapshocie treningowym brak rezerwy testowej, a `split` wynika z kubełka; grupa w jednej części; liczniki zgodne z członkami |
 | evaluation-report | `promotable` = zaliczone wszystkie bramki blokujące; G6 zawsze blokująca; `delta` = challenger − champion; bez championa brak G1 i G3 i pól porównania; macierze pomyłek dokładnie dla ocenianych modeli |
 | sample-record | `text_sha256` jest skrótem pola `text`; `char_count` = liczba punktów kodowych; kluczem próbki ludzkiej jest jej hash |
+| model-metadata | `feature_names` = `FEATURE_NAMES`; ranking ważności jest permutacją cech, malejącą według `mean_abs_shap`; `human_max < ai_min`; `ood_min_features` nie większe niż liczba cech; `validation.n` = `n_human + n_ai`; metryki walidacyjne w granicach `policy_parameters`; `base_model` wtedy i tylko wtedy, gdy `run_id` = `null` |
 | inference-log | wektor cech ma tyle wartości, ile `FEATURE_NAMES`, i tylko liczby skończone; `ood_features` i `top_features` tylko z `FEATURE_NAMES`; `token_count` jest `null` wtedy i tylko wtedy, gdy `error_code` = `TEXT_TOO_LONG` |
 
 ## Fikstury
 
-`fixtures/{kontrakt}/*.json` są poprawne (schemat zamknięty i niezmienniki), `fixtures/{kontrakt}/invalid/*.json` schemat musi odrzucić, każdą z jednego, opisanego nazwą powodu. Hashe i kubełki w fiksturach są prawdziwe; liczby metryk, progi i nazwy w S3 są ilustracyjne. Fikstury `job-params` i `step-result` obejmują każdy etap, `evaluation-report` — porównanie z championem i import v1.1 bez championa, a `inference-log` — ocenę całego tekstu, ocenę oknami i każdy kod odrzucenia. Liczby tokenów i okien w `inference-log` są przybliżone, ale zgodne z regułami usługi (próg 300 tokenów, tryb okien powyżej 800).
+`fixtures/{kontrakt}/*.json` są poprawne (schemat zamknięty i niezmienniki), `fixtures/{kontrakt}/invalid/*.json` schemat musi odrzucić, każdą z jednego, opisanego nazwą powodu. Hashe i kubełki w fiksturach są prawdziwe; liczby metryk, progi i nazwy w S3 są ilustracyjne. Fikstury `job-params` i `step-result` obejmują każdy etap, `evaluation-report` — porównanie z championem i import v1.1 bez championa, `inference-log` — ocenę całego tekstu, ocenę oknami i każdy kod odrzucenia, a `model-metadata` — artefakt v1.1 bez ponownego treningu i artefakt z etapu TRAIN zgodny z fiksturą wyniku TRAIN. Liczby tokenów i okien w `inference-log` są przybliżone, ale zgodne z regułami usługi (próg 300 tokenów, tryb okien powyżej 800).
 
 ## Uruchomienie
 
