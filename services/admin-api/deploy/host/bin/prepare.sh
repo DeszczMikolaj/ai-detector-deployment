@@ -1,6 +1,6 @@
 #!/bin/bash
 # Przed każdym startem i przeładowaniem usługi admin (#45, #47, M06): Compose, Caddyfile i skrypt ról bazy z S3,
-# obraz i hasła bazy z SSM, identyfikator instancji z IMDS (wieczorne zatrzymanie, U-29), logowanie do ECR.
+# obraz, hasła bazy i sekret bramy z SSM, identyfikator instancji z IMDS (wieczorne zatrzymanie, U-29), logowanie do ECR.
 set -euo pipefail
 . /opt/admin/host.env
 cd /opt/admin
@@ -24,6 +24,8 @@ superuser_password=$(param db-password)
 migrator_password=$(param db-migrator-password)
 app_password=$(param db-app-password)
 readonly_password=$(param db-readonly-password)
+# Sekret bramy (#46): jedna albo dwie wartości (rotacja) w osobnych liniach → lista po przecinku dla Springa.
+gateway_secrets=$(param gateway-verify | tr -s '\n' ',' | sed 's/,$//')
 
 umask 077
 {
@@ -33,6 +35,7 @@ umask 077
   printf 'TAI_MIGRATOR_PASSWORD=%s\n' "$migrator_password"
   printf 'TAI_APP_PASSWORD=%s\n' "$app_password"
   printf 'TAI_READONLY_PASSWORD=%s\n' "$readonly_password"
+  printf 'GATEWAY_VERIFY_SECRETS=%s\n' "$gateway_secrets"
 } > .env
 aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "${image%%/*}"
 docker compose pull --quiet

@@ -42,8 +42,12 @@ Etap IV 6.3, ADR-0011, ADR-0027 pkt 3a; WF-A-01, WF-A-02, U-07.
   token → 403; brak tokenu i sesji (np. formularz otwarty dłużej niż sesja) → jak wygasła sesja (`/login?expired`).
 - **Nagłówki:** wyłącznie `SecurityHeadersFilter` — domyślne nagłówki Spring Security są wyłączone (bez duplikatów).
 - **Aktor operacji** (`CurrentActor`): zalogowany administrator; konsumenci i zadania okresowe — system.
-- **Sekret bramy `X-Gateway-Verify`** i zaufanie do `X-Forwarded-For` dochodzą z tunelem Cloudflare (#46). Do tego
-  czasu adres do blokady pochodzi z połączenia (dostęp przez przekierowanie portu SSM).
+- **Sekret bramy `X-Gateway-Verify`** (`GatewayVerifyFilter`, ADR-0027 pkt 3c, #46): przy
+  `detector.security.gateway.enabled=true` (EC2) każde żądanie bez poprawnego nagłówka dostaje 403 — poza
+  `GET /actuator/health` (status dla deployu). Porównanie w stałym czasie, dwie wartości na czas rotacji
+  (`detector.security.gateway.secrets`, z SSM przez `prepare.sh`). Dopiero po poprawnym sekrecie liczą się
+  `X-Forwarded-For/Host/Proto` ustawione przez bramę — blokada (login, IP) widzi adres użytkownika; nagłówki wysłane
+  z pominięciem bramy niczego nie zmieniają. Lokalnie i w testach brama jest wyłączona (adres z połączenia).
 - **Logi:** `admin_login_succeeded`, `admin_login_failed`, `admin_login_locked` z loginem i adresem, nigdy z hasłem.
 
 ### Konta administratorów (WF-A-02)

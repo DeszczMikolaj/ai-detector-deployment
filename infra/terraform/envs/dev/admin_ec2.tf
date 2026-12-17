@@ -85,6 +85,23 @@ resource "aws_ssm_parameter" "admin_db_password" {
   value_wo_version = 1
 }
 
+# Sekret bramy X-Gateway-Verify (ADR-0027 pkt 3c, #46): Worker `admin` dodaje go do każdego żądania, admin-api
+# odrzuca żądania bez niego (403). Wartość write-only jak hasła bazy; Worker dostaje ją przez `wrangler secret put`
+# (runbook Cloudflare, krok 8). Rotacja: dwie wartości w osobnych liniach — admin-api przyjmuje obie.
+ephemeral "random_password" "admin_gateway_verify" {
+  length  = 48
+  special = false
+}
+
+resource "aws_ssm_parameter" "admin_gateway_verify" {
+  count = local.admin_enabled ? 1 : 0
+
+  name             = "${local.admin_param_prefix}/gateway-verify"
+  type             = "SecureString"
+  value_wo         = ephemeral.random_password.admin_gateway_verify.result
+  value_wo_version = 1
+}
+
 # Role bazy z etapu IV (tab. 29, db/init/01-roles.sh): tai_migrator (Flyway), tai_app (aplikacja), tai_readonly.
 locals {
   admin_db_roles = toset(["migrator", "app", "readonly"])

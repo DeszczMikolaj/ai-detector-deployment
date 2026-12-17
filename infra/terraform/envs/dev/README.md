@@ -206,6 +206,10 @@ docker compose exec -T db dropdb -U postgres restore_test && rm /var/tmp/restore
 ```
 **Odtworzenie właściwe** (awaria danych): `docker compose stop api`, potem jako `postgres`: `dropdb detector`, `createdb -O tai_owner detector` i `pg_restore -d detector` **bez** `--no-owner` (kopia zawiera właściciela `tai_owner` i uprawnienia ról), na końcu `docker compose start api`. Role muszą istnieć — tworzy je `01-roles.sh` przy inicjalizacji katalogu danych.
 
+### Wejście przez bramę Cloudflare (#46, ADR-0027)
+- **Sekret bramy:** parametr SSM `/ai-text-detector/admin/gateway-verify` (SecureString, *write-only*, tworzy Terraform). `prepare.sh` przekazuje go do admin-api, które odrzuca (403) każde żądanie bez nagłówka `X-Gateway-Verify` — poza `GET /actuator/health`. **Przekierowanie portu SSM nie wystarcza już do pracy w panelu**; diagnostyka: `curl -H "X-Gateway-Verify: <wartość z SSM>" http://localhost/...` na instancji. Worker `admin` dostaje tę samą wartość (runbook Cloudflare, krok 8).
+- **Uruchomienie zatrzymanej instancji:** Actions → **Admin start** → Run workflow (gałąź `main`) — rola `github-actions-ai-text-detector-admin-start` ze stacku `ci` (tylko `ec2:StartInstances` tej instancji). Link do workflowu jest na stronie 503 bramy.
+
 ### Konta administratorów (M08, WF-A-02)
 Panel wymaga logowania (Spring Security, `services/admin-api/README.md` → „Bezpieczeństwo”). Konto zakłada się poleceniem w kontenerze aplikacji — bez rejestracji w panelu; polecenie nie uruchamia aplikacji (schedulerów, konsumentów, wieczornego zatrzymania). W sesji SSM na instancji:
 ```bash
