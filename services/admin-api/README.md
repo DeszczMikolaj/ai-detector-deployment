@@ -38,7 +38,8 @@ Etap IV 6.3, ADR-0011, ADR-0027 pkt 3a; WF-A-01, WF-A-02, U-07.
   mówił `Lax` — obowiązuje nowsza decyzja), bez identyfikatora w URL, nowy identyfikator po zalogowaniu. Brak lub
   wygaśnięcie sesji: przekierowanie na `/login` (`?expired`), a dla htmx 401 z `HX-Refresh: true`. Wylogowanie:
   `POST /logout` z tokenem CSRF → `/login?logout`.
-- **CSRF:** token w sesji; formularze — ukryte pole, htmx — nagłówek `X-CSRF-TOKEN` z meta tagu (`admin.js`).
+- **CSRF:** token w sesji; formularze — ukryte pole, htmx — nagłówek `X-CSRF-TOKEN` z meta tagu (`admin.js`). Zły
+  token → 403; brak tokenu i sesji (np. formularz otwarty dłużej niż sesja) → jak wygasła sesja (`/login?expired`).
 - **Nagłówki:** wyłącznie `SecurityHeadersFilter` — domyślne nagłówki Spring Security są wyłączone (bez duplikatów).
 - **Aktor operacji** (`CurrentActor`): zalogowany administrator; konsumenci i zadania okresowe — system.
 - **Sekret bramy `X-Gateway-Verify`** i zaufanie do `X-Forwarded-For` dochodzą z tunelem Cloudflare (#46). Do tego

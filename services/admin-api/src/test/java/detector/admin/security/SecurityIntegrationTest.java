@@ -187,9 +187,14 @@ class SecurityIntegrationTest {
     }
 
     @Test
-    void loginWithoutCsrfTokenIsForbidden() throws Exception {
+    void loginWithoutValidCsrfTokenIsRejected() throws Exception {
         String username = newAdmin();
+        // Bez tokenu i bez sesji (np. formularz otwarty dłużej niż sesja): jak wygasła sesja — z powrotem na logowanie.
         mvc.perform(post("/login").param("username", username).param("password", PASSWORD))
+                .andExpect(redirectedUrl("/login?expired")).andExpect(unauthenticated());
+        // Zły token: 403.
+        mvc.perform(post("/login").param("username", username).param("password", PASSWORD)
+                        .with(csrf().useInvalidToken()))
                 .andExpect(status().isForbidden()).andExpect(unauthenticated());
     }
 
