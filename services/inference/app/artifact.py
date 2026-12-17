@@ -256,6 +256,7 @@ class Prediction:
     top_contributions: tuple[Contribution, ...]
     rest_shap_sum: float  # suma SHAP pozostałych cech: base_value + Σ top + rest = logit (I7)
     shap_ms: float
+    features: np.ndarray  # wektor cech (w trybie windows średnia ważona okien) — do inference-log
 
 
 @dataclass(frozen=True)
@@ -349,6 +350,7 @@ class ModelArtifact:
             ),
             rest_shap_sum=float(np.delete(shap_values, top).sum()),
             shap_ms=shap_ms,
+            features=values,
         )
 
 

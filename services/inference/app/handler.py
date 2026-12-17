@@ -16,10 +16,11 @@ Zasady (AGENTS.md, ADR-0004, ADR-0006):
 import json
 import os
 import time
+import uuid
+from datetime import UTC, datetime
+from pathlib import Path
 
 import numpy as np
-import uuid
-from pathlib import Path
 
 # ---------- INIT: raz na środowisko wykonawcze ----------
 _t0 = time.perf_counter()
@@ -30,7 +31,7 @@ from detector_features import (  # noqa: E402 — importy mierzone
     load_nlp,
     parse_doc,
 )
-from detector_features.text import sha256_hex  # noqa: E402
+from detector_features.text import TextNormalizationError, normalize_text, sha256_hex  # noqa: E402
 from detector_features.windows import (  # noqa: E402
     WHOLE_MODE_MAX_TOKENS,
     parse_windows,
@@ -38,14 +39,15 @@ from detector_features.windows import (  # noqa: E402
     sentence_token_counts,
 )
 
-from app import artifact, checks  # noqa: E402
+from app import artifact, checks, inference_log  # noqa: E402
 
 IMPORT_SECONDS = round(time.perf_counter() - _t0, 3)
 
 SPACY_MODEL = os.environ.get("SPACY_MODEL", DEFAULT_SPACY_MODEL)
 MODEL_URI = os.environ["MODEL_URI"]  # brak = błąd init; Lambda bez modelu nie powinna przyjmować ruchu
 MODEL_SHA256 = os.environ["MODEL_SHA256"]  # skrót checksums.json; ustawia procedura wydania (ADR-0023); brak = błąd init
-ORIGIN_VERIFY_PARAM = os.environ["ORIGIN_VERIFY_PARAM"]  # nazwa parametru SSM; brak = błąd init (fail-closed)
+ORIGIN_VERIFY_PARAM = os.environ["ORIGIN_VERIFY_PARAM"]
+INFERENCE_LOG_QUEUE_URL = os.environ["INFERENCE_LOG_QUEUE_URL"]  # kolejka inference-log (WF-C-16); brak = błąd init  # nazwa parametru SSM; brak = błąd init (fail-closed)
 MAX_TEXT_CHARS = int(os.environ.get("MAX_TEXT_CHARS", "20000"))
 SHAP_METHOD = os.environ.get("SHAP_METHOD", "exact")  # ADR-0016
 
@@ -77,6 +79,7 @@ def _load_origin_secrets() -> tuple[str, ...]:
 
 
 ORIGIN_SECRETS = _load_origin_secrets()
+INFERENCE_LOG = inference_log.Sender(INFERENCE_LOG_QUEUE_URL, inference_log.sqs_client())
 
 INIT_SECONDS = round(IMPORT_SECONDS + SPACY_LOAD_SECONDS + MODEL_LOAD_SECONDS + LANGUAGE_LOAD_SECONDS, 3)
 
@@ -136,10 +139,15 @@ def handler(event, context):
     global _is_cold
     cold_start = _is_cold
     _is_cold = False
+    received = time.perf_counter()
+    created_at = inference_log.timestamp(datetime.now(UTC))  # czas przyjęcia; ten sam przy ponowieniu wysyłki
     lambda_request_id = getattr(context, "aws_request_id", None) or str(uuid.uuid4())
     request_id = checks.request_id(event, lambda_request_id)
+    # Testy dymne wydania (wywołanie bezpośrednie przez IAM) to nie ruch klientów — nie trafiają do inference-log.
+    log_to_queue = not checks.is_direct_invoke(event)
 
     # Kontrole od najtańszej (etap IV, 6.2 kroki 1–4); żadna nie uruchamia pełnej analizy spaCy.
+    text = token_count = None
     try:
         checks.check_origin(event, ORIGIN_SECRETS)
         text = checks.parse_text(event)
@@ -148,6 +156,9 @@ def handler(event, context):
         token_count = checks.check_tokens(text, NLP)
         checks.check_language(text, LANGUAGE)
     except checks.Rejected as rejected:
+        if log_to_queue and rejected.code in inference_log.LOGGED_REJECTIONS:
+            _log_rejection(rejected, text, token_count, request_id=request_id, created_at=created_at,
+                           cold_start=cold_start, processing_ms=(time.perf_counter() - received) * 1000)
         # Log bez treści tekstu (ADR-0006): kod odrzucenia i liczby z odpowiedzi.
         print(json.dumps({
             "event": "reject",
@@ -217,7 +228,33 @@ def handler(event, context):
         "lambda_request_id": lambda_request_id,
     }))
 
+    if log_to_queue:
+        INFERENCE_LOG.send(inference_log.evaluation_message(
+            result, created_at=created_at, text_sha256=text_sha256, features=prediction.features,
+            window_count=window_count, cold_start=cold_start,
+        ))
     return _response(200, result)
+
+
+def _log_rejection(rejected, text: str | None, token_count: int | None, **fields) -> None:
+    """Odrzucenie tekstu klienta do inference-log: hash i długość tekstu znormalizowanego (normalization.v1)."""
+    if rejected.code == "TEXT_TOO_LONG":
+        # Limit długości działa przed normalizacją (tani), więc tekst normalizujemy dopiero na potrzeby logu.
+        try:
+            text = normalize_text(text)
+        except TextNormalizationError:
+            return  # tekst bez hasha nie trafia do logu
+    else:
+        token_count = rejected.details.get("token_count", token_count)
+    INFERENCE_LOG.send(inference_log.rejection_message(
+        error_code=rejected.code,
+        model_version=MODEL.version,
+        feature_schema_version=FEATURE_SCHEMA_VERSION,
+        text_sha256=sha256_hex(text),
+        char_count=len(text),
+        token_count=token_count,
+        **fields,
+    ))
 
 
 def _evaluation(prediction, request_id: str, *, mode: str, token_count: int, char_count: int, sentence_count: int) -> dict:

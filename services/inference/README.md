@@ -65,12 +65,22 @@ Każdy problem ma `request_id`: echo nagłówka `X-Request-Id` od Workera (UUID)
 
 **Prezentacja w UI (ADR-0016):** nazwy cech i log-odds są nieczytelne dla użytkownika — UI potrzebuje słownika cech po polsku i powinno pokazywać kierunek („w stronę AI / człowieka”), nie surowe liczby. SHAP wyjaśnia, na co patrzy model, a nie dowodzi, że tekst jest AI.
 
+### Log ocen do SQS `inference-log` (#48; WF-C-16, WN-10)
+Każda ocena i każde odrzucenie tekstu klienta (`TEXT_TOO_LONG`, `TEXT_TOO_SHORT`, `TEXT_NOT_POLISH`) daje jedną wiadomość w kolejce `inference-log` (`app/inference_log.py`, kontrakt `contracts/pipeline/inference-log.v1.schema.json`). Konsumentem jest admin-api (R07).
+
+- **Bez tekstu klienta** (ADR-0006, WN-10): `text_sha256` i `char_count` tekstu znormalizowanego (normalization.v1 — da się porównać z `core.sample`), wynik i kategoria jak w odpowiedzi API, nazwy cech OOD i wyjaśnienia, wektor 38 cech (w trybie okien średnia ważona okien), `window_count`. Test znacznika: unikalny ciąg w tekście nie pojawia się ani w logach, ani w wiadomości.
+- **Nie trafiają do logu:** `INVALID_BODY` i `ORIGIN_NOT_ALLOWED` (nie ma tekstu do oceny), tekst pusty po normalizacji (nie ma hasha), `INTERNAL` (zaburzałby agregaty dryfu, #75) i **wywołania bezpośrednie** — testy dymne wydania to nie ruch klientów.
+- **`TEXT_TOO_LONG`:** limit długości działa przed normalizacją, więc tekst jest normalizowany dopiero po decyzji o 413, tylko na potrzeby hasha i `char_count`; `token_count` = `null`.
+- **`mixed_content_flag` = `false`** przy każdej ocenie: kontrakt wymaga wartości logicznej, a wykrywanie treści mieszanej jest poza prototypem (U-24).
+- **Wysyłka synchroniczna** (Lambda zamraża środowisko po odpowiedzi): limity 1 s połączenie, 2 s odczyt, 2 próby; ponowienie wysyła tę samą treść, z tym samym `created_at` (czas przyjęcia żądania), więc konsument odrzuci duplikat po `(created_at, request_id)`. **Błąd wysyłki nie psuje odpowiedzi** — trafia do logu CloudWatch jako `event: inference_log_failed` (kod błędu, `request_id`, bez tekstu).
+
 ## Zmienne środowiskowe
 | Zmienna | Domyślnie | Opis |
 |---|---|---|
 | `MODEL_URI` | — (wymagana) | `s3://<bucket>/models/<wersja>/` albo katalog lokalny |
 | `MODEL_SHA256` | — (wymagana) | SHA-256 `checksums.json` artefaktu (ADR-0023); ustawia procedura wydania (`scripts/deploy_inference.py`, admin-api), Terraform go nie zmienia |
 | `MODEL_WORKDIR` | `/tmp/model` | dokąd pobrać artefakt z S3 |
+| `INFERENCE_LOG_QUEUE_URL` | — (wymagana) | URL kolejki SQS `inference-log` (Terraform: `aws_sqs_queue.inference_log`) |
 | `ORIGIN_VERIFY_PARAM` | — (wymagana) | nazwa parametru SSM z sekretem `X-Origin-Verify` (nie sam sekret); Terraform: `/ai-text-detector/inference/origin-verify` |
 | `MAX_TEXT_CHARS` | `20000` | limit długości tekstu |
 | `SHAP_METHOD` | `exact` | `exact` (TreeSHAP) albo `approx` (Saabas, ~5× szybsza) — ADR-0016 |
@@ -90,6 +100,7 @@ pip install xgboost-cpu==3.4.1 py3langid==0.4.0   # lub zostaw xgboost z trening
 $env:MODEL_URI = "artifacts\model-v1"
 $env:MODEL_SHA256 = (Get-FileHash artifacts\model-v1\checksums.json -Algorithm SHA256).Hash.ToLower()
 $env:ORIGIN_VERIFY_PARAM = "/ai-text-detector/inference/origin-verify"   # init czyta parametr z SSM (aws login)
+$env:INFERENCE_LOG_QUEUE_URL = "https://sqs.eu-north-1.amazonaws.com/0/lokalnie"  # wysyłka się nie uda — tylko log inference_log_failed
 $env:PYTHONPATH = "services\inference"
 python -c "import json, pathlib; from app.handler import handler; t = pathlib.Path('contracts/inference/smoke-text.txt').read_text(encoding='utf-8'); print(handler({'body': json.dumps({'text': t})}, None)['body'])"
 ```

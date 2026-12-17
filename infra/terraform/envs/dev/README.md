@@ -5,6 +5,7 @@ Infrastruktura projektu w regionie `eu-north-1`. Stan w buckecie z `../../bootst
 Obecnie:
 - **inference** (ADR-0004, ADR-0012) — ECR + Lambda (spaCy + XGBoost, model championa z S3 `models/<inference_model_version>/`) + API Gateway (HTTP API) z aliasem `champion`; kontrakt API: `services/inference/README.md`; sekret `X-Origin-Verify` w SSM `/ai-text-detector/inference/origin-verify` (SecureString, wartość *write-only* generowana przez Terraform, odczyt tylko dla roli Lambdy i administratorów),
 - **bucket artefaktów ML** (`artifacts.tf`, ADR-0012, ADR-0014) — modele, zbiory danych, wagi LLM, backupy.
+- **log ocen** (`inference_log.tf`, #48) — SQS `ai-text-detector-inference-log` (retencja 14 dni, long polling, SSE) z DLQ `ai-text-detector-inference-log-dlq` (po 5 nieudanych odbiorach, alarm `ai-text-detector-inference-log-dlq-not-empty`). Producent: Lambda inference (tylko `sqs:SendMessage`, zmienna `INFERENCE_LOG_QUEUE_URL`), format `contracts/pipeline/inference-log.v1.schema.json`; konsument: admin-api (R07), jego uprawnienia do odbioru — w R07.
 
 ## Zmienne przy każdym `plan` (ważne)
 Terraform nie pamięta wartości `-var` z poprzednich uruchomień. Dopóki tag obrazu nie przychodzi z CI, **każdy** `plan` musi podawać aktualne wartości:

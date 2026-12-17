@@ -380,6 +380,7 @@ def test_windows_ood_lists_most_extreme_value_without_length_features(model_dir)
 SECRET = "sekret-testowy"
 ORIGIN_PARAM = "/ai-text-detector/inference/origin-verify"
 REQUEST_ID = "0193f2c4-7b1e-7c3a-9d2e-5f1a2b3c4e01"
+QUEUE_URL = "https://sqs.eu-north-1.amazonaws.com/000000000000/ai-text-detector-inference-log"
 SHORT_POLISH = "Wczoraj wieczorem poszedłem do kina. Film był długi, ale bardzo ciekawy i dobrze zagrany. " * 3
 ENGLISH = "Yesterday evening I went to the cinema with my friends, and the film was long but very interesting. " * 20
 
@@ -394,12 +395,34 @@ class FakeSsm:
         return {"Parameter": {"Value": self.value}}
 
 
+class FakeSqs:
+    def __init__(self):
+        self.messages = []  # surowe MessageBody — test WN-10 przeszukuje je jako tekst
+        self.fail = False
+
+    def send_message(self, QueueUrl, MessageBody):
+        if self.fail:
+            raise TimeoutError("sqs niedostępne")
+        assert QueueUrl == QUEUE_URL
+        self.messages.append(MessageBody)
+        return {"MessageId": "m"}
+
+    def sent(self) -> list[dict]:
+        return [json.loads(body) for body in self.messages]
+
+
 @pytest.fixture
-def fake_ssm(monkeypatch):
+def fake_sqs():
+    return FakeSqs()
+
+
+@pytest.fixture
+def fake_ssm(monkeypatch, fake_sqs):
     import boto3
 
     ssm = FakeSsm(SECRET)
-    monkeypatch.setattr(boto3, "client", lambda service, **_: ssm if service == "ssm" else pytest.fail(service))
+    clients = {"ssm": ssm, "sqs": fake_sqs}
+    monkeypatch.setattr(boto3, "client", lambda service, **_: clients.get(service) or pytest.fail(service))
     return ssm
 
 
@@ -408,6 +431,7 @@ def _import_handler(monkeypatch, model_dir: Path):
     monkeypatch.setenv("MODEL_SHA256", _sha256(model_dir / "checksums.json"))
     monkeypatch.setenv("MAX_TEXT_CHARS", "20000")
     monkeypatch.setenv("ORIGIN_VERIFY_PARAM", ORIGIN_PARAM)
+    monkeypatch.setenv("INFERENCE_LOG_QUEUE_URL", QUEUE_URL)
     sys.modules.pop("app.handler", None)
     return importlib.import_module("app.handler")
 
@@ -569,6 +593,7 @@ def test_long_text_is_evaluated_in_windows_with_one_analysis(handler_module, mon
 def test_init_requires_model_sha256(model_dir, fake_ssm, monkeypatch):
     monkeypatch.setenv("MODEL_URI", str(model_dir))
     monkeypatch.setenv("ORIGIN_VERIFY_PARAM", ORIGIN_PARAM)
+    monkeypatch.setenv("INFERENCE_LOG_QUEUE_URL", QUEUE_URL)
     monkeypatch.delenv("MODEL_SHA256", raising=False)
     sys.modules.pop("app.handler", None)
     with pytest.raises(KeyError, match="MODEL_SHA256"):
@@ -635,3 +660,116 @@ def test_internal_error_is_problem(handler_module, monkeypatch, capsys):
     body = _assert_problem(handler_module.handler(_event({"text": TEXT}), None), 500, "INTERNAL")
     assert body["request_id"] == REQUEST_ID
     assert "Karpacza" not in capsys.readouterr().out
+
+
+# ---------- log ocen do SQS inference-log (#48; WF-C-16, WN-10) ----------
+
+MARKER = "Znacznikwnten7q4zx"  # unikalny ciąg: nie może trafić ani do logów, ani do SQS (WN-10)
+
+
+def _strict(schema):
+    """Schemat bez dodatkowych pól (jak test fikstur): producent nie może dokleić np. tekstu klienta."""
+    if isinstance(schema, dict):
+        out = {k: _strict(v) for k, v in schema.items()}
+        if out.get("type") == "object" and "properties" in out and "additionalProperties" not in out:
+            out["additionalProperties"] = False
+        return out
+    if isinstance(schema, list):
+        return [_strict(v) for v in schema]
+    return schema
+
+
+def _log_violations(message: dict) -> list[str]:
+    from jsonschema import Draft202012Validator
+
+    schema = json.loads((CONTRACTS / "pipeline" / "inference-log.v1.schema.json").read_text(encoding="utf-8"))
+    errors = [e.message for e in Draft202012Validator(_strict(schema)).iter_errors(message)]
+    sys.path.insert(0, str(CONTRACTS / "tests"))
+    try:
+        from pipeline_invariants import check_inference_log
+    finally:
+        sys.path.remove(str(CONTRACTS / "tests"))
+    return errors + check_inference_log(message, list(FEATURE_NAMES))
+
+
+def _with_marker(text: str) -> str:
+    return text.replace("Karpacza", f"Karpacza {MARKER}", 1)
+
+
+@needs_spacy_model
+def test_evaluation_is_logged_without_text(handler_module, fake_sqs, capsys):
+    from detector_features.text import text_sha256
+
+    text = _with_marker(TEXT)
+    body = json.loads(handler_module.handler(_event({"text": text}), None)["body"])
+    [message] = fake_sqs.sent()
+    assert _log_violations(message) == []
+    assert message["request_id"] == body["request_id"] == REQUEST_ID
+    assert message["text_sha256"] == text_sha256(text)  # hash tekstu znormalizowanego (normalization.v1)
+    assert (message["ai_probability"], message["category"]) == (body["document"]["ai_probability"], body["document"]["category"])
+    assert message["top_features"] == [f["name"] for f in body["explanation"]["top_features"]]
+    assert (message["window_count"], len(message["features"])) == (1, N_FEATURES)
+    assert MARKER not in capsys.readouterr().out and MARKER not in "".join(fake_sqs.messages)  # WN-10
+
+
+@needs_spacy_model
+def test_windows_evaluation_logs_weighted_features(handler_module, fake_sqs):
+    handler_module.handler(_event({"text": "\n\n".join([TEXT.strip()] * 3)}), None)
+    [message] = fake_sqs.sent()
+    assert _log_violations(message) == []
+    assert message["window_count"] >= 5
+
+
+@needs_spacy_model
+@pytest.mark.parametrize(
+    ("text", "code", "tokens"),
+    [
+        ("a" * 20001 + f" {MARKER}", "TEXT_TOO_LONG", None),
+        (f"{MARKER} " + SHORT_POLISH, "TEXT_TOO_SHORT", "count"),
+        (f"{MARKER} " + ENGLISH, "TEXT_NOT_POLISH", "count"),
+    ],
+)
+def test_client_text_rejections_are_logged(handler_module, fake_sqs, capsys, text, code, tokens):
+    from detector_features import count_tokens
+    from detector_features.text import normalize_text, text_sha256
+
+    handler_module.handler(_event({"text": text}), None)
+    [message] = fake_sqs.sent()
+    assert _log_violations(message) == []
+    assert message["error_code"] == code
+    assert message["text_sha256"] == text_sha256(text)
+    assert message["char_count"] == len(normalize_text(text))
+    expected_tokens = None if tokens is None else count_tokens(normalize_text(text), handler_module.NLP)
+    assert message["token_count"] == expected_tokens
+    assert MARKER not in capsys.readouterr().out and MARKER not in "".join(fake_sqs.messages)  # WN-10
+
+
+@needs_spacy_model
+@pytest.mark.parametrize(
+    "event",
+    [
+        _direct_event({"text": TEXT}),  # test dymny wydania
+        _event({"text": TEXT}, secret="zły"),  # ORIGIN_NOT_ALLOWED
+        _event("to nie json"),  # INVALID_BODY
+        _event({"text": "   "}),  # pusty po normalizacji — nie ma hasha
+    ],
+)
+def test_not_logged(handler_module, fake_sqs, event):
+    handler_module.handler(event, None)
+    assert fake_sqs.messages == []
+
+
+@needs_spacy_model
+def test_internal_error_is_not_logged(handler_module, fake_sqs, monkeypatch):
+    monkeypatch.setattr(handler_module, "features_from_parsed", lambda *_: (_ for _ in ()).throw(RuntimeError("x")))
+    assert handler_module.handler(_event({"text": TEXT}), None)["statusCode"] == 500
+    assert fake_sqs.messages == []  # INTERNAL zaburzałby agregaty dryfu (#75)
+
+
+@needs_spacy_model
+def test_queue_failure_does_not_break_response(handler_module, fake_sqs, capsys):
+    fake_sqs.fail = True
+    assert handler_module.handler(_event({"text": TEXT}), None)["statusCode"] == 200
+    assert handler_module.handler(_event({"text": SHORT_POLISH}), None)["statusCode"] == 422
+    failures = [json.loads(line) for line in capsys.readouterr().out.splitlines() if "inference_log_failed" in line]
+    assert [f["error_code"] for f in failures] == [None, "TEXT_TOO_SHORT"]
