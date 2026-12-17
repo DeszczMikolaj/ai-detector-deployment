@@ -23,7 +23,7 @@ FIXTURES = PIPELINE / "fixtures"
 SCHEMA_PY = ROOT / "packages" / "features" / "src" / "detector_features" / "schema.py"
 
 CONTRACTS = ["job-params", "step-result", "job-event", "dataset-manifest", "evaluation-report", "sample-record",
-             "inference-log"]
+             "inference-log", "model-metadata"]
 
 
 def _load(path: Path) -> Any:
@@ -84,6 +84,7 @@ INVARIANTS = {
     "evaluation-report": inv.check_evaluation_report,
     "sample-record": inv.check_sample_record,
     "inference-log": lambda d: inv.check_inference_log(d, FEATURE_NAMES),
+    "model-metadata": lambda d: inv.check_model_metadata(d, FEATURE_NAMES),
 }
 
 
@@ -260,3 +261,52 @@ def test_inference_log_codes_are_api_error_codes() -> None:
     """Kody odrzucenia w fiksturach pochodzą z kontraktu usługi oceny 1.1 (problem.v1, P02)."""
     codes = {_load(p)["error_code"] for p in _valid("inference-log")} - {None}
     assert codes == {"TEXT_TOO_LONG", "TEXT_TOO_SHORT", "TEXT_NOT_POLISH"}
+
+
+def test_invariant_train_thresholds_do_not_overlap() -> None:
+    doc = _fixture("step-result", "train.json")
+    doc["train"]["human_max"] = doc["train"]["ai_min"]
+    assert any("human_max" in e for e in inv.check_step_result(doc, len(FEATURE_NAMES)))
+
+
+@pytest.mark.parametrize(
+    ("change", "expected"),
+    [
+        pytest.param(lambda d: d["thresholds"].update(human_max=d["thresholds"]["ai_min"]), "human_max", id="thresholds"),
+        pytest.param(lambda d: d.update(feature_names=d["feature_names"][::-1]), "FEATURE_NAMES", id="feature-names"),
+        pytest.param(lambda d: d["feature_importance"]["ranking"].pop(), "permutacją", id="ranking-incomplete"),
+        pytest.param(lambda d: d["feature_importance"]["ranking"].reverse(), "malejący", id="ranking-order"),
+        pytest.param(lambda d: d["feature_importance"]["mean_abs_shap"].pop("Token_Count"), "mean_abs_shap", id="shap-keys"),
+        pytest.param(lambda d: d.update(ood_min_features=len(FEATURE_NAMES) + 1), "ood_min_features", id="ood-m"),
+        pytest.param(lambda d: d["validation"].update(n=d["validation"]["n"] + 1), "validation.n", id="validation-n"),
+        pytest.param(lambda d: d["validation_metrics"].update(fpr_at_ai_min=0.05), "max_fpr", id="fpr-over-limit"),
+        pytest.param(lambda d: d["validation_metrics"].update(fnr_at_human_max=0.06), "max_fnr", id="fnr-over-limit"),
+        pytest.param(lambda d: d["validation_metrics"].update(ood_flag_rate=0.2), "max_ood_flag_rate", id="ood-over-limit"),
+        pytest.param(lambda d: d.update(run_id=7), "base_model", id="base-model-with-run"),
+    ],
+)
+def test_invariant_model_metadata(change, expected: str) -> None:
+    doc = _fixture("model-metadata", "v1.1-import.json")
+    change(doc)
+    assert any(expected in e for e in inv.check_model_metadata(doc, FEATURE_NAMES))
+
+
+def test_model_metadata_matches_train_result() -> None:
+    """metadata.json artefaktu i wynik etapu TRAIN niosą te same progi, kalibrację i m."""
+    meta = _fixture("model-metadata", "pipeline-train.json")
+    train = _fixture("step-result", "train.json")["train"]
+    assert meta["model_version"] == train["model"]["model_version"]
+    assert meta["thresholds"]["ai_min"] == train["ai_min"]
+    assert meta["thresholds"]["human_max"] == train["human_max"]
+    assert meta["calibration"] == train["calibration"]
+    assert meta["ood_min_features"] == train["ood_min_features"]
+    assert meta["data"]["manifest_sha256"] == train["data"]["manifest_sha256"]
+
+
+def test_model_metadata_thresholds_fit_inference_contract() -> None:
+    """Usługa oceny przepisuje progi i kalibrację do model w odpowiedzi evaluate-response.v1 (C1)."""
+    response = _load(ROOT / "contracts" / "inference" / "evaluate-response.v1.schema.json")
+    model = response["$defs"]["Model"]["properties"]
+    meta = _fixture("model-metadata", "v1.1-import.json")
+    assert set(model["thresholds"]["required"]) <= set(meta["thresholds"])
+    assert meta["calibration"]["method"] in model["calibration"]["properties"]["method"]["enum"]
