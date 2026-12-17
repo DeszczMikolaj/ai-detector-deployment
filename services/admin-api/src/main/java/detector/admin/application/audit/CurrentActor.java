@@ -3,9 +3,9 @@ package detector.admin.application.audit;
 import java.util.Optional;
 
 /**
- * Kto wykonuje operację: {@code created_by}, {@code reviewed_by} i {@code audit_log.actor_user_id}. Do czasu Spring
- * Security (M08) działa {@link #SYSTEM}; M08 dostarczy realizację z kontekstu bezpieczeństwa jako bean typu
- * {@code CurrentActor}, bez zmian w serwisach.
+ * Kto wykonuje operację: {@code created_by}, {@code reviewed_by} i {@code audit_log.actor_user_id}. Realizacja z
+ * kontekstu Spring Security (M08): zalogowany administrator, a bez uwierzytelnienia (konsumenci, zadania okresowe)
+ * — system, jak {@link #SYSTEM}.
  */
 public interface CurrentActor {
 

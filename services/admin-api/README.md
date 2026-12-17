@@ -3,7 +3,7 @@
 Panel administratora i backend ścieżki administracyjnej: Spring Boot 4.1, Java 21, Maven, szablony JTE (SSR) z htmx,
 PostgreSQL 16 z migracjami Flyway (ADR-0011, ADR-0022, ADR-0024).
 
-Stan: szkielet (M01) + klienci AWS i uzgadnianie aliasu championa (#38) + procedura wydania usługi oceny (#36) + porty i widoki admin-ui (P03) + układ panelu, logowanie i nagłówki bezpieczeństwa (P05) + schemat bazy, role i migracje (R02). Bez Spring Security (M08) i widoków P06–P10.
+Stan: szkielet (M01) + klienci AWS i uzgadnianie aliasu championa (#38) + procedura wydania usługi oceny (#36) + porty i widoki admin-ui (P03) + układ panelu, logowanie i nagłówki bezpieczeństwa (P05) + schemat bazy, role i migracje (R02) + bezpieczeństwo: logowanie, sesja, CSRF, blokada prób (M08). Bez widoków P06–P10.
 
 ## Uruchomienie
 
@@ -13,13 +13,53 @@ przypiętą w `.mvn/wrapper/maven-wrapper.properties` (na Windowsie `.\mvnw.cmd`
 | Cel | Polecenie (z katalogu `services/admin-api`) |
 |---|---|
 | Testy + pokrycie (bramka 80 % linii) | `./mvnw verify` → raport w `target/site/jacoco/index.html` |
-| Aplikacja z bazą w kontenerze (bez instalowania Postgresa) | `./mvnw spring-boot:test-run` → http://localhost:8080 |
+| Aplikacja z bazą w kontenerze (bez instalowania Postgresa) | `./mvnw spring-boot:test-run` → http://localhost:8080; konto `admin`, hasło w logu startu |
 | Jak wyżej, z odświeżaniem szablonów bez restartu | `./mvnw spring-boot:test-run -Dspring-boot.run.profiles=local` |
 | Pełny stos jak na EC2 (bez Caddy) | `cp .env.example .env && docker compose up --build` |
 | CSS panelu lokalnie (bez Node.js) | `bash scripts/sync-admin-css.sh` → `src/main/resources/static/assets/admin.css` (poza gitem) |
 | Sam obraz (kontekst = katalog główny repo) | z katalogu głównego: `docker build -f services/admin-api/Dockerfile -t admin-api .` |
 
-Health check: `GET /actuator/health` (oraz `/actuator/health/liveness`, `/readiness`).
+Health check: `GET /actuator/health` (oraz `/actuator/health/liveness`, `/readiness`) — bez logowania sam status,
+szczegóły komponentów tylko dla zalogowanego administratora.
+
+## Bezpieczeństwo (M08, `detector.admin.security`)
+
+Etap IV 6.3, ADR-0011, ADR-0027 pkt 3a; WF-A-01, WF-A-02, U-07.
+
+- **Logowanie formularzem** (`POST /login`, pola `username` i `password`, token CSRF). Hasła **Argon2id** (OWASP: 19 MiB,
+  2 iteracje, 1 wątek; Bouncy Castle). Login bez rozróżniania wielkości liter. Bez logowania dostępne są tylko
+  `/login`, `/assets/**`, `/actuator/health` i `/error`.
+- **Blokada** po 5 nieudanych próbach w 15 minut — na 15 minut, dla pary **(login, IP)** w `core.login_attempt`
+  (przetrwa restart). Zablokowana para nie ma sprawdzanego hasła (`/login?locked`). Złe hasło, nieistniejący login
+  i wyłączone konto dają ten sam komunikat i zwiększają licznik — odpowiedź nie zdradza, które konta istnieją.
+  Login > 64 i hasło > 256 znaków są odrzucane przed Argon2 (ochrona przed DoS). Menedżer uwierzytelniania nie ma
+  rodzica, więc odrzucenie nie trafia do drugiego dostawcy, który ominąłby blokadę.
+- **Sesja** 30 min bezczynności, ciasteczko `JSESSIONID` `HttpOnly; Secure; SameSite=Strict` (ADR-0027; projekt etapu IV
+  mówił `Lax` — obowiązuje nowsza decyzja), bez identyfikatora w URL, nowy identyfikator po zalogowaniu. Brak lub
+  wygaśnięcie sesji: przekierowanie na `/login` (`?expired`), a dla htmx 401 z `HX-Refresh: true`. Wylogowanie:
+  `POST /logout` z tokenem CSRF → `/login?logout`.
+- **CSRF:** token w sesji; formularze — ukryte pole, htmx — nagłówek `X-CSRF-TOKEN` z meta tagu (`admin.js`). Zły
+  token → 403; brak tokenu i sesji (np. formularz otwarty dłużej niż sesja) → jak wygasła sesja (`/login?expired`).
+- **Nagłówki:** wyłącznie `SecurityHeadersFilter` — domyślne nagłówki Spring Security są wyłączone (bez duplikatów).
+- **Aktor operacji** (`CurrentActor`): zalogowany administrator; konsumenci i zadania okresowe — system.
+- **Sekret bramy `X-Gateway-Verify`** i zaufanie do `X-Forwarded-For` dochodzą z tunelem Cloudflare (#46). Do tego
+  czasu adres do blokady pochodzi z połączenia (dostęp przez przekierowanie portu SSM).
+- **Logi:** `admin_login_succeeded`, `admin_login_failed`, `admin_login_locked` z loginem i adresem, nigdy z hasłem.
+
+### Konta administratorów (WF-A-02)
+
+Bez rejestracji w panelu. Polecenie działa zamiast aplikacji (nie uruchamia Springa, schedulerów ani konsumentów),
+łączy się z bazą tymi samymi zmiennymi (`DB_URL`, `DB_USER`, `DB_PASSWORD`) i zapisuje wpis w `core.audit_log`.
+Hasło jest czytane dwa razy z konsoli, nigdy z argumentów (12–256 znaków); login: 3–64 znaki `[a-z0-9._-]`.
+
+```bash
+# na EC2, w sesji SSM (sudo -i), katalog /opt/admin
+docker compose run --rm --no-deps api create-user <login>
+docker compose run --rm --no-deps api set-password <login>
+```
+
+Lokalnie (`spring-boot:test-run` albo profil `local`) przy pustej bazie powstaje konto `admin` z losowym hasłem
+wypisanym w logu startu.
 
 ## Układ pakietów
 
@@ -47,7 +87,7 @@ Szablony: `src/main/jte/`, prekompilowane w buildzie (`jte-maven-plugin`), więc
   toastów), `layout/bare.jte` (logowanie). Wspólne dane stron (`LayoutContext`: teksty, CSRF, nawigacja,
   `request_id`) dokłada `LayoutAdvice`. Teksty wyłącznie z `src/main/resources/messages.properties`.
 - **Logowanie:** `GET /login`; formularz `POST /login` z polami `username` i `password` oraz parametry `?error`,
-  `?logout`, `?expired` obsługuje Spring Security z M08 (#50). Token CSRF (atrybut `_csrf`) trafia do meta tagów i
+  `?locked`, `?logout`, `?expired` obsługuje Spring Security (sekcja „Bezpieczeństwo”). Token CSRF (atrybut `_csrf`) trafia do meta tagów i
   ukrytego pola; `admin.js` dokłada go jako nagłówek do żądań htmx. Wygasła sesja: 401 z `HX-Refresh: true` dla żądań
   htmx (M08), `admin.js` przeładowuje stronę jako zapas.
 - **Nagłówki (`web.http`):** `SecurityHeadersFilter` — CSP `default-src 'none'` + tylko własny host, bez
@@ -82,8 +122,9 @@ Realizacje portów P03 w `persistence.adminui` przechodzą te same testy kontrak
 - **Import** (`SamplePort.importFile`): plik **JSON Lines** w UTF-8, jeden obiekt na wiersz z polami `text` (wymagane), `domain`, `license`, `sourceRef`, `note`; puste wiersze są pomijane, BOM na początku jest dozwolony. Plik nie w UTF-8 → `file:UNREADABLE`. Rekordy z błędem trafiają do raportu z kodem: `EXACT_DUPLICATE` albo `TEST_SET_DUPLICATE` (z id istniejącej próbki), `INVALID_RECORD` (nie obiekt JSON), kod walidacji pola (`REQUIRED`, `INVALID`, `UNKNOWN`…). Każdy rekord to osobna transakcja; podsumowanie w audycie jako `SAMPLES_IMPORTED`.
 - **Decyzje** (`approve`, `reject`, `bulk`): blokada wiersza (`SELECT … FOR UPDATE`), tylko próbki `pending`; kontrola `MANUAL_REVIEW` dostaje wynik `manual` z powodem odrzucenia. Akcja zbiorcza wykonuje każdą próbkę w osobnej transakcji i zwraca `NOT_FOUND` albo `NOT_PENDING` dla pozostałych.
 - **Przegląd stanu** (tab. 30): karta championa z ostatniej promocji `DONE` i raportu ewaluacji (metryki `roc_auc`, `fpr_at_ai_min`, `ai_min` z `evaluation_metric`, wycinek `ALL`), licznik nowych próbek z zapytania etapu IV, aktywne uruchomienie z etykietą etapu i 10 ostatnich wpisów audytu. Alerty: `NO_CHAMPION`, `CHAMPION_REPORT_MISSING`, `PENDING_SAMPLES`, `AWAITING_DECISION`, `FAILED_CHUNKS`, `RUNNABLE_TOO_LONG` (`batch.runnable_max_minutes`), `ALIAS_MISMATCH`. Wersja stanu to dodatni skrót SHA-256 treści widoku, więc odpowiedź 204 oznacza brak jakiejkolwiek zmiany.
-- **Dziennik audytu**: filtry po aktorze („system” do czasu M08), akcji i dacie (całe doby czasu polskiego); cel wpisu jako `typ:id`.
-- **Aktor** (`application.audit.CurrentActor`): do M08 `SYSTEM`, czyli puste `created_by`, `reviewed_by` i `actor_user_id`. M08 dostarcza własny bean tego typu.
+- **Dziennik audytu**: filtry po aktorze (zalogowany administrator albo „system”), akcji i dacie (całe doby czasu polskiego); cel wpisu jako `typ:id`.
+- **Aktor** (`application.audit.CurrentActor`): realizacja z kontekstu Spring Security (`detector.admin.security`) —
+  zalogowany administrator; bez uwierzytelnienia puste `created_by`, `reviewed_by` i `actor_user_id` (system).
 
 ## Integracja z AWS (`detector.aws.*`)
 

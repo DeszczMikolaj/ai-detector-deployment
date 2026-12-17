@@ -28,6 +28,8 @@
         <htmx-spring-boot.version>6.0.2</htmx-spring-boot.version>
         <jsoup.version>1.24.1</jsoup.version>
         <lingua.version>1.2.2</lingua.version>
+        <!-- Argon2id w Spring Security (M08) wymaga implementacji z Bouncy Castle. -->
+        <bouncycastle.version>1.85</bouncycastle.version>
         <!-- Wymóg kamienia milowego VI: pokrycie testami co najmniej 80 % linii. -->
         <coverage.minimum>0.80</coverage.minimum>
     </properties>
@@ -52,6 +54,16 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+        <!-- Logowanie, sesja, CSRF, blokada prób (M08, etap IV 6.3). -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.bouncycastle</groupId>
+            <artifactId>bcprov-jdk18on</artifactId>
+            <version>${bouncycastle.version}</version>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -179,6 +191,11 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webmvc-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security-test</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>

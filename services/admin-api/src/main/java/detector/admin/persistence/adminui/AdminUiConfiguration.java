@@ -1,6 +1,5 @@
 package detector.admin.persistence.adminui;
 
-import detector.admin.application.audit.CurrentActor;
 import detector.admin.application.sample.AdmissionChecks;
 import detector.admin.application.sample.LanguageDetector;
 import detector.admin.application.sample.TokenEstimator;
@@ -11,17 +10,11 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Beany realizacji portów admin-ui na bazie (R03). {@link CurrentActor} i {@link LanguageDetector} są warunkowe:
- * M08 dostarczy aktora z kontekstu Spring Security, a testy mogą podstawić atrapę detektora języka.
+ * Beany realizacji portów admin-ui na bazie (R03). {@link LanguageDetector} jest warunkowy, żeby testy mogły podstawić
+ * atrapę. Aktora operacji ({@code CurrentActor}) dostarcza Spring Security (M08, {@code detector.admin.security}).
  */
 @Configuration(proxyBeanMethods = false)
 class AdminUiConfiguration {
-
-    @Bean
-    @ConditionalOnMissingBean
-    CurrentActor currentActor() {
-        return CurrentActor.SYSTEM;
-    }
 
     @Bean
     @ConditionalOnMissingBean
