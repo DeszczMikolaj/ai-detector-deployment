@@ -92,6 +92,15 @@ class WebPagesTest {
         assertThat(doc.select("form input[type=hidden][name=_csrf]").val()).isNotBlank();
     }
 
+    /** Bez ikony przeglądarka pyta o /favicon.ico, a Spring Security wraca tam po zalogowaniu zamiast do panelu. */
+    @Test
+    void loginPageHasItsOwnIcon() throws Exception {
+        Document doc = page(get("/login"));
+
+        mvc.perform(get(doc.select("link[rel=icon]").attr("href"))).andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "image/svg+xml"));
+    }
+
     @Test
     void loginFormMatchesSpringSecurityDefaults() throws Exception {
         Document doc = page(get("/login"));
