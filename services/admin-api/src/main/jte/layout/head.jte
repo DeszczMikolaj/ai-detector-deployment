@@ -11,6 +11,7 @@
 <meta name="_csrf" content="${layout.csrf().get().token()}">
 @endif
 <link rel="preload" href="/assets/fonts/ibm-plex-sans-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/admin.css">
 <script src="/assets/htmx-2.0.11.min.js" defer></script>
 <script src="/assets/admin.js" defer></script>
