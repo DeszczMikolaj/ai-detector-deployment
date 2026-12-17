@@ -9,8 +9,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import detector.admin.application.port.InferenceReleasePort.SmokeTestFailedException;
+import detector.admin.aws.LambdaSmokeTest.Document;
 import detector.admin.aws.LambdaSmokeTest.Evaluation;
 import detector.admin.aws.LambdaSmokeTest.Explanation;
+import detector.admin.aws.LambdaSmokeTest.Model;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -27,8 +29,9 @@ import tools.jackson.databind.json.JsonMapper;
 class LambdaSmokeTestTest {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
-    private static final Map<String, Object> GOOD = Map.of("label", "human", "ai_probability", 0.15,
-            "explanation", Map.of("top_features", List.of(1, 2, 3, 4, 5)), "model_version", "v2", "timing", Map.of());
+    private static final Map<String, Object> GOOD = Map.of("schema_version", "1.1", "model", Map.of("version", "v2"),
+            "document", Map.of("category", "human_style", "ai_probability", 0.15),
+            "explanation", Map.of("top_features", List.of(1, 2, 3, 4, 5)), "timing", Map.of());
 
     private final LambdaClient lambda = mock(LambdaClient.class);
     private final Sleeper sleeper = mock(Sleeper.class);
@@ -77,7 +80,7 @@ class LambdaSmokeTestTest {
 
         assertThatThrownBy(() -> smokeTest.run("9", "v3"))
                 .isInstanceOf(SmokeTestFailedException.class)
-                .hasMessageContaining("model_version=v2, oczekiwano v3");
+                .hasMessageContaining("model.version=v2, oczekiwano v3");
     }
 
     @Test
@@ -100,11 +103,11 @@ class LambdaSmokeTestTest {
     @Test
     void checkReportsEveryContractViolation() {
         assertThat(LambdaSmokeTest.check(null, "v2")).containsExactly("odpowiedź bez treści");
-        assertThat(LambdaSmokeTest.check(new Evaluation("maybe", 1.5, new Explanation(List.of(1)), "v1"), "v2"))
-                .hasSize(4);
-        assertThat(LambdaSmokeTest.check(new Evaluation("ai", null, null, "v2"), null)).hasSize(2);
-        assertThat(LambdaSmokeTest.check(new Evaluation("ai", 0.9, new Explanation(List.of(1, 2, 3, 4, 5)), "x"), null))
-                .isEmpty();
+        assertThat(LambdaSmokeTest.check(new Evaluation("2.0", new Model("v1"), new Document("maybe", 1.5),
+                new Explanation(List.of(1))), "v2")).hasSize(5);
+        assertThat(LambdaSmokeTest.check(new Evaluation("1.1", null, null, null), null)).hasSize(3);
+        assertThat(LambdaSmokeTest.check(new Evaluation("1.1", new Model("x"), new Document("ai_style", 0.9),
+                new Explanation(List.of(1, 2, 3, 4, 5))), null)).isEmpty();
     }
 
     private void respond(Function<String, String> byText) {

@@ -6,16 +6,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import detector.admin.application.port.CatalogPort;
 import detector.admin.application.view.LlmCatalogEntry;
-import detector.admin.web.ui.Texts;
-import gg.jte.springframework.boot.autoconfigure.JteAutoConfiguration;
-import gg.jte.springframework.boot.autoconfigure.ServletJteAutoConfiguration;
+import detector.admin.web.PanelWebTest;
 import java.util.ArrayList;
 import java.util.List;
 import org.jsoup.Jsoup;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
-import org.springframework.boot.autoconfigure.context.MessageSourceAutoConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -24,9 +20,8 @@ import org.springframework.test.web.servlet.MockMvc;
 
 /** Katalog generatorów: rozmiar, skrócona suma z pełną w {@code title}, stan słowem i symbolem. */
 @WebMvcTest(GeneratorsController.class)
-@Import({Texts.class, GeneratorsControllerTest.Stub.class})
-@ImportAutoConfiguration({JteAutoConfiguration.class, ServletJteAutoConfiguration.class,
-        MessageSourceAutoConfiguration.class})
+@PanelWebTest
+@Import(GeneratorsControllerTest.Stub.class)
 class GeneratorsControllerTest {
 
     static final String SHA = "a".repeat(64);

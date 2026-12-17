@@ -3,15 +3,10 @@ package detector.admin.web.overview;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import detector.admin.web.ui.Texts;
-import gg.jte.springframework.boot.autoconfigure.JteAutoConfiguration;
-import gg.jte.springframework.boot.autoconfigure.ServletJteAutoConfiguration;
+import detector.admin.web.PanelWebTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
-import org.springframework.boot.autoconfigure.context.MessageSourceAutoConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
-import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 
 /**
@@ -19,9 +14,7 @@ import org.springframework.test.web.servlet.MockMvc;
  * Test nie zależy od tego, czy w aplikacji jest już adapter R03 — kontekst MVC nie ma żadnej realizacji portu.
  */
 @WebMvcTest(OverviewController.class)
-@Import(Texts.class)
-@ImportAutoConfiguration({JteAutoConfiguration.class, ServletJteAutoConfiguration.class,
-        MessageSourceAutoConfiguration.class})
+@PanelWebTest
 class OverviewWithoutPortTest {
 
     @Autowired

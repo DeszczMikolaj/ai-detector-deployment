@@ -290,6 +290,10 @@
           "$ref": "#/$defs/probability",
           "description": "Próg kategorii ai_style wyznaczony na validation (ADR-0021, pkt 1)."
         },
+        "human_max": {
+          "$ref": "#/$defs/probability",
+          "description": "Od 1.1. Próg kategorii human_style wyznaczony na validation (ADR-0028, pkt 4); human_max < ai_min."
+        },
         "calibration": {
           "type": "object",
           "required": [
@@ -326,6 +330,11 @@
               }
             }
           ]
+        },
+        "ood_min_features": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Od 1.1. Parametr m reguły OOD wyznaczony na validation (ADR-0028, pkt 5)."
         },
         "data": {
           "type": "object",

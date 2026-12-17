@@ -23,6 +23,11 @@ class DemoConfigurationTest {
         other.setBeanClassName("detector.admin.persistenceless.Other");
         registry.registerBeanDefinition("other", other);
         registry.registerBeanDefinition("factoryBean", new RootBeanDefinition());
+        for (String loginBean : DemoConfiguration.DATABASE_LOGIN_BEANS) {
+            var definition = new RootBeanDefinition();
+            definition.setBeanClassName(loginBean);
+            registry.registerBeanDefinition(loginBean, definition);
+        }
 
         DemoConfiguration.removePersistenceBeans(registry);
 

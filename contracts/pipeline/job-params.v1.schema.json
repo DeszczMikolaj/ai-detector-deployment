@@ -281,6 +281,18 @@
           "exclusiveMaximum": 1,
           "description": "eval.max_fpr_threshold: ai_min = najmniejszy próg z FPR ≤ max_fpr na validation (ADR-0021)."
         },
+        "max_fnr": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 1,
+          "description": "Od 1.1. eval.max_fnr_human_max: human_max = największy próg poniżej ai_min z FNR ≤ max_fnr na validation (ADR-0028, pkt 4). Brak pola = 0,05."
+        },
+        "max_ood_flag_rate": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 1,
+          "description": "Od 1.1. eval.max_ood_flag_rate: m = najmniejsza liczba cech, przy której flaga OOD zapala się dla ≤ max_ood_flag_rate próbek validation (ADR-0028, pkt 5). Brak pola = 0,05."
+        },
         "calibration": {
           "enum": [
             "platt",

@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import detector.admin.application.port.Upload;
+import detector.admin.web.SignedInAdmin;
 import jakarta.servlet.MultipartConfigElement;
 import java.nio.charset.StandardCharsets;
 import org.jsoup.Jsoup;
@@ -32,6 +33,7 @@ import org.springframework.test.web.servlet.RequestBuilder;
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles({"fake", "demo"})
+@SignedInAdmin
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 @ExtendWith(OutputCaptureExtension.class)
 class SamplesFlowTest {

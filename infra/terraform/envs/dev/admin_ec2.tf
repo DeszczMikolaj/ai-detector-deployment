@@ -2,9 +2,9 @@
 # etap IV, podrozdz. 6.3 i 7.9). Wdrożenie dwuetapowe jak przy workerze: pierwszy apply tworzy repozytorium
 # ECR; instancja, wolumen danych i parametry powstają dopiero przy admin_api_image_tag.
 #
-# Konfiguracja na instancji: Compose i Caddyfile z S3 (deploy/admin/), pliki hosta (skrypty, jednostki systemd)
-# z S3 (deploy/admin/host/), obraz i hasło bazy z SSM. Nowa wersja obrazu albo plików = `sync-host.sh` +
-# `systemctl reload admin` (deploy.yml), bez wymiany instancji.
+# Konfiguracja na instancji: Compose, Caddyfile i skrypt ról bazy (db-init/, etap IV tab. 29) z S3
+# (deploy/admin/), pliki hosta (skrypty, jednostki systemd) z S3 (deploy/admin/host/), obraz i hasła bazy z SSM.
+# Nowa wersja obrazu albo plików = `sync-host.sh` + `systemctl reload admin` (deploy.yml), bez wymiany instancji.
 #
 # Zatrzymanie (U-29, #47): o 20:00 admin-api, gdy nic nie trwa (co 30 min do 01:30); o 02:00 bezwarunkowo
 # EventBridge Scheduler. Kopie bazy: admin-backup.timer → backups/db/ (wygasanie: artifacts.tf, U-28).
@@ -14,8 +14,9 @@ locals {
   admin_param_prefix = "/${var.project}/admin"
   admin_host_dir     = "${path.module}/../../../../services/admin-api/deploy/host"
   admin_deploy_files = {
-    "docker-compose.yml" = "${path.module}/../../../../services/admin-api/deploy/docker-compose.ec2.yml"
-    "Caddyfile"          = "${path.module}/../../../../services/admin-api/deploy/Caddyfile"
+    "docker-compose.yml"  = "${path.module}/../../../../services/admin-api/deploy/docker-compose.ec2.yml"
+    "Caddyfile"           = "${path.module}/../../../../services/admin-api/deploy/Caddyfile"
+    "db-init/01-roles.sh" = "${path.module}/../../../../services/admin-api/db/init/01-roles.sh"
   }
 }
 
@@ -67,8 +68,9 @@ resource "aws_ssm_parameter" "admin_api_image" {
   value = "${aws_ecr_repository.admin_api.repository_url}:${var.admin_api_image_tag}"
 }
 
-# Hasło bazy: generowane w czasie apply i zapisywane tylko w SSM (atrybut write-only) — nie trafia do stanu
+# Hasła bazy: generowane w czasie apply i zapisywane tylko w SSM (atrybut write-only) — nie trafiają do stanu
 # Terraformu. Baza przyjmuje je przy pierwszej inicjalizacji; rotacja = nowa wersja + zmiana hasła w bazie (M08).
+# db-password: superużytkownik `postgres` (inicjalizacja i administracja, kopie); role aplikacji niżej.
 ephemeral "random_password" "admin_db" {
   length  = 32
   special = false
@@ -80,6 +82,27 @@ resource "aws_ssm_parameter" "admin_db_password" {
   name             = "${local.admin_param_prefix}/db-password"
   type             = "SecureString"
   value_wo         = ephemeral.random_password.admin_db.result
+  value_wo_version = 1
+}
+
+# Role bazy z etapu IV (tab. 29, db/init/01-roles.sh): tai_migrator (Flyway), tai_app (aplikacja), tai_readonly.
+locals {
+  admin_db_roles = toset(["migrator", "app", "readonly"])
+}
+
+ephemeral "random_password" "admin_db_role" {
+  for_each = local.admin_db_roles
+
+  length  = 32
+  special = false
+}
+
+resource "aws_ssm_parameter" "admin_db_role_password" {
+  for_each = local.admin_enabled ? local.admin_db_roles : toset([])
+
+  name             = "${local.admin_param_prefix}/db-${each.key}-password"
+  type             = "SecureString"
+  value_wo         = ephemeral.random_password.admin_db_role[each.key].result
   value_wo_version = 1
 }
 

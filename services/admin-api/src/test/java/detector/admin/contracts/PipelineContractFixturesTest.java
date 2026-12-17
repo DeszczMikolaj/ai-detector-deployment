@@ -34,7 +34,7 @@ class PipelineContractFixturesTest {
             .normalize();
     private static final List<String> NAMES = List.of(
             "job-params", "step-result", "job-event", "dataset-manifest", "evaluation-report", "sample-record",
-            "inference-log");
+            "inference-log", "model-metadata");
     private static final SchemaRegistry REGISTRY = SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12);
 
     @Test
