@@ -9,22 +9,53 @@ import responseSchema from "../../../../contracts/inference/evaluate-response.v1
 export type Category = "human_style" | "ambiguous" | "ai_style";
 export type EvalMode = "whole" | "windows";
 
+export interface OodFeature {
+  name: string;
+  value: number;
+  p1: number;
+  p99: number;
+}
+
+export interface TopFeature {
+  name: string;
+  value: number;
+  /** Contribution in log-odds; positive = towards AI. */
+  shap: number;
+  /** 0-100, position against the training feature profile (I9). */
+  percentile: number;
+}
+
 /** The part of an evaluate-response v1.x that the Worker reads (validated by the schema first). */
 export interface EvaluateResponse {
   schema_version: string;
   request_id: string;
   model: {
     version: string;
-    calibration: { calibrated: boolean; method: string };
-    thresholds: { human_max: number; ai_min: number };
+    feature_schema_version: string;
+    spacy_model: string;
+    calibration: { calibrated: boolean; method: "platt" | "isotonic" | "none" };
+    thresholds: { human_max: number; ai_min: number; policy: string };
+    ood_min_features: number;
+    card?: { test_set?: string; roc_auc?: number; fpr_at_ai_min?: number; tpr_at_ai_min?: number };
   };
   document: {
     mode: EvalMode;
     token_count: number;
     char_count: number;
+    sentence_count: number;
+    logit: number;
     ai_probability: number;
     category: Category;
     out_of_distribution: boolean;
+    ood_features: OodFeature[];
+  };
+  explanation: {
+    method: string;
+    scale: "log_odds";
+    base_value: number;
+    /** Exactly 5, sorted by |shap| descending (I7). */
+    top_features: TopFeature[];
+    rest_shap_sum: number;
   };
   timing: { processing_ms: number; cold_start: boolean };
 }

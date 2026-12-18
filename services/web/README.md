@@ -41,6 +41,20 @@ Przeglądarka: htmx 2.0.11 i `progressive.js` (źródło `src/client/`, bundel e
 
 Statyczne pliki obsługuje Cloudflare, zanim uruchomi się Worker. Dlatego te same nagłówki trafiają też do `public/_headers`, które generuje `packages/worker-shared/scripts/build-assets.mjs` (`npm run assets`).
 
+## Wynik i wyjaśnienie (P12)
+
+Widok wyniku (`src/views/result/`) składa się z części z tab. 13 etapu IV:
+
+- `VerdictBand`: kategoria z symbolem, wynik i tryb oceny. Przy `calibrated = false` widok pisze „wynik modelu” bez jednostki P(AI) (U-19). Skrajne wartości są pokazywane jako „< 0,01” / „> 0,99”.
+- `ProbabilityScale`: SVG renderowane na serwerze, strefy wyznaczone progami z odpowiedzi, znacznik w `ink-1`, `<title>`/`<desc>` z danych i tabela danych w `<details>`.
+- `Flags`: „tekst nietypowy” z nazwami cech poza zakresem p1–p99, tylko gdy usługa ustawi `out_of_distribution`.
+- `ShapList`: 5 cech w kolejności z usługi (I7), zdania według Confluence FE-08.
+- `TechDetails`: zwinięte szczegóły modelu, progów, sum SHAP i czasu oceny.
+
+Kategorię zawsze bierzemy z `document.category`. Worker nie porównuje wyniku z progami; pilnuje tego test w `test/result.test.tsx`. Formatowanie liczb i zdania wyjaśnienia są w `src/evaluation/presenter.ts`, a słownik 38 cech w `src/lib/feature-dictionary.v2.ts`. Test sprawdza, że jego klucze są dokładnie takie jak lista w `contracts/features/feature-schema.v2.json`. Nowy schemat cech wymaga nowego pliku słownika.
+
+Budżet CPU: walidacja i render największej fikstury zajmują ≤ 5 ms (darmowy plan Workers ma limit 10 ms CPU na żądanie). Test w `result.test.tsx` mierzy średnią z 200 powtórzeń, bo zegar workerd ma rozdzielczość 1 ms. Formatery `Intl.NumberFormat` są tworzone raz na moduł; `Number#toLocaleString` przy każdej liczbie wydłużał render z 0,6 do 7 ms.
+
 ## Prywatność i logi
 
 - Logi to jedna linia JSON na żądanie: `request_id`, metoda, **wzorzec trasy**, kod odpowiedzi i czas. Nigdy URL, query string, treść ciała ani adres IP (ADR-0006).
