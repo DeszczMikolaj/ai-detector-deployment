@@ -154,8 +154,9 @@ class SampleAdapterTest {
                 + "[\"tablica\"]\n"
                 + "{\"text\": \"Tekst z nieznaną domeną.\", \"domain\": \"kosmos\"}\n"));
 
-        assertThat(report.issues()).extracting(i -> i.record() + ":" + i.code())
-                .containsExactly("1:TEST_SET_DUPLICATE", "3:INVALID", "4:INVALID_RECORD", "5:UNKNOWN");
+        assertThat(report.issues()).extracting(i -> i.record() + ":" + i.field() + ":" + i.code())
+                .containsExactly("1:text:TEST_SET_DUPLICATE", "3:text:INVALID", "4:null:INVALID_RECORD",
+                        "5:domain:UNKNOWN");
         assertThat(report.issues().getFirst().existingSampleId()).isEqualTo(testSample);
         var created = adapter.detail(report.createdIds().getFirst());
         assertThat(created.sourceRef()).isEqualTo("https://example.org");
