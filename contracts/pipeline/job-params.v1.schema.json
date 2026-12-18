@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:tai-detektor:contracts:pipeline:job-params:v1",
   "title": "Parametry etapu pipeline'u (job-params.v1)",
-  "description": "Plik runs/{run_id}/steps/{step}/params.json (step małymi literami) zapisany przez pipeline-io przed SubmitJob. Job dostaje tylko PARAMS_URI, RUN_ID i STEP; resztę czyta stąd i weryfikuje SHA-256 wejść. Producent: admin-api. Konsument: worker etapu.",
+  "description": "Plik runs/{run_id}/steps/{step}/params.json (step małymi literami; ponowienie porcji: runs/{run_id}/steps/{step}/attempt-{step_attempt}/params.json) zapisany przez pipeline-io przed SubmitJob. Job dostaje tylko PARAMS_URI, RUN_ID i STEP; resztę czyta stąd i weryfikuje SHA-256 wejść. Producent: admin-api. Konsument: worker etapu.",
   "type": "object",
   "required": [
     "schema_version",
@@ -28,7 +28,7 @@
     "step_attempt": {
       "type": "integer",
       "minimum": 1,
-      "description": "ml.pipeline_step.attempt; ponowienie porcji to nowy plik params z kolejnym numerem."
+      "description": "ml.pipeline_step.attempt; ponowienie porcji to nowy plik params z kolejnym numerem i własnym output_prefix, więc wyniki wcześniejszej próby zostają."
     },
     "feature_schema_version": {
       "$ref": "#/$defs/featureSchemaVersion"
@@ -44,7 +44,7 @@
     },
     "output_prefix": {
       "$ref": "#/$defs/s3Prefix",
-      "description": "runs/{run_id}/steps/{step}/ — tu worker zapisuje result-{chunk_index}.json."
+      "description": "runs/{run_id}/steps/{step}/ przy step_attempt = 1, runs/{run_id}/steps/{step}/attempt-{step_attempt}/ przy ponowieniu porcji — tu worker zapisuje result-{chunk_index}.json."
     },
     "inputs": {
       "type": "object",
