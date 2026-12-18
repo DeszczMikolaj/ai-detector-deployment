@@ -1,8 +1,8 @@
 # Wdrożenie envs/dev po merge'u do main (albo ręcznie: Actions → Deploy → Run workflow).
 #   1. build i push obrazów inference i workera pipeline'u (tylko gdy zmienił się ich kod; tag = SHA commita),
 #   2. terraform plan → bezpiecznik (nic nie może być usuwane) → apply (Terraform nie publikuje wersji — ADR-0023),
-#   3. wydanie, gdy obraz jest nowy albo apply zmienił konfigurację funkcji: scripts/deploy_inference.py --image-tag
-#      (publikacja wersji, rozgrzanie, test dymny, alias champion) — przejściowo, docelowo admin-api (#36),
+#   3. bez wydania usługi oceny (ADR-0025, #57): nowy obraz albo nowa konfiguracja $LATEST czeka, aż administrator
+#      wyda je w panelu (Wydania); podsumowanie mówi, co jest do wydania,
 #   4. panel administratora (#45, #47): przy nowym obrazie admin-api albo zmianie plików w deploy/ — pliki hosta
 #      z S3 i `systemctl reload admin` na instancji przez SSM Run Command, potem sprawdzenie /actuator/health,
 #   5. zawsze: test publicznego POST /evaluate (ścieżka klienta przez API Gateway).
@@ -388,36 +388,27 @@ jobs:
         id: apply
         run: terraform -chdir="$TF_DIR" apply -input=false -no-color -lock-timeout=120s tfplan
 
-      - name: Czy wydać nową wersję?
+      - name: Co do wydania w panelu?
         id: versions
         env:
           TAG: ${{ steps.image.outputs.tag }}
           CHAMPION_TAG: ${{ steps.image.outputs.champion_tag }}
           FUNCTION_CHANGED: ${{ steps.plan.outputs.function_changed }}
         run: |
-          # Wersja „przed” z aliasu — źródło prawdy to AWS, nie stan Terraformu (ADR-0023).
+          # Wydania wykonuje admin-api z panelu (ADR-0025, #57); CI tylko buduje obraz i stosuje Terraform.
           before=$(aws lambda get-alias --function-name "$LAMBDA_FUNCTION" --name champion \
                      --query FunctionVersion --output text)
-          release=false
-          if [ "$TAG" != "$CHAMPION_TAG" ] || [ "$FUNCTION_CHANGED" = "true" ]; then release=true; fi
+          pending=""
+          if [ "$TAG" != "$CHAMPION_TAG" ]; then pending="code"; fi
+          if [ "$FUNCTION_CHANGED" = "true" ] && [ -z "$pending" ]; then pending="config"; fi
           echo "before=$before" >> "$GITHUB_OUTPUT"
-          echo "release=$release" >> "$GITHUB_OUTPUT"
+          echo "pending=$pending" >> "$GITHUB_OUTPUT"
           echo "url=$(terraform -chdir="$TF_DIR" output -raw evaluate_url)" >> "$GITHUB_OUTPUT"
-          echo "Alias champion: $before; obraz $TAG (champion: $CHAMPION_TAG); zmiana funkcji: $FUNCTION_CHANGED → wydanie: $release"
-
-      - uses: actions/setup-python@v5
-        if: steps.versions.outputs.release == 'true'
-        with:
-          python-version: "3.12"
-
-      # Publikacja wersji z obrazu (ten sam tag co champion = wydanie samej konfiguracji), rozgrzanie,
-      # test dymny bezpośrednio na wersji i dopiero potem alias champion.
-      - name: Wydanie — publikacja, test dymny, alias
-        id: promote
-        if: steps.versions.outputs.release == 'true'
-        run: |
-          pip install --quiet boto3
-          python scripts/deploy_inference.py --image-tag "${{ steps.image.outputs.tag }}"
+          case "$pending" in
+            code) echo "::notice::Obraz $TAG jest w ECR — wydaj kod w panelu (Wydania → tag $TAG)." ;;
+            config) echo "::notice::Konfiguracja funkcji zmieniona — wydaj konfigurację w panelu (Wydania)." ;;
+          esac
+          echo "Alias champion: $before; obraz $TAG (champion: $CHAMPION_TAG); zmiana funkcji: $FUNCTION_CHANGED → do wydania: ${pending:-nic}"
 
       - name: Alias po wdrożeniu
         id: after
@@ -533,10 +524,9 @@ jobs:
           ADMIN_PUSHED: ${{ steps.admin.outputs.push }}
           ADMIN_RELOAD: ${{ steps.admin_reload.outputs.status }}
           SUMMARY: ${{ steps.plan.outputs.summary }}
-          BEFORE: ${{ steps.versions.outputs.before }}
           AFTER: ${{ steps.after.outputs.after }}
           MODEL: ${{ steps.after.outputs.model }}
-          PROMOTE: ${{ steps.promote.outcome }}
+          PENDING: ${{ steps.versions.outputs.pending }}
           ENDPOINT: ${{ steps.endpoint.outcome }}
           LABEL: ${{ steps.endpoint.outputs.label }}
           PROCESSING_MS: ${{ steps.endpoint.outputs.processing_ms }}
@@ -551,10 +541,14 @@ jobs:
             echo "| Obraz admin-api | \`${ADMIN_TAG:-—}\` $([ "$ADMIN_PUSHED" = "true" ] && echo '(nowy)') ${ADMIN_RELOAD:+— przeładowanie: $ADMIN_RELOAD} |"
             echo "| Terraform | ${SUMMARY:-—} |"
             echo "| Model | ${MODEL:-—} |"
-            echo "| Alias \`champion\` | ${BEFORE:-?} → ${AFTER:-?} $([ "$PROMOTE" = "skipped" ] && echo '(bez wydania)') |"
+            echo "| Alias \`champion\` | ${AFTER:-?} (CI nie wydaje — ADR-0025) |"
             echo "| Test \`POST /evaluate\` | ${ENDPOINT:-—} ${LABEL:+($LABEL, ${PROCESSING_MS} ms)} |"
-            if [ -n "$BEFORE" ] && [ "$BEFORE" != "$AFTER" ]; then
-              echo ""
-              echo "Rollback: \`python scripts/deploy_inference.py --version $BEFORE\`"
-            fi
+            case "$PENDING" in
+              code)
+                echo ""
+                echo "**Do wydania:** obraz \`$TAG\` — panel → Wydania → Wydaj kod (tag \`$TAG\`)." ;;
+              config)
+                echo ""
+                echo "**Do wydania:** konfiguracja funkcji zmieniona przez Terraform — panel → Wydania → Wydaj konfigurację." ;;
+            esac
           } >> "$GITHUB_STEP_SUMMARY"

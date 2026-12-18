@@ -4,6 +4,7 @@ import detector.admin.application.port.AuditPort;
 import detector.admin.application.port.CatalogPort;
 import detector.admin.application.port.ModelPort;
 import detector.admin.application.port.OverviewPort;
+import detector.admin.application.port.ReleaseLogPort;
 import detector.admin.application.port.RunPort;
 import detector.admin.application.port.SamplePort;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -53,5 +54,10 @@ public class FakeAdminConfiguration {
     @Bean
     AuditPort fakeAuditPort(FakeAdminState state) {
         return new FakeAuditPort(state);
+    }
+
+    @Bean
+    ReleaseLogPort fakeReleaseLog() {
+        return new FakeReleaseLog();
     }
 }

@@ -60,4 +60,28 @@ class EcrChampionTaggerTest {
         assertThatThrownBy(() -> tagger.tag(RESOLVED, "9")).isInstanceOf(ExternalServiceException.class);
         assertThatThrownBy(() -> tagger.tag("repo:tag", "9")).isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void requireImageLooksUpTheTagInItsRepository() {
+        when(ecr.batchGetImage(any(BatchGetImageRequest.class))).thenReturn(BatchGetImageResponse.builder()
+                .images(Image.builder().imageManifest("{}").build()).build());
+
+        tagger.requireImage("366366122547.dkr.ecr.eu-north-1.amazonaws.com/ai-text-detector/inference:def5678");
+
+        ArgumentCaptor<BatchGetImageRequest> request = ArgumentCaptor.forClass(BatchGetImageRequest.class);
+        verify(ecr).batchGetImage(request.capture());
+        assertThat(request.getValue().registryId()).isEqualTo("366366122547");
+        assertThat(request.getValue().repositoryName()).isEqualTo("ai-text-detector/inference");
+        assertThat(request.getValue().imageIds().getFirst().imageTag()).isEqualTo("def5678");
+    }
+
+    @Test
+    void requireImageRejectsMissingImagesAndUrisWithoutTag() {
+        when(ecr.batchGetImage(any(BatchGetImageRequest.class))).thenReturn(BatchGetImageResponse.builder().build());
+
+        assertThatThrownBy(() -> tagger.requireImage(
+                "366366122547.dkr.ecr.eu-north-1.amazonaws.com/ai-text-detector/inference:def5678"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("nie ma w ECR");
+        assertThatThrownBy(() -> tagger.requireImage("no-repository")).isInstanceOf(IllegalArgumentException.class);
+    }
 }

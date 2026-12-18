@@ -21,12 +21,12 @@ Merge do `main` zmieniający `services/inference/**`, `packages/features/**` lub
 1. job czeka na zatwierdzenie w Environment `dev`: **Actions → Deploy → Review deployments → Approve**,
 2. obraz jest budowany tylko wtedy, gdy zmienił się kod obrazu (tag = 7 znaków SHA commita); w przeciwnym razie zostaje obraz obecnego championa,
 3. `terraform plan` → **bezpiecznik**: plan usuwający jakikolwiek zasób przerywa wdrożenie; usunięcie przechodzi tylko przy ręcznym uruchomieniu (**Actions → Deploy → Run workflow**) z `allow_destroy` — po przeglądzie planu w komentarzu PR; lista usuniętych zasobów trafia do podsumowania → `apply`,
-4. **tylko gdy `apply` opublikował nową wersję Lambdy:** `scripts/deploy_inference.py`, czyli rozgrzanie, test dymny i przełączenie aliasu `champion`,
+4. **bez wydania usługi oceny** (ADR-0025, ADR-0029): nowy obraz albo zmieniona konfiguracja `$LATEST` czekają, aż administrator wyda je w panelu (**Wydania** → „Wydaj kod” z tagiem z podsumowania albo „Wydaj konfigurację”),
 5. **zawsze:** test publicznego `POST /evaluate` przez API Gateway z nagłówkiem `X-Origin-Verify` (sekret z SSM) i tekstem kontrolnym `contracts/inference/smoke-text.txt`: HTTP 200 w kształcie kontraktu 1.1 (`schema_version` 1.x, `document.category`, `document.ai_probability`, 5 cech w `explanation`, oczekiwany `model.version`); dla pustego tekstu 400, a bez nagłówka 403. Wykrywa też zmiany, które psują inference bez nowej wersji Lambdy, np. IAM, throttling czy integrację API Gateway. Po rollbacku do wersji sprzed #41 (bez kontroli nagłówka) test 403 nie przejdzie — to celowy alarm.
 
-Podsumowanie (obraz, wynik planu, wersja aliasu przed → po, komenda rollbacku) jest w zakładce *Summary* uruchomienia.
+Podsumowanie (obraz, wynik planu, wersja aliasu, co czeka na wydanie w panelu) jest w zakładce *Summary* uruchomienia.
 Ponowne wdrożenie bez commita: **Actions → Deploy → Run workflow** (opcja „Zbuduj obraz” buduje obraz z bieżącego `main`).
-Rollback: lokalnie `python scripts/deploy_inference.py --version <poprzednia>` (numer jest w podsumowaniu).
+Rollback: w panelu; gdy panel nie działa — awaryjnie `python scripts/deploy_inference.py --version <poprzednia>` (ADR-0029; numery wersji w historii wydań panelu albo `aws lambda list-versions-by-function`).
 
 Kroki ręczne poniżej zostają na pierwsze wdrożenie i sytuacje awaryjne.
 
@@ -71,20 +71,22 @@ aws lambda get-function --function-name ai-text-detector-inference --qualifier c
 ```
 
 ### 4. Wydanie: publikacja wersji, test dymny, alias
-Procedurę wydania docelowo wykonuje admin-api (#36); do tego czasu — przejściowo — skrypt (w CI robi to `deploy.yml`):
+Wydanie wykonuje admin-api (ADR-0025): panel → **Wydania** → „Wydaj kod” z tagiem `$tag` (albo „Wydaj konfigurację” po zmianie w kroku 3). Procedura (`LambdaReleaseClient`, szczegóły w `services/admin-api/README.md`):
+1. ustawia obraz w `$LATEST` (`UpdateFunctionCode` z `RevisionId`) z modelem championa (`MODEL_URI`, `MODEL_SHA256`) i publikuje wersję (`PublishVersion` z `CodeSha256` i `RevisionId`),
+2. rozgrzewa nową wersję bezpośrednio, z pominięciem API Gateway — pierwsze uruchomienia świeżego obrazu mogą przekroczyć limit init 10 s (spike `docs/spikes/2026-11-03-inference-lambda-cold-start.md`, pomiar 2),
+3. robi test dymny — 3 oceny tekstu kontrolnego (`contracts/inference/smoke-text.txt`; kontrakt 1.1) i odrzucenie pustego tekstu (`400`),
+4. przełącza alias `champion` (z `RevisionId` — nie nadpisze równoległej zmiany),
+5. nadaje obrazowi wersji tag `champion-N` w ECR (reguła cyklu życia zachowuje 10 ostatnich obrazów `champion-*`, ADR-0023, U-22).
+
+Przy błędzie alias zostaje bez zmian. **Nowe środowisko od zera:** Terraform nie ustawia `MODEL_SHA256` (`ignore_changes`), a usługa oceny bez niego nie startuje — przed pierwszym wydaniem trzeba je wpisać w `$LATEST` (SHA-256 `checksums.json` modelu). Na istniejącym dev nie dotyczy.
+
+**Awaryjny rollback (ADR-0029)** — tylko gdy panel nie działa:
 ```powershell
 cd ..\..\..\..
 uv pip install "boto3[crt]"   # jednorazowo; [crt] jest potrzebne do logowania przez `aws login`
-python scripts/deploy_inference.py --image-tag $tag
+python scripts/deploy_inference.py --version N   # rozgrzanie, test dymny, alias champion, tag champion-N
 ```
-Skrypt:
-1. ustawia obraz w `$LATEST` (`UpdateFunctionCode` z `RevisionId`), wpisuje `MODEL_SHA256` = SHA-256 `checksums.json` spod `MODEL_URI` (usługa oceny bez niego nie startuje, ADR-0023) i publikuje wersję (`PublishVersion` z `CodeSha256` i `RevisionId`); ten sam tag co champion = wydanie samej konfiguracji zmienionej w kroku 3,
-2. rozgrzewa nową wersję bezpośrednio, z pominięciem API Gateway (do 6 prób, aż odpowie `200`) — pierwsze uruchomienia świeżego obrazu mogą przekroczyć limit init 10 s i dać klientom **503** (spike `docs/spikes/2026-11-03-inference-lambda-cold-start.md`, pomiar 2),
-3. robi test dymny — 3 oceny tekstu kontrolnego (`contracts/inference/smoke-text.txt`; kontrakt 1.1: kategoria, prawdopodobieństwo, 5 cech w `explanation`, `model.version` z `MODEL_URI` tej wersji) i odrzucenie pustego tekstu (`400`),
-4. przełącza alias `champion` (z `RevisionId` — nie nadpisze równoległej zmiany),
-5. nadaje obrazowi wersji tag `champion-N` w ECR. Reguła cyklu życia o najwyższym priorytecie zachowuje 10 ostatnich obrazów `champion-*`, a pozostałe reguły („10 ostatnich obrazów”, „nieotagowane po 1 dniu”) ich nie usuwają — rollback do jednej z 10 ostatnich wersji championa zawsze ma obraz (ADR-0023, U-22). Jeśli tagowanie się nie uda, skrypt kończy się kodem 2 (alias już przełączony) — wtedy powtórz go z `--version N`.
-
-Przy błędzie alias zostaje bez zmian. **Rollback:** `python scripts/deploy_inference.py --version N` (skrypt na końcu każdego wydania wypisuje komendę powrotu). `--no-switch` — tylko test.
+`--no-switch` — tylko test.
 
 ### 5. Sprawdzenie przez API
 ```powershell
