@@ -77,8 +77,3 @@ output "admin_instance_id" {
   value       = one(aws_instance.admin[*].id)
 }
 
-output "admin_public_ip" {
-  description = "Elastic IP panelu (rekord DNS w Cloudflare, #46)."
-  value       = one(aws_eip.admin[*].public_ip)
-}
-

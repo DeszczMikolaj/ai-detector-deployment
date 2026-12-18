@@ -20,7 +20,7 @@ Merge do `main` zmieniający `services/inference/**`, `packages/features/**` lub
 
 1. job czeka na zatwierdzenie w Environment `dev`: **Actions → Deploy → Review deployments → Approve**,
 2. obraz jest budowany tylko wtedy, gdy zmienił się kod obrazu (tag = 7 znaków SHA commita); w przeciwnym razie zostaje obraz obecnego championa,
-3. `terraform plan` → **bezpiecznik**: plan usuwający jakikolwiek zasób przerywa wdrożenie → `apply`,
+3. `terraform plan` → **bezpiecznik**: plan usuwający jakikolwiek zasób przerywa wdrożenie; usunięcie przechodzi tylko przy ręcznym uruchomieniu (**Actions → Deploy → Run workflow**) z `allow_destroy` — po przeglądzie planu w komentarzu PR; lista usuniętych zasobów trafia do podsumowania → `apply`,
 4. **tylko gdy `apply` opublikował nową wersję Lambdy:** `scripts/deploy_inference.py`, czyli rozgrzanie, test dymny i przełączenie aliasu `champion`,
 5. **zawsze:** test publicznego `POST /evaluate` przez API Gateway z nagłówkiem `X-Origin-Verify` (sekret z SSM) i tekstem kontrolnym `contracts/inference/smoke-text.txt`: HTTP 200 w kształcie kontraktu 1.1 (`schema_version` 1.x, `document.category`, `document.ai_probability`, 5 cech w `explanation`, oczekiwany `model.version`); dla pustego tekstu 400, a bez nagłówka 403. Wykrywa też zmiany, które psują inference bez nowej wersji Lambdy, np. IAM, throttling czy integrację API Gateway. Po rollbacku do wersji sprzed #41 (bez kontroli nagłówka) test 403 nie przejdzie — to celowy alarm.
 
@@ -172,14 +172,14 @@ aws batch describe-job-queues --query "jobQueues[].[jobQueueName,status,state]" 
 ```
 
 ## Panel administratora (`admin_ec2.tf`, #45)
-EC2 `t3.medium` na żądanie (ADR-0024) z Docker Compose: `api` (admin-api z ECR `ai-text-detector/admin-api`), `db` (PostgreSQL `16.16`, bez publikowanego portu), `caddy` (`:80` → `api:8080`). Pliki Compose i Caddy: `services/admin-api/deploy/` → S3 `deploy/admin/` (Terraform).
+EC2 `t3.medium` na żądanie (ADR-0024) z Docker Compose: `api` (admin-api z ECR `ai-text-detector/admin-api`, na hoście tylko `127.0.0.1:8080`), `db` (PostgreSQL `16.16`, bez publikowanego portu), `cloudflared` (Cloudflare Tunnel do Workers VPC, ADR-0027). Pliki Compose: `services/admin-api/deploy/` → S3 `deploy/admin/` (Terraform).
 
 - **Dane bazy** na osobnym wolumenie EBS (`ai-text-detector-admin-data`, gp3, szyfrowany, `prevent_destroy`), zamontowanym w `/data`. Przetrwa wymianę instancji.
 - **Parametry SSM** `/ai-text-detector/admin/`: `api-image` (obraz) i hasła bazy (SecureString): `db-password` — superużytkownik `postgres`, `db-migrator-password`, `db-app-password`, `db-readonly-password` — role `tai_migrator`, `tai_app`, `tai_readonly` (etap IV, tab. 29). Hasła generuje Terraform jako wartości *write-only* — nie trafiają do stanu.
 - **Role bazy (M06):** skrypt `services/admin-api/db/init/01-roles.sh` → S3 `deploy/admin/db-init/` → `/opt/admin/db/init` → `/docker-entrypoint-initdb.d`. Postgres wykonuje go **tylko przy pierwszym starcie na pustym katalogu danych**. Flyway łączy się jako `tai_migrator` (`SET ROLE tai_owner`), aplikacja jako `tai_app`; `postgres` służy tylko do administracji i kopii.
 - **Rola instancji:** polityka `admin_api` (`admin_api.tf`) + odczyt parametrów panelu, pobieranie obrazów admin-api, `AmazonSSMManagedInstanceCore`. IMDSv2, limit przeskoków 2 (kontener w sieci bridge pobiera poświadczenia roli).
-- **Sieć:** security group bez ruchu przychodzącego, Elastic IP pod rekord w Cloudflare (#46).
-- **Usługa systemd `admin`:** przy starcie i przeładowaniu pobiera Compose i Caddyfile z S3, obraz i hasło z SSM, identyfikator instancji z IMDS, loguje się do ECR i uruchamia `docker compose up -d`.
+- **Sieć:** security group bez ruchu przychodzącego; wychodzące tylko TCP 443 (AWS, Docker Hub, dnf, API Cloudflare) i TCP/UDP 7844 (tunel). Bez Elastic IP (ADR-0027, #46): instancja dostaje zwykły publiczny adres przy starcie — tylko do połączeń wychodzących.
+- **Usługa systemd `admin`:** przy starcie i przeładowaniu pobiera Compose z S3, obraz, hasła, sekret bramy i token tunelu z SSM, identyfikator instancji z IMDS, loguje się do ECR i uruchamia `docker compose up -d`.
 - **Pliki hosta** (`services/admin-api/deploy/host/`: `prepare.sh`, `backup.sh`, jednostki systemd, `enable.list`) → S3 `deploy/admin/host/`. Instaluje je `sync-host.sh` (usługa `admin-host-sync`) przy każdym starcie i przy wdrożeniu — ich zmiany nie wymagają wymiany instancji. Bootstrap (`templates/admin-user-data.sh.tftpl`) robi tylko Dockera, Compose, wolumen i `sync-host.sh`; działa raz, a nowe AMI i jego zmiany nie wymieniają instancji same (`ignore_changes`).
 
 ### Zatrzymywanie instancji (#47, U-29)
@@ -207,7 +207,8 @@ docker compose exec -T db dropdb -U postgres restore_test && rm /var/tmp/restore
 **Odtworzenie właściwe** (awaria danych): `docker compose stop api`, potem jako `postgres`: `dropdb detector`, `createdb -O tai_owner detector` i `pg_restore -d detector` **bez** `--no-owner` (kopia zawiera właściciela `tai_owner` i uprawnienia ról), na końcu `docker compose start api`. Role muszą istnieć — tworzy je `01-roles.sh` przy inicjalizacji katalogu danych.
 
 ### Wejście przez bramę Cloudflare (#46, ADR-0027)
-- **Sekret bramy:** parametr SSM `/ai-text-detector/admin/gateway-verify` (SecureString, *write-only*, tworzy Terraform). `prepare.sh` przekazuje go do admin-api, które odrzuca (403) każde żądanie bez nagłówka `X-Gateway-Verify` — poza `GET /actuator/health`. **Przekierowanie portu SSM nie wystarcza już do pracy w panelu**; diagnostyka: `curl -H "X-Gateway-Verify: <wartość z SSM>" http://localhost/...` na instancji. Worker `admin` dostaje tę samą wartość (runbook Cloudflare, krok 8).
+- **Tunel:** usługa Compose `cloudflared` (wersja przypięta) łączy instancję z Cloudflare tylko połączeniami wychodzącymi; token z SSM `/ai-text-detector/admin/cloudflared-token` (wkleja człowiek, runbook krok 9). Usługa VPC `admin-api` w Cloudflare wskazuje `api:8080` w sieci Compose. Stan: `docker compose logs cloudflared` (oczekiwane `Registered tunnel connection`).
+- **Sekret bramy:** parametr SSM `/ai-text-detector/admin/gateway-verify` (SecureString, *write-only*, tworzy Terraform). `prepare.sh` przekazuje go do admin-api, które odrzuca (403) każde żądanie bez nagłówka `X-Gateway-Verify` — poza `GET /actuator/health`. **Przekierowanie portu SSM nie wystarcza już do pracy w panelu**; diagnostyka: `curl -H "X-Gateway-Verify: <wartość z SSM>" http://127.0.0.1:8080/...` na instancji. Worker `admin` dostaje tę samą wartość (runbook Cloudflare, krok 8).
 - **Uruchomienie zatrzymanej instancji:** Actions → **Admin start** → Run workflow (gałąź `main`) — rola `github-actions-ai-text-detector-admin-start` ze stacku `ci` (tylko `ec2:StartInstances` tej instancji). Link do workflowu jest na stronie 503 bramy.
 
 ### Konta administratorów (M08, WF-A-02)
@@ -235,8 +236,9 @@ Potem merge PR M06 i deploy, następnie start instancji (`aws ec2 start-instance
 **Dostęp** (wymaga [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html)):
 ```powershell
 $id = aws ec2 describe-instances --filters "Name=tag:Name,Values=ai-text-detector-admin" "Name=instance-state-name,Values=running" --query "Reservations[0].Instances[0].InstanceId" --output text
-# panel pod http://localhost:8080
-aws ssm start-session --target $id --document-name AWS-StartPortForwardingSession --parameters "portNumber=80,localPortNumber=8080"
+# panel: https://admin.plai-detektor.workers.dev (brama Cloudflare). Przekierowanie portu (tylko diagnostyka —
+# bez nagłówka X-Gateway-Verify admin-api odpowiada 403 poza /actuator/health):
+aws ssm start-session --target $id --document-name AWS-StartPortForwardingSession --parameters "portNumber=8080,localPortNumber=8080"
 # powłoka na instancji (np. sudo docker compose -f /opt/admin/docker-compose.yml ps)
 aws ssm start-session --target $id
 ```

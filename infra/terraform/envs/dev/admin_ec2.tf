@@ -1,9 +1,11 @@
-# EC2 panelu administratora: admin-api + PostgreSQL + Caddy w Docker Compose (#45; ADR-0005, ADR-0024;
+# EC2 panelu administratora: admin-api + PostgreSQL + cloudflared w Docker Compose (#45, #46; ADR-0005, ADR-0027;
 # etap IV, podrozdz. 6.3 i 7.9). Wdrożenie dwuetapowe jak przy workerze: pierwszy apply tworzy repozytorium
 # ECR; instancja, wolumen danych i parametry powstają dopiero przy admin_api_image_tag.
 #
-# Konfiguracja na instancji: Compose, Caddyfile i skrypt ról bazy (db-init/, etap IV tab. 29) z S3
-# (deploy/admin/), pliki hosta (skrypty, jednostki systemd) z S3 (deploy/admin/host/), obraz i hasła bazy z SSM.
+# Konfiguracja na instancji: Compose i skrypt ról bazy (db-init/, etap IV tab. 29) z S3 (deploy/admin/), pliki
+# hosta (skrypty, jednostki systemd) z S3 (deploy/admin/host/), obraz, hasła bazy, sekret bramy i token tunelu z SSM.
+# Wejście z internetu: Worker `admin` → Workers VPC → Cloudflare Tunnel (ADR-0027) — bez reguł przychodzących
+# i bez Elastic IP.
 # Nowa wersja obrazu albo plików = `sync-host.sh` + `systemctl reload admin` (deploy.yml), bez wymiany instancji.
 #
 # Zatrzymanie (U-29, #47): o 20:00 admin-api, gdy nic nie trwa (co 30 min do 01:30); o 02:00 bezwarunkowo
@@ -15,7 +17,6 @@ locals {
   admin_host_dir     = "${path.module}/../../../../services/admin-api/deploy/host"
   admin_deploy_files = {
     "docker-compose.yml"  = "${path.module}/../../../../services/admin-api/deploy/docker-compose.ec2.yml"
-    "Caddyfile"           = "${path.module}/../../../../services/admin-api/deploy/Caddyfile"
     "db-init/01-roles.sh" = "${path.module}/../../../../services/admin-api/db/init/01-roles.sh"
   }
 }
@@ -201,17 +202,37 @@ data "aws_subnet" "admin" {
   default_for_az    = true
 }
 
-# Bez ruchu przychodzącego: dostęp przez Session Manager (przekierowanie portu). Port 443 dla Cloudflare — #46.
+# Bez reguł przychodzących (ADR-0027): Cloudflare Tunnel łączy się z instancji na zewnątrz, administracja przez
+# Session Manager. Wychodzące tylko to, czego używa instancja: HTTPS (ECR, S3, SSM, Docker Hub, repozytoria AL2023,
+# API Cloudflare) i port 7844 tunelu (QUIC po UDP, zapasowo HTTP/2 po TCP). DNS (resolver VPC) i czas (Amazon Time
+# Sync) idą na adresy link-local, których grupa zabezpieczeń nie filtruje. Nazwa i opis bez zmian — ich zmiana
+# wymusza nową grupę, a ta nową instancję.
 resource "aws_security_group" "admin" {
   name        = "${var.project}-admin"
   description = "Panel administratora - bez ruchu przychodzacego (Cloudflare: #46)"
   vpc_id      = data.aws_vpc.default.id
 
   egress {
-    description = "ECR, S3, SSM, Docker Hub, GitHub (Compose)"
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
+    description = "HTTPS: ECR, S3, SSM, Docker Hub, dnf AL2023, Cloudflare API"
+    from_port   = 443
+    to_port     = 443
+    protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  egress {
+    description = "Cloudflare Tunnel (QUIC)"
+    from_port   = 7844
+    to_port     = 7844
+    protocol    = "udp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  egress {
+    description = "Cloudflare Tunnel (HTTP/2, zapasowo)"
+    from_port   = 7844
+    to_port     = 7844
+    protocol    = "tcp"
     cidr_blocks = ["0.0.0.0/0"]
   }
 }
@@ -294,18 +315,6 @@ resource "aws_volume_attachment" "admin_data" {
   volume_id                      = aws_ebs_volume.admin_data[0].id
   instance_id                    = aws_instance.admin[0].id
   stop_instance_before_detaching = true
-}
-
-# Stały adres pod rekord DNS w Cloudflare (#46). Płatny także przy zatrzymanej instancji (~3,6 USD/mies.).
-resource "aws_eip" "admin" {
-  count = local.admin_enabled ? 1 : 0
-
-  domain   = "vpc"
-  instance = aws_instance.admin[0].id
-
-  tags = {
-    Name = "${var.project}-admin"
-  }
 }
 
 # --- Zatrzymywanie (U-29, #47) ---

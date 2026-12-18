@@ -1,11 +1,11 @@
 #!/bin/bash
-# Przed każdym startem i przeładowaniem usługi admin (#45, #47, M06): Compose, Caddyfile i skrypt ról bazy z S3,
-# obraz, hasła bazy i sekret bramy z SSM, identyfikator instancji z IMDS (wieczorne zatrzymanie, U-29), logowanie do ECR.
+# Przed każdym startem i przeładowaniem usługi admin (#45, #46, #47, M06): Compose i skrypt ról bazy z S3,
+# obraz, hasła bazy, sekret bramy i token tunelu z SSM, identyfikator instancji z IMDS (wieczorne zatrzymanie, U-29), logowanie do ECR.
 set -euo pipefail
 . /opt/admin/host.env
 cd /opt/admin
 aws s3 cp "s3://$BUCKET/deploy/admin/docker-compose.yml" docker-compose.yml --region "$REGION" --only-show-errors
-aws s3 cp "s3://$BUCKET/deploy/admin/Caddyfile" Caddyfile --region "$REGION" --only-show-errors
+rm -f Caddyfile  # Caddy usunięty w #46 (ADR-0027)
 # Role bazy (etap IV, tab. 29): Postgres wykonuje skrypty z db/init tylko przy pierwszym starcie na pustym katalogu.
 mkdir -p db/init
 aws s3 cp "s3://$BUCKET/deploy/admin/db-init/01-roles.sh" db/init/01-roles.sh --region "$REGION" --only-show-errors
@@ -26,6 +26,8 @@ app_password=$(param db-app-password)
 readonly_password=$(param db-readonly-password)
 # Sekret bramy (#46): jedna albo dwie wartości (rotacja) w osobnych liniach → lista po przecinku dla Springa.
 gateway_secrets=$(param gateway-verify | tr -s '\n' ',' | sed 's/,$//')
+# Token Cloudflare Tunnel (#46): wkleja człowiek (runbook Cloudflare krok 9), nie Terraform.
+cloudflared_token=$(param cloudflared-token)
 
 umask 077
 {
@@ -36,6 +38,7 @@ umask 077
   printf 'TAI_APP_PASSWORD=%s\n' "$app_password"
   printf 'TAI_READONLY_PASSWORD=%s\n' "$readonly_password"
   printf 'GATEWAY_VERIFY_SECRETS=%s\n' "$gateway_secrets"
+  printf 'CLOUDFLARED_TOKEN=%s\n' "$cloudflared_token"
 } > .env
 aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "${image%%/*}"
 docker compose pull --quiet
