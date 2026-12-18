@@ -35,7 +35,7 @@ Brama usuwa z żądania klienta: `X-Gateway-Verify`, `Cf-Access-Jwt-Assertion`, 
 - `GATEWAY_VERIFY_SECRET` — wymagany; ustawia człowiek (runbook `docs/runbooks/cloudflare.md`), nigdy w repo.
 - `ACCESS_AUD`, `ACCESS_TEAM_DOMAIN` — opcjonalne, oba albo żaden (dziś żaden: brak Zero Trust).
 - `START_URL` — zmienna w `wrangler.jsonc`, link do workflow `admin-start.yml` (M06).
-- `vpc_services[0].service_id` — placeholder do czasu M06 (tunel i usługa VPC zakłada Mikołaj).
+- `vpc_services[0].service_id` — usługa Workers VPC `admin-api` (tunel `tai-admin-ec2` → `api`, tylko HTTP 8080; M06, #46). Brama wywołuje ją zawsze adresem `http://` (schemat wybiera port i TLS na odcinku tunel → admin-api); `X-Forwarded-Proto` zostaje `https`.
 
 ## Komendy
 
