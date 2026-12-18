@@ -82,6 +82,28 @@ public class LambdaReleaseClient implements InferenceReleasePort {
     }
 
     @Override
+    public ReleaseResult releaseCode(String imageTag) {
+        if (imageTag == null || !IMAGE_TAG.matcher(imageTag).matches()) {
+            throw new IllegalArgumentException("Niepoprawny tag obrazu: " + imageTag);
+        }
+        GetAliasResponse current = readAlias();
+        String championImage = call("odczyt wersji championa", () -> lambda.getFunction(GetFunctionRequest.builder()
+                .functionName(function).qualifier(current.functionVersion()).build())).code().imageUri();
+        String image = repository(championImage) + ":" + imageTag;
+        try {
+            tagger.requireImage(image);
+        } catch (SdkException e) {
+            throw new ExternalServiceException("Odczyt obrazu " + image + " nieudany: " + e.getMessage(), e);
+        }
+        return release(image, null, null, "code " + imageTag);
+    }
+
+    @Override
+    public ReleaseResult releaseConfig() {
+        return release(null, null, null, "config");
+    }
+
+    @Override
     public ReleaseResult rollback(String targetVersion) {
         if (targetVersion == null || !VERSION.matcher(targetVersion).matches()) {
             throw new IllegalArgumentException("Niepoprawny numer wersji: " + targetVersion);
@@ -261,6 +283,17 @@ public class LambdaReleaseClient implements InferenceReleasePort {
     private static Map<String, String> environment(FunctionConfiguration config) {
         EnvironmentResponse environment = config.environment();
         return environment == null ? Map.of() : environment.variables();
+    }
+
+    /**
+     * Repozytorium obrazu bez tagu i digestu; tag szukany jest za ostatnim {@code /}, bo port rejestru też ma dwukropek.
+     * {@code …/ai-text-detector/inference:abc1234} → {@code …/ai-text-detector/inference}.
+     */
+    static String repository(String imageUri) {
+        int at = imageUri.indexOf('@');
+        String withoutDigest = at < 0 ? imageUri : imageUri.substring(0, at);
+        int colon = withoutDigest.lastIndexOf(':');
+        return colon > withoutDigest.lastIndexOf('/') ? withoutDigest.substring(0, colon) : withoutDigest;
     }
 
     /** {@code s3://bucket/models/v2/} → {@code v2} — wersja modelu w odpowiedzi usługi oceny. */

@@ -284,6 +284,68 @@ class LambdaReleaseClientTest {
     }
 
     @Test
+    void releaseCodeChecksTheImageAndKeepsChampionModel() {
+        when(lambda.getFunction(argThat((GetFunctionRequest r) -> r != null && "9".equals(r.qualifier()))))
+                .thenReturn(function(CHAMPION_ENV, "repo:def5678", State.ACTIVE, "rev-9"));
+
+        ReleaseResult result = client.releaseCode("def5678");
+
+        verify(tagger).requireImage("repo:def5678");
+        ArgumentCaptor<UpdateFunctionCodeRequest> code = ArgumentCaptor.forClass(UpdateFunctionCodeRequest.class);
+        verify(lambda).updateFunctionCode(code.capture());
+        assertThat(code.getValue().imageUri()).isEqualTo("repo:def5678");
+        assertThat(result.imageUri()).isEqualTo("repo:def5678");
+        assertThat(result.modelUri()).isEqualTo("s3://b/models/v1/");
+        assertThat(captureConfigUpdate().environment().variables()).containsEntry("MODEL_SHA256", "old-sha");
+        verify(smokeTest).run("9", "v1");
+        assertThat(captureAliasUpdate().functionVersion()).isEqualTo("9");
+    }
+
+    @Test
+    void releaseCodeRejectsInvalidTagsAndMissingImagesBeforeChangingAnything() {
+        assertThatThrownBy(() -> client.releaseCode("ABC1234")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> client.releaseCode(null)).isInstanceOf(IllegalArgumentException.class);
+        doThrow(new IllegalArgumentException("Obrazu repo:def5678 nie ma w ECR")).when(tagger)
+                .requireImage("repo:def5678");
+
+        assertThatThrownBy(() -> client.releaseCode("def5678")).hasMessageContaining("nie ma w ECR");
+        verify(lambda, never()).updateFunctionCode(any(UpdateFunctionCodeRequest.class));
+        verify(lambda, never()).publishVersion(any(PublishVersionRequest.class));
+    }
+
+    @Test
+    void releaseCodeWrapsEcrErrors() {
+        doThrow(SdkClientException.create("ecr down")).when(tagger).requireImage(anyString());
+
+        assertThatThrownBy(() -> client.releaseCode("def5678")).isInstanceOf(ExternalServiceException.class)
+                .hasMessageContaining("ecr down");
+    }
+
+    @Test
+    void releaseConfigPublishesChampionImageAndModelWithLatestConfiguration() {
+        ReleaseResult result = client.releaseConfig();
+
+        assertThat(result.imageUri()).isEqualTo(IMAGE);
+        assertThat(result.modelUri()).isEqualTo("s3://b/models/v1/");
+        verify(lambda, never()).updateFunctionCode(any(UpdateFunctionCodeRequest.class));
+        assertThat(captureConfigUpdate().environment().variables())
+                .containsEntry("MODEL_URI", "s3://b/models/v1/")
+                .containsEntry("MODEL_SHA256", "old-sha")
+                .containsEntry("MAX_TEXT_CHARS", "20000");
+        verify(smokeTest).run("9", "v1");
+        assertThat(captureAliasUpdate().functionVersion()).isEqualTo("9");
+    }
+
+    @Test
+    void repositoryDropsTagAndDigestButKeepsRegistryPort() {
+        assertThat(LambdaReleaseClient.repository("1.dkr.ecr.eu-north-1.amazonaws.com/ai/inference:abc1234"))
+                .isEqualTo("1.dkr.ecr.eu-north-1.amazonaws.com/ai/inference");
+        assertThat(LambdaReleaseClient.repository("1.dkr.ecr.eu-north-1.amazonaws.com/ai/inference@sha256:d1"))
+                .isEqualTo("1.dkr.ecr.eu-north-1.amazonaws.com/ai/inference");
+        assertThat(LambdaReleaseClient.repository("localhost:5000/inference")).isEqualTo("localhost:5000/inference");
+    }
+
+    @Test
     void modelVersionIsTheLastPrefixSegment() {
         assertThat(LambdaReleaseClient.modelVersion("s3://b/models/v2/")).isEqualTo("v2");
         assertThat(LambdaReleaseClient.modelVersion("s3://b/models/v3")).isEqualTo("v3");

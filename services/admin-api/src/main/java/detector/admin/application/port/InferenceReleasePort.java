@@ -1,15 +1,18 @@
 package detector.admin.application.port;
 
 import java.time.Duration;
+import java.util.regex.Pattern;
 
 /**
  * Procedura wydania usługi oceny (ADR-0023, ADR-0025): nowa wersja Lambdy → test dymny bezpośrednio na wersji →
  * przełączenie aliasu {@code champion}. Każdy błąd przed przełączeniem zostawia alias bez zmian.
  *
  * <p>Wywołania trwają do kilku minut (zimny start nowej wersji) — wywołujący uruchamia je poza wątkiem żądania HTTP.
- * Rodzaje {@code code} i {@code config} — issue #57.
  */
 public interface InferenceReleasePort {
+
+    /** Tag obrazu usługi oceny w ECR: skrót SHA commita, jak nadaje go CI ({@code deploy.yml}). */
+    Pattern IMAGE_TAG = Pattern.compile("[0-9a-f]{7,40}");
 
     /**
      * {@code promote} (UC-A8): obraz championa + model challengera.
@@ -28,6 +31,24 @@ public interface InferenceReleasePort {
      * @throws SmokeTestFailedException wersja docelowa nie przeszła testu dymnego
      */
     ReleaseResult rollback(String targetVersion);
+
+    /**
+     * {@code code} (#57): nowy obraz z repozytorium championa + model championa.
+     *
+     * @param imageTag tag obrazu zgodny z {@link #IMAGE_TAG}
+     * @throws IllegalArgumentException  tag niepoprawny albo obrazu z tym tagiem nie ma w ECR
+     * @throws ReleaseConflictException  funkcja albo alias zmienione w trakcie
+     * @throws SmokeTestFailedException nowa wersja nie przeszła testu dymnego
+     */
+    ReleaseResult releaseCode(String imageTag);
+
+    /**
+     * {@code config} (#57): obraz i model championa z bieżącą konfiguracją {@code $LATEST} (zmienioną przez Terraform).
+     *
+     * @throws ReleaseConflictException  funkcja albo alias zmienione w trakcie
+     * @throws SmokeTestFailedException nowa wersja nie przeszła testu dymnego
+     */
+    ReleaseResult releaseConfig();
 
     /**
      * @param modelUri    prefiks modelu challengera, np. {@code s3://…/models/v2/}

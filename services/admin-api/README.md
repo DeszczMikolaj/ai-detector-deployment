@@ -146,14 +146,18 @@ Porty w `detector.admin.application.port`, adaptery w `detector.admin.aws`:
 
 **Uzgadnianie aliasu (zasada P7).** Po starcie `ChampionAliasReconciler` porównuje alias `champion` z rejestrem modeli. Wynik: komponent `championAlias` w `GET /actuator/health` — `UP` (zgodne), `OUT_OF_SYNC` (rozjazd; HTTP nadal 200 — wymaga decyzji człowieka, nie restartu) albo `UNKNOWN` (AWS wyłączony/niedostępny, pusty rejestr). Rozjazd daje też zdarzenie `event=champion_alias_mismatch` w logu JSON. Aliasu nic tu nie zmienia.
 
-**Procedura wydania (`LambdaReleaseClient`, ADR-0023, ADR-0025)** — jedyna implementacja; `scripts/deploy_inference.py` jest przejściowy (#57).
+**Procedura wydania (`LambdaReleaseClient`, ADR-0023, ADR-0025)** — jedyna implementacja wydań; `scripts/deploy_inference.py --version N` zostaje tylko jako awaryjny rollback (ADR-0029).
 
 | Rodzaj | Obraz | Model | Kroki |
 |---|---|---|---|
 | `promote(PromoteRequest)` | championa | challengera | alias + `RevisionId` → `$LATEST`: obraz championa (jeśli inny) i `MODEL_URI`/`MODEL_SHA256`, pozostałe zmienne bez zmian → `PublishVersion` (`CodeSha256`, `RevisionId`) → rozgrzanie i test dymny na wersji → `UpdateAlias` z `RevisionId` → tag `champion-N` w ECR |
 | `rollback(N)` | wersji N | wersji N | test dymny na wersji N → `UpdateAlias` z `RevisionId` → tag `champion-N` |
+| `releaseCode(tag)` (#57) | `<repozytorium championa>:<tag>` (sprawdzony w ECR) | championa | jak `promote` |
+| `releaseConfig()` (#57) | championa | championa | jak `promote`; nowa wersja niesie konfigurację `$LATEST` zmienioną przez Terraform |
 
 Konflikt `RevisionId` (ktoś zmienił funkcję lub alias w trakcie) → `ReleaseConflictException`; nieudany test dymny → `SmokeTestFailedException`; w obu przypadkach alias bez zmian. Test dymny = te same sprawdzenia co skrypt (3 oceny tekstu kontrolnego, pusty tekst → 400). Wywołanie trwa do kilku minut (zimny start) — uruchamiać poza wątkiem żądania HTTP. Wynik zapisuje w rejestrze wywołujący (pipeline, R02).
+
+**Wydania z panelu (#57, ADR-0029).** Strona **Wydania** (`/admin/releases`): tag obrazu z podsumowania `deploy.yml` → „Wydaj kod”; po zmianie konfiguracji funkcji w Terraform → „Wydaj konfigurację”. `InferenceReleaseService` zakłada wydanie w `ml.inference_release` (V9; unikalny indeks — jedno RUNNING naraz, kolejne → 409) i wykonuje procedurę w jednym wątku `inference-release`; tabela odświeża się przez htmx, dopóki wydanie trwa. Każda zmiana stanu ma wpis w dzienniku audytu (`INFERENCE_RELEASE_STARTED`, `…_SUCCEEDED`, `…_FAILED`). Wydanie RUNNING po restarcie aplikacji jest zamykane jako przerwane (alias zmienia się atomowo, więc stan sprawdza się w aliasie). Trwające wydanie blokuje wieczorne zatrzymanie instancji.
 
 Logi: JSON (ECS), w profilu `local` zwykły tekst. Uprawnienia IAM: `infra/terraform/envs/dev/admin_api.tf`.
 

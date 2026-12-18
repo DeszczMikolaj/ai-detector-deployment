@@ -32,6 +32,7 @@ Format: decyzja → uzasadnienie → konsekwencje / trade-offy. Przyjętych ADR 
 | [0026](0026-klucz-podzialu-grupowego.md) | Klucz podziału grupowego — hash treści próbki ludzkiej zamiast identyfikatora z bazy | przyjęta (częściowo zastępuje 0020: pkt 1 i 0019: pkt 7) |
 | [0027](0027-hosting-cloudflare-workers-free.md) | Hosting paneli na darmowym planie Cloudflare Workers (`workers.dev`); wejście do panelu administratora przez Workers VPC i Cloudflare Tunnel | proponowana (częściowo zastępuje 0022: hosty i wejście; 0024: pkt 2 i 5) |
 | [0028](0028-progi-kategorii-kalibracja-i-regula-ood.md) | Progi kategorii, kalibracja Platta i reguła OOD wyznaczane na zbiorze walidacyjnym | przyjęta (częściowo zastępuje 0007: reguła flagi OOD) |
+| [0029](0029-wydania-z-panelu-i-awaryjny-rollback.md) | Wydania kodu i konfiguracji z panelu; skrypt tylko jako awaryjny rollback | proponowana (rozstrzyga 0025, pkt 4) |
 
 Lustro do przeglądania: Confluence, przestrzeń TAI-DETEKTOR → Architektura → Decyzje architektoniczne (ADR). **Źródłem prawdy jest to repozytorium.**
 
@@ -41,7 +42,7 @@ Lustro do przeglądania: Confluence, przestrzeń TAI-DETEKTOR → Architektura �
 ## Backlog (must have)
 - ~~Przenieść pipeline cech do `packages/features/` i podłączyć model XGBoost z S3 w Lambdzie~~ — gotowe (PR #9, #11).
 - ~~Zmierzyć cold start z pełnym pipeline'em cech~~ — 3,6 s po bezczynności, timeout tylko przy pierwszym starcie nowego obrazu (spike, pomiar 2).
-- ~~Wdrożenie nowej wersji Lambdy bez przełączania aliasu → rozgrzanie i test dymny → przełączenie `champion`~~ — gotowe (`scripts/deploy_inference.py`, `ignore_changes` na aliasie). Zostaje: procedura wydania w admin-api (#36, ADR-0025); do tego czasu skrypt wydaje obrazy z CI (#51).
+- ~~Wdrożenie nowej wersji Lambdy bez przełączania aliasu → rozgrzanie i test dymny → przełączenie `champion`~~ — gotowe: procedura wydania w admin-api (#36, #57, ADR-0025), kod i konfiguracja wydawane z panelu; skrypt tylko jako awaryjny rollback (ADR-0029).
 - ~~Timeout Lambdy z powrotem do 30 s~~ — zmienione na 60 s domyślnie: dłuższy timeout pozwala dokończyć powtórzony init po timeoucie fazy init (~34 s), klient i tak czeka maks. 29 s (API Gateway).
 - Słownik 38 cech po polsku (krótki opis każdej cechy) do prezentacji wyjaśnień w UI (ADR-0016). Koszt SHAP w Lambdzie zweryfikowany: ~29 ms (`services/inference/README.md`).
 - Członkowie zespołu: zaproszenia e-mailem w AWS Settings (IAM Identity Center niedostępne w new AWS experience) (ADR-0008).

@@ -30,6 +30,31 @@ class EcrChampionTagger {
     }
 
     /**
+     * Czy obraz {@code <repozytorium>:<tag>} istnieje — przed wydaniem {@code code} (#57).
+     *
+     * @param imageUri {@code <konto>.dkr.ecr.<region>.amazonaws.com/<repozytorium>:<tag>}
+     * @throws IllegalArgumentException obrazu nie ma w ECR
+     */
+    void requireImage(String imageUri) {
+        int slash = imageUri.indexOf('/');
+        int colon = imageUri.lastIndexOf(':');
+        if (slash < 0 || colon < slash) {
+            throw new IllegalArgumentException("Oczekiwano obrazu z tagiem: " + imageUri);
+        }
+        String repository = imageUri.substring(slash + 1, colon);
+        String tag = imageUri.substring(colon + 1);
+        List<Image> images = ecr.batchGetImage(BatchGetImageRequest.builder()
+                .registryId(imageUri.substring(0, imageUri.indexOf('.')))
+                .repositoryName(repository)
+                .imageIds(ImageIdentifier.builder().imageTag(tag).build())
+                .acceptedMediaTypes(MANIFEST_TYPES)
+                .build()).images();
+        if (images.isEmpty()) {
+            throw new IllegalArgumentException("Obrazu " + repository + ":" + tag + " nie ma w ECR");
+        }
+    }
+
+    /**
      * @param resolvedImageUri {@code <konto>.dkr.ecr.<region>.amazonaws.com/<repozytorium>@sha256:…}
      * @return nadany (albo już istniejący) tag
      */

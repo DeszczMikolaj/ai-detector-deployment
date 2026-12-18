@@ -1,45 +1,36 @@
-"""Wydanie usługi oceny: publikacja wersji Lambdy inference i bezpieczne przełączenie aliasu `champion`.
+"""Awaryjny rollback usługi oceny: przełączenie aliasu `champion` na istniejącą wersję Lambdy po teście dymnym.
 
-PRZEJŚCIOWE (ADR-0023, issue #51): docelowo procedurę wydania implementuje wyłącznie admin-api (#36).
-Terraform nie publikuje wersji i nie zmienia obrazu ani modelu (`publish = false`, `ignore_changes`).
+Wydania (`code`, `config`, `promote`, `rollback`) wykonuje admin-api z panelu (ADR-0025, #57: Wydania). Ten skrypt
+zostaje tylko jako awaryjna ścieżka, gdy EC2 panelu albo admin-api nie działa (ADR-0029). Nie publikuje wersji
+i nie zmienia obrazu ani konfiguracji — Terraform też tego nie robi (`publish = false`, `ignore_changes`).
 
-Z `--image-tag` skrypt najpierw publikuje wersję:
-  0. UpdateFunctionCode ($LATEST, z RevisionId) → czekanie na koniec aktualizacji → MODEL_SHA256 = SHA-256
-     checksums.json spod MODEL_URI (usługa oceny bez niego nie startuje, ADR-0023) → PublishVersion
-     (z CodeSha256 i RevisionId — nie opublikuje cudzej zmiany). Ten sam tag co champion = wydanie
-     konfiguracji: nowa wersja z konfiguracją $LATEST zmienioną przez Terraform.
-Potem, dla nowej albo wskazanej wersji:
+Dla wskazanej (albo najnowszej opublikowanej) wersji:
   1. wywołuje ją BEZPOŚREDNIO (z pominięciem API Gateway — klienci jej nie widzą),
-     aż przejdzie cold start (pierwsze starty świeżego obrazu mogą trwać > 10 s),
+     aż przejdzie cold start,
   2. robi test dymny: poprawna ocena tekstu, odrzucenie pustego wejścia, oczekiwana wersja modelu
      (domyślnie z MODEL_URI tej wersji),
   3. dopiero wtedy przełącza alias `champion` (z blokadą optymistyczną RevisionId),
   4. nadaje obrazowi wersji tag `champion-N` w ECR — reguła cyklu życia nie usunie go razem
-     ze zwykłymi obrazami, więc rollback do tej wersji zawsze ma obraz (ADR-0023, U-22).
-Przy niepowodzeniu kroków 0–3 alias zostaje bez zmian. Rollback = ten sam skrypt z `--version <poprzednia>`.
+     ze zwykłymi obrazami, więc kolejny rollback do tej wersji zawsze ma obraz (ADR-0023, U-22).
+Przy niepowodzeniu kroków 1–3 alias zostaje bez zmian.
 
 Użycie (PowerShell, z katalogu głównego repo):
-    python scripts/deploy_inference.py --image-tag abc1234   # wydanie obrazu z ECR
-    python scripts/deploy_inference.py --version 5           # przełączenie na istniejącą wersję (rollback)
-    python scripts/deploy_inference.py                       # najnowsza opublikowana wersja
-    python scripts/deploy_inference.py --no-switch ...       # bez przełączania aliasu
+    python scripts/deploy_inference.py --version 5           # rollback na istniejącą wersję
+    python scripts/deploy_inference.py --version 5 --no-switch   # tylko test dymny, bez przełączania aliasu
 
 Wymaga: boto3[crt] (rozszerzenie crt obsługuje sesję z `aws login`) albo kluczy w zmiennych AWS_* (export-credentials).
 Uprawnienia: lambda:InvokeFunction, GetAlias, UpdateAlias, GetFunction, GetFunctionConfiguration,
-ListVersionsByFunction, ecr:BatchGetImage, ecr:PutImage, a z --image-tag także UpdateFunctionCode,
-UpdateFunctionConfiguration, PublishVersion i s3:GetObject na checksums.json modelu.
+ListVersionsByFunction, ecr:BatchGetImage, ecr:PutImage.
 """
 
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import urlparse
 
 DEFAULT_FUNCTION = "ai-text-detector-inference"
 DEFAULT_ALIAS = "champion"
@@ -142,58 +133,6 @@ def model_version_from_uri(model_uri: str | None) -> str | None:
     return model_uri.rstrip("/").rsplit("/", 1)[-1] or None
 
 
-def artifact_sha256(s3, model_uri: str) -> str:
-    """SHA-256 checksums.json artefaktu spod MODEL_URI — wartość MODEL_SHA256 wersji (ADR-0023)."""
-    parsed = urlparse(model_uri)
-    if parsed.scheme != "s3" or not parsed.netloc:
-        raise DeployError(f"MODEL_URI nie jest adresem S3: {model_uri!r}")
-    key = parsed.path.lstrip("/").rstrip("/") + "/checksums.json"
-    return hashlib.sha256(s3.get_object(Bucket=parsed.netloc, Key=key)["Body"].read()).hexdigest()
-
-
-def pin_model_sha256(client, s3, function: str, log) -> dict:
-    """Ustawia w $LATEST MODEL_SHA256 artefaktu z MODEL_URI (zachowując resztę zmiennych). Zwraca konfigurację $LATEST."""
-    latest = client.get_function_configuration(FunctionName=function)
-    variables = dict(latest.get("Environment", {}).get("Variables", {}))
-    model_uri = variables.get("MODEL_URI")
-    if not model_uri:
-        raise DeployError("$LATEST nie ma MODEL_URI")
-    sha = artifact_sha256(s3, model_uri)
-    if variables.get("MODEL_SHA256") == sha:
-        log(f"  MODEL_SHA256 aktualne ({sha[:12]}…)")
-        return latest
-    variables["MODEL_SHA256"] = sha
-    client.update_function_configuration(FunctionName=function, Environment={"Variables": variables},
-                                         RevisionId=latest["RevisionId"])
-    client.get_waiter("function_updated_v2").wait(FunctionName=function, WaiterConfig={"Delay": 5, "MaxAttempts": 60})
-    log(f"  MODEL_SHA256 = {sha[:12]}… (checksums.json z {model_uri})")
-    return client.get_function_configuration(FunctionName=function)
-
-
-def publish_image(client, s3, function: str, image_tag: str, log) -> str:
-    """Ustawia obraz `image_tag` w $LATEST i publikuje z niego niezmienną wersję. Zwraca jej numer."""
-    current = client.get_function(FunctionName=function)
-    image_uri = current["Code"]["ImageUri"]
-    repository = image_uri.split("@", 1)[0] if "@" in image_uri else image_uri.rsplit(":", 1)[0]
-    target_uri = f"{repository}:{image_tag}"
-    log(f"0/3 Publikacja wersji z obrazu {target_uri}")
-
-    client.update_function_code(FunctionName=function, ImageUri=target_uri,
-                                RevisionId=current["Configuration"]["RevisionId"])
-    client.get_waiter("function_updated_v2").wait(FunctionName=function, WaiterConfig={"Delay": 5, "MaxAttempts": 60})
-
-    latest = pin_model_sha256(client, s3, function, log)
-    if latest.get("LastUpdateStatus") != "Successful":
-        raise DeployError(f"Aktualizacja $LATEST nieudana: {latest.get('LastUpdateStatusReason')}")
-    published = client.publish_version(FunctionName=function, CodeSha256=latest["CodeSha256"],
-                                       RevisionId=latest["RevisionId"], Description=f"image {image_tag}")
-    version = published["Version"]
-    client.get_waiter("published_version_active").wait(FunctionName=function, Qualifier=version,
-                                                       WaiterConfig={"Delay": 5, "MaxAttempts": 60})
-    log(f"  opublikowano wersję {version}")
-    return version
-
-
 IMAGE_MANIFEST_TYPES = [
     "application/vnd.docker.distribution.manifest.v2+json",
     "application/vnd.oci.image.manifest.v1+json",
@@ -261,16 +200,8 @@ def smoke_test(client, function: str, version: str, expect_model_version: str | 
 
 
 def deploy(client, *, function: str, alias: str, version: str | None, expect_model_version: str | None,
-           attempts: int, wait_s: float, switch: bool, image_tag: str | None = None, ecr=None, s3=None,
-           log=print) -> str:
-    if version and image_tag:
-        raise DeployError("Podaj --version albo --image-tag, nie oba")
-    if image_tag:
-        if s3 is None:
-            raise DeployError("--image-tag wymaga klienta S3 (MODEL_SHA256 z checksums.json)")
-        target = publish_image(client, s3, function, image_tag, log)
-    else:
-        target = version or latest_version(client, function)
+           attempts: int, wait_s: float, switch: bool, ecr=None, log=print) -> str:
+    target = version or latest_version(client, function)
     current = client.get_alias(FunctionName=function, Name=alias)
     log(f"Alias {alias} → wersja {current['FunctionVersion']}; cel: wersja {target}")
 
@@ -312,7 +243,6 @@ def deploy(client, *, function: str, alias: str, version: str | None, expect_mod
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--version", help="istniejąca wersja Lambdy (domyślnie najnowsza opublikowana)")
-    parser.add_argument("--image-tag", help="tag obrazu w ECR — opublikuj z niego nową wersję i ją wydaj")
     parser.add_argument("--function", default=DEFAULT_FUNCTION)
     parser.add_argument("--alias", default=DEFAULT_ALIAS)
     parser.add_argument("--region", default=DEFAULT_REGION)
@@ -330,11 +260,10 @@ def main(argv: list[str] | None = None) -> int:
     client = boto3.client("lambda", region_name=args.region,
                           config=Config(read_timeout=150, connect_timeout=10, retries={"max_attempts": 1}))
     ecr = boto3.client("ecr", region_name=args.region)
-    s3 = boto3.client("s3", region_name=args.region)
     try:
         deploy(client, function=args.function, alias=args.alias, version=args.version,
                expect_model_version=args.expect_model_version, attempts=args.attempts, wait_s=args.wait,
-               switch=not args.no_switch, image_tag=args.image_tag, ecr=ecr, s3=s3)
+               switch=not args.no_switch, ecr=ecr)
     except DeployError as exc:
         print(f"PRZERWANO: {exc}. Alias bez zmian.", file=sys.stderr)
         return 1
