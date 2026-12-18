@@ -36,6 +36,7 @@ jobs:
             services/inference/requirements*.txt
             services/worker/requirements*.txt
             services/generator/requirements*.txt
+            pipelines/retraining/requirements-dev.txt
 
       - name: Instalacja zależności
         run: |
@@ -46,6 +47,7 @@ jobs:
             -r services/worker/requirements.txt \
             -r services/worker/requirements-dev.txt \
             -r services/generator/requirements.txt \
+            -r pipelines/retraining/requirements-dev.txt \
             "./packages/features[test]" \
             "$SPACY_MODEL_WHEEL"
 
@@ -59,6 +61,10 @@ jobs:
 
       - name: Skrypt wdrożenia
         run: pytest -q scripts/tests
+
+      - name: Pipeline douczania (punkt pracy, metryki ewaluacji)
+        working-directory: pipelines/retraining
+        run: pytest -q
 
       - name: Worker pipeline'u (self-test, punkt wejścia)
         working-directory: services/worker
