@@ -39,6 +39,10 @@ on:
         description: "Zbuduj obraz GENERATE (llama.cpp) z bieżącego commita"
         type: boolean
         default: false
+      allow_destroy:
+        description: "Pozwól na plan usuwający zasoby — tylko po przeglądzie planu w komentarzu PR (terraform-plan.yml)"
+        type: boolean
+        default: false
       build_admin_api:
         description: "Zbuduj obraz admin-api z bieżącego commita (pierwszy build tworzy instancję panelu)"
         type: boolean
@@ -357,13 +361,28 @@ jobs:
           echo "function_changed=$([ -n "$fn_actions" ] && [ "$fn_actions" != "no-op" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "Zmiana funkcji w planie: ${fn_actions:-brak}"
 
-      # Bezpiecznik: automat nigdy nie usuwa zasobów. Usunięcie = świadomy, ręczny apply.
+      # Bezpiecznik: automat nigdy nie usuwa zasobów. Usunięcie = świadoma decyzja człowieka: ręczne uruchomienie
+      # z allow_destroy po przeglądzie planu w komentarzu PR (wdrożenie i tak czeka na zatwierdzenie w Environment dev).
+      # Lista usuwanych zasobów trafia do logu i podsumowania.
       - name: Bezpiecznik — brak usuwania
+        env:
+          ALLOW_DESTROY: ${{ github.event_name == 'workflow_dispatch' && inputs.allow_destroy }}
         run: |
-          if grep -Eq '[1-9][0-9]* to destroy' plan.log; then
-            echo "::error::Plan usuwa zasoby — wdrożenie przerwane. Zrób apply ręcznie po przeglądzie planu."
+          destroyed=$(terraform -chdir="$TF_DIR" show -json tfplan \
+            | jq -r '.resource_changes[]? | select(.change.actions | index("delete")) | .address')
+          if [ -z "$destroyed" ]; then
+            exit 0
+          fi
+          echo "Plan usuwa zasoby:"; echo "$destroyed"
+          if [ "$ALLOW_DESTROY" != "true" ]; then
+            echo "::error::Plan usuwa zasoby — wdrożenie przerwane. Po przeglądzie planu uruchom Deploy ręcznie z allow_destroy."
             exit 1
           fi
+          {
+            echo "### ⚠️ Usunięte zasoby (allow_destroy)"
+            echo "$destroyed" | sed 's/^/- `/; s/$/`/'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::warning::allow_destroy: plan usuwa $(echo "$destroyed" | wc -l) zasób(y)."
 
       - name: terraform apply
         id: apply
@@ -458,7 +477,7 @@ jobs:
           fi
           echo "Endpoint OK: $(jq -c '{category: .document.category, ai_probability: .document.ai_probability, model: .model.version, timing}' response.json)"
 
-      # Panel (#45): nowy obraz albo nowe pliki Compose/Caddy → przeładowanie na działającej instancji. Świeżo
+      # Panel (#45): nowy obraz albo nowe pliki Compose/hosta → przeładowanie na działającej instancji. Świeżo
       # utworzoną instancję uruchamia cloud-init; zatrzymana pobierze nową konfigurację przy najbliższym starcie.
       - name: Panel administratora — przeładowanie
         id: admin_reload
@@ -484,7 +503,7 @@ jobs:
           jq -n '{commands: [
             "if [ -x /opt/admin/bin/sync-host.sh ]; then /opt/admin/bin/sync-host.sh; fi",
             "systemctl reload admin",
-            "for i in $(seq 1 36); do curl -fsS --max-time 5 http://localhost/actuator/health && exit 0; sleep 5; done; exit 1"
+            "for i in $(seq 1 36); do curl -fsS --max-time 5 http://127.0.0.1:8080/actuator/health && exit 0; sleep 5; done; exit 1"
           ]}' > admin-cmd.json
           cmd=$(aws ssm send-command --instance-ids "$instance" --document-name AWS-RunShellScript \
                   --comment "deploy ${GITHUB_SHA::7}" --timeout-seconds 900 --parameters file://admin-cmd.json \

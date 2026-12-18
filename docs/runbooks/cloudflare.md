@@ -136,10 +136,10 @@ Wzmocnienie (zalecane):
    ```bash
    aws ssm put-parameter --name /ai-text-detector/admin/cloudflared-token --type SecureString --value file:///dev/stdin
    ```
-3. EC2: `cloudflared` (wersja ≥ 2025.7.0) jako usługa Compose albo systemd; token pobierany z SSM przy starcie; rola instancji: `ssm:GetParameter` tylko na ten parametr (+ `kms:Decrypt`). Grupa zabezpieczeń: **zero reguł przychodzących**, wychodzące TCP 443 i UDP 7844. Elastic IP usunięty (ADR-0027).
+3. EC2 (#46, robi deploy): usługa Compose `cloudflared` (`cloudflare/cloudflared:2026.11.0`, `tunnel --no-autoupdate run`); token z SSM zapisuje `prepare.sh` przy każdym starcie (rola instancji czyta `/ai-text-detector/admin/*`). Grupa zabezpieczeń: **zero reguł przychodzących**, wychodzące TCP 443 i TCP/UDP 7844. Elastic IP usunięty (ADR-0027). Po starcie: `docker compose logs cloudflared` → `Registered tunnel connection`, a tunel w Workers → VPC → Tunnels ma status *Healthy*.
 4. Workers & Pages → **VPC** → **VPC Services** → **Create**:
    - **Name:** `admin-api`, **Tunnel:** `tai-admin-ec2`,
-   - **Host:** nazwa usługi w Compose (np. `api`) albo `localhost`, **HTTP port:** `8080`,
+   - **Host:** `api` (nazwa usługi w Compose — `cloudflared` jest w tej samej sieci), **HTTP port:** `8080`,
    - **DNS resolver:** tunel → **Create** → skopiuj **Service ID** do `services/admin-gateway/wrangler.jsonc` (`vpc_services[].service_id` — to identyfikator, nie sekret).
 5. Drugi token CI dla bramy: jak w kroku 4, nazwa `gha-admin-gateway-deploy`, uprawnienia jak `gha-workers-deploy` **plus** uprawnienie do wiązania usług VPC (w liście uprawnień konta: *Connectivity Directory* → *Bind*, jeśli brak — *Read*). Zapisz jako `CLOUDFLARE_API_TOKEN_ADMIN_GW` (krok 6).
 6. **Najpierw sprawdź**, czy **Tunnels** i **VPC Services** w Workers → VPC dają się utworzyć bez aktywacji Zero Trust (metody płatności). Jeśli nie — zatrzymaj się i uruchom plan B z ADR-0027 (domena z GitHub Student Developer Pack).
