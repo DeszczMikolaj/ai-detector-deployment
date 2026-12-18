@@ -1,0 +1,12 @@
+{
+  // Browser code (progressive.js). Separate from tsconfig.json, whose global types are
+  // the Workers runtime: DOM and workers-types cannot share one program.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": [],
+    "jsx": "preserve"
+  },
+  "include": ["src/client/progressive.ts", "src/client/estimate.ts"],
+  "exclude": []
+}
