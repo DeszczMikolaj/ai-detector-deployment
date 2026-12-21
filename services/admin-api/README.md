@@ -3,7 +3,7 @@
 Panel administratora i backend ścieżki administracyjnej: Spring Boot 4.1, Java 21, Maven, szablony JTE (SSR) z htmx,
 PostgreSQL 16 z migracjami Flyway (ADR-0011, ADR-0022, ADR-0024).
 
-Stan: szkielet (M01) + klienci AWS i uzgadnianie aliasu championa (#38) + procedura wydania usługi oceny (#36) + porty i widoki admin-ui (P03) + układ panelu, logowanie i nagłówki bezpieczeństwa (P05) + schemat bazy, role i migracje (R02) + bezpieczeństwo: logowanie, sesja, CSRF, blokada prób (M08). Bez widoków P06–P10.
+Stan: szkielet (M01) + klienci AWS i uzgadnianie aliasu championa (#38) + procedura wydania usługi oceny (#36) + porty i widoki admin-ui (P03) + układ panelu, logowanie, nagłówki bezpieczeństwa, przegląd stanu i profil `demo` bez bazy (P05) + schemat bazy, role i migracje (R02) + bezpieczeństwo: logowanie, sesja, CSRF, blokada prób (M08). Bez widoków P06–P10.
 
 ## Uruchomienie
 
@@ -16,6 +16,7 @@ przypiętą w `.mvn/wrapper/maven-wrapper.properties` (na Windowsie `.\mvnw.cmd`
 | Aplikacja z bazą w kontenerze (bez instalowania Postgresa) | `./mvnw spring-boot:test-run` → http://localhost:8080; konto `admin`, hasło w logu startu |
 | Jak wyżej, z odświeżaniem szablonów bez restartu | `./mvnw spring-boot:test-run -Dspring-boot.run.profiles=local` |
 | Pełny stos jak na EC2 (bez tunelu Cloudflare) | `cp .env.example .env && docker compose up --build` |
+| Panel na atrapach **bez Dockera i bazy** (profil `demo`, D5) | `./mvnw spring-boot:run -Dspring-boot.run.profiles=fake,demo` → http://localhost:8080/admin; konto `admin`, hasło w logu startu |
 | CSS panelu lokalnie (bez Node.js) | `bash scripts/sync-admin-css.sh` → `src/main/resources/static/assets/admin.css` (poza gitem) |
 | Sam obraz (kontekst = katalog główny repo) | z katalogu głównego: `docker build -f services/admin-api/Dockerfile -t admin-api .` |
 
@@ -81,7 +82,7 @@ Bazowy pakiet `detector.admin`. Zależności tylko w kierunku `web → applicati
 
 Porty admin-ui (P03): `SamplePort`, `RunPort`, `ModelPort`, `OverviewPort`, `CatalogPort`, `AuditPort` w `application.port`, rekordy i wyliczenia widoków w `application.view`. Kontrakt (sygnatury, błędy 404/409/422, polling z `sinceVersion`) — [`docs/design/frontend/porty-i-widoki.md`](../../docs/design/frontend/porty-i-widoki.md). Kierunek zależności pilnuje `ArchitectureTest` (ArchUnit): `view` zależy tylko od JDK, `port` bez Spring Web/JPA/AWS SDK, `web` bez encji i adapterów AWS.
 
-**Profil `fake` (atrapy portów admin-ui, P03)** — dane demonstracyjne w pamięci, bez AWS: `./mvnw spring-boot:test-run -Dspring-boot.run.profiles=fake` (baza nadal z Testcontainers; tryb bez bazy — P05). Scenariusz demo: próbka → uruchomienie (w generacji jeden fragment pada — „Ponów nieudane fragmenty”) → challenger z raportem G1–G6 → promocja (`RUNNING` przez 3 ticki, potem `DONE` — bez kroków pośrednich, review #61) → przywrócenie v2; przywrócenie v1 kończy się `FAILED` z komunikatem testu dymnego (champion bez zmian). Uruchomienie przesuwa się o etap, a procedura wydania o tick co `detector.fake.run-tick-every` odczytów stanu (domyślnie 2, zakres 1–10), więc polling pokazuje zarówno 204, jak i postęp. Import próbek w atrapie: JSON Lines w UTF-8 (`{"text": …, "domain": …, "license": …}`). Te same testy kontraktowe (`…PortContractTest`) obsłużą realizacje R03 i P09.
+**Profil `fake` (atrapy portów admin-ui, P03)** — dane demonstracyjne w pamięci, bez AWS: `./mvnw spring-boot:test-run -Dspring-boot.run.profiles=fake` (baza z Testcontainers; bez bazy: profil `demo`, niżej). Scenariusz demo: próbka → uruchomienie (w generacji jeden fragment pada — „Ponów nieudane fragmenty”) → challenger z raportem G1–G6 → promocja (`RUNNING` przez 3 ticki, potem `DONE` — bez kroków pośrednich, review #61) → przywrócenie v2; przywrócenie v1 kończy się `FAILED` z komunikatem testu dymnego (champion bez zmian). Uruchomienie przesuwa się o etap, a procedura wydania o tick co `detector.fake.run-tick-every` odczytów stanu (domyślnie 2, zakres 1–10), więc polling pokazuje zarówno 204, jak i postęp. Import próbek w atrapie: JSON Lines w UTF-8 (`{"text": …, "domain": …, "license": …}`). Te same testy kontraktowe (`…PortContractTest`) obsłużą realizacje R03 i P09.
 
 Szablony: `src/main/jte/`, prekompilowane w buildzie (`jte-maven-plugin`), więc błąd w szablonie przerywa `./mvnw verify`.
 
@@ -105,6 +106,22 @@ Szablony: `src/main/jte/`, prekompilowane w buildzie (`jte-maven-plugin`), więc
   JS ≤ 25 KB gzip). Konfiguracja w `<meta name="htmx-config">`: `selfRequestsOnly`, bez `eval` i skryptów z
   odpowiedzi, `includeIndicatorStyles: false` (htmx nie wstrzykuje `<style>`, którego CSP by nie przepuściła),
   `historyCacheSize: 0` (treść stron nie trafia do `localStorage`).
+- **Przegląd (`/admin`, WF-A-11):** strona i fragment `GET /admin/fragments/overview-status?v=<wersja>` odpytywany co
+  10 s (`hx-swap="outerHTML"`). Odpowiedzi według `Polling`: 204 bez zmian, 200 z nowym fragmentem i nową wersją,
+  286 po stanie końcowym (przegląd go nie ma; użyją go P06/P10). `Vary: HX-Request`, `no-store`; fragment otwarty bez
+  htmx przekierowuje (303) na `/admin`. `/` przekierowuje na `/admin`. Bez realizacji `OverviewPort` (profil domyślny
+  przed R03/P09) widok odpowiada 503.
+- **Błędy (`web.error.ErrorAdvice`):** `ValidationException` → 422, `ConflictException` → 409 (komunikat według kodu),
+  `NotFoundException` i nieznane trasy → 404, brak portu → 503, reszta → 500. Żądanie htmx dostaje toast doklejany do
+  `#toasts` (`HX-Retarget`, `HX-Reswap: beforeend`; `htmx-config.responseHandling` podmienia odpowiedzi 4xx/5xx),
+  pełne żądanie — stronę błędu w układzie panelu. Zawsze z `request_id`; w logu 5xx tylko typ i miejsce wyjątku, bez
+  jego treści (wyjątki bibliotek potrafią cytować dane wejściowe).
+- **Profil `demo` (D5):** tylko z `fake`. `application-demo.yaml` wyłącza autokonfiguracje DataSource, JDBC,
+  Hibernate/JPA, Spring Data JPA i Flyway; `DemoConfiguration` usuwa beany z `detector.admin.persistence` (adaptery na
+  repozytoriach R02) i podaje championa z atrap. Logowanie działa jak na EC2 (ten sam `SecurityConfiguration`, CSRF,
+  sesja, blokada prób); tylko konta i licznik prób są w pamięci (`security.DemoLogin`), a hasło konta `admin` jest
+  losowe przy każdym starcie i wypisane w logu. `demo` bez `fake` zatrzymuje start z komunikatem. Do przeglądu UI
+  i przygotowania Z06, nie do wdrożeń.
 - **CSS:** `packages/design-system/src/admin.css` (Tailwind zbiera klasy z `src/main/jte` przez `@source`).
   W obrazie buduje go etap `css` w `Dockerfile` (Tailwind standalone CLI ze sprawdzoną sumą SHA-256, budżet ≤ 25 KB
   gzip); lokalnie `scripts/sync-admin-css.sh`. Bez pliku CSS strony działają, tylko bez stylów. Fonty z

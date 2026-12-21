@@ -5,22 +5,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import detector.admin.security.AdminUserDetailsService;
-import detector.admin.security.LoginAttempts;
-import detector.admin.security.SecurityConfiguration;
-import detector.admin.web.ui.Texts;
-import gg.jte.springframework.boot.autoconfigure.JteAutoConfiguration;
-import gg.jte.springframework.boot.autoconfigure.ServletJteAutoConfiguration;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
-import org.springframework.boot.autoconfigure.context.MessageSourceAutoConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
-import org.springframework.security.test.context.support.WithMockUser;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import tools.jackson.databind.json.JsonMapper;
@@ -30,21 +20,13 @@ import tools.jackson.databind.json.JsonMapper;
  * działają za Spring Security (M08) jako zalogowany administrator; logowanie i blokadę testuje
  * {@code SecurityIntegrationTest}.
  */
-@WebMvcTest(controllers = {LoginController.class, StatusController.class})
-@Import({Texts.class, SecurityConfiguration.class})
-@WithMockUser(roles = "ADMIN")
-@ImportAutoConfiguration({JteAutoConfiguration.class, ServletJteAutoConfiguration.class,
-        MessageSourceAutoConfiguration.class})
+@WebMvcTest
+@PanelWebTest
+@Import(StubOverviewPort.class)
 class WebPagesTest {
 
     @Autowired
     MockMvc mvc;
-
-    @MockitoBean
-    AdminUserDetailsService users;
-
-    @MockitoBean
-    LoginAttempts attempts;
 
     private Document page(MockHttpServletRequestBuilder request) throws Exception {
         var response = mvc.perform(request).andExpect(status().isOk())
@@ -69,14 +51,14 @@ class WebPagesTest {
 
     @Test
     void layoutHasLanguageEnvironmentNavigationAndOwnAssets() throws Exception {
-        Document doc = page(get("/"));
+        Document doc = page(get("/admin"));
 
         assertThat(doc.select("html").attr("lang")).isEqualTo("pl");
-        assertThat(doc.title()).isEqualTo("Stan aplikacji · Panel administratora TAI-DETEKTOR");
+        assertThat(doc.title()).isEqualTo("Przegląd stanu · Panel administratora TAI-DETEKTOR");
         assertThat(doc.select(".badge--env").text()).isEqualTo("DEV");
         assertThat(doc.select("nav[aria-label] a[aria-current=page]").text()).isEqualTo("Przegląd");
         assertThat(doc.select("a[href=#main]")).hasSize(1);
-        assertThat(doc.select("main#main h1").text()).isEqualTo("admin-api");
+        assertThat(doc.select("main#main h1").text()).isEqualTo("Przegląd stanu");
         assertThat(doc.select("#toasts[role=status][aria-live=polite]")).hasSize(1);
         assertThat(doc.select("script[src]").eachAttr("src"))
                 .containsExactly("/assets/htmx-2.0.11.min.js", "/assets/admin.js");
@@ -86,7 +68,7 @@ class WebPagesTest {
 
     @Test
     void htmxIsHardened() throws Exception {
-        Document doc = page(get("/"));
+        Document doc = page(get("/login"));
 
         var config = JsonMapper.builder().build().readTree(doc.select("meta[name=htmx-config]").attr("content"));
         assertThat(config.get("selfRequestsOnly").asBoolean()).isTrue();
@@ -94,6 +76,11 @@ class WebPagesTest {
         assertThat(config.get("allowScriptTags").asBoolean()).isFalse();
         assertThat(config.get("includeIndicatorStyles").asBoolean()).as("htmx nie wstrzykuje <style>").isFalse();
         assertThat(config.get("historyCacheSize").asInt()).as("treść stron nie trafia do localStorage").isZero();
+        var errors = config.get("responseHandling").get(2);
+        assertThat(errors.get("code").asString()).isEqualTo("[45]..");
+        assertThat(errors.get("swap").asBoolean()).as("toast błędu 4xx/5xx jest podmieniany").isTrue();
+        assertThat(errors.get("error").asBoolean()).isTrue();
+        assertThat(config.get("responseHandling").get(0).get("swap").asBoolean()).as("204 bez podmiany").isFalse();
     }
 
     @Test
@@ -103,6 +90,29 @@ class WebPagesTest {
         assertThat(doc.select("meta[name=_csrf_header]").attr("content")).isEqualTo("X-CSRF-TOKEN");
         assertThat(doc.select("meta[name=_csrf]").attr("content")).isNotBlank();
         assertThat(doc.select("form input[type=hidden][name=_csrf]").val()).isNotBlank();
+    }
+
+    /** S7: wylogowanie bez JavaScriptu — POST /logout z tokenem CSRF; strona logowania go nie ma. */
+    @Test
+    void panelPagesHaveALogoutFormWithTheCsrfToken() throws Exception {
+        Document doc = page(get("/admin"));
+
+        var form = doc.selectFirst("header form[action=/logout]");
+        assertThat(form).isNotNull();
+        assertThat(form.attr("method")).isEqualTo("post");
+        assertThat(form.select("input[type=hidden][name=_csrf]").val()).isNotBlank();
+        assertThat(form.select("button[type=submit]").text()).isEqualTo("Wyloguj");
+        assertThat(form.select("[hx-post], [hx-boost]")).isEmpty();
+        assertThat(page(get("/login")).select("form[action=/logout]")).isEmpty();
+    }
+
+    /** Bez ikony przeglądarka pyta o /favicon.ico, a Spring Security wraca tam po zalogowaniu zamiast do panelu. */
+    @Test
+    void loginPageHasItsOwnIcon() throws Exception {
+        Document doc = page(get("/login"));
+
+        mvc.perform(get(doc.select("link[rel=icon]").attr("href"))).andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "image/svg+xml"));
     }
 
     @Test
