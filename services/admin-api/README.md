@@ -181,9 +181,12 @@ hash tekstu, spójność stanów końcowych. Każde ograniczenie ma test w `src/
 `ModelAdapter` (`ModelPort`): rejestr z okresami championa (z `ml.model_promotion`) i metrykami ostatniego raportu,
 raport z bazy (bramki z `evaluation_report.gates`, metryki i przekroje z `evaluation_metric`, zbiory z
 `dataset_snapshot`); polecenia w kolejności atrapy, wiersz `ml.model_promotion` w stanie `RUNNING` z kluczem
-idempotencji, wpis `core.audit_log` i zdarzenie `PromotionRequested` dla usługi promocji (R08). Krzywe kalibracji,
-macierze pomyłek i ważność cech są tylko w raporcie JSON w S3 — te sekcje raportu są puste do decyzji (czytanie S3 albo
-zapis w bazie). `CatalogAdapter` (`CatalogPort`): `ml.llm_catalog` z liczbą próbek z `core.sample_lineage`. Testy:
+idempotencji, wpis `core.audit_log` i zdarzenie `PromotionRequested` dla usługi promocji (R08); wiersz `RUNNING` jest
+outboxem, który R08 podejmuje też przy starcie. Powtórka z tym samym kluczem porównuje tylko rodzaj i wersję docelową.
+Krzywe kalibracji, macierze pomyłek i ważność cech czyta `S3EvaluationReports` (`EvaluationReportPort`, S8) z
+niezmiennego raportu `evaluation-report.v1` pod adresem z `evaluation_report.report_s3_uri`: tylko `GetObject` przez
+`ArtifactStorePort`, limit 1 MB, cache po wersji bez unieważniania (raport wersji się nie zmienia). Brak raportu, błąd
+S3 albo plik niezgodny z kontraktem — sekcje puste i zdarzenie `evaluation_report_skipped` w logu (bez treści). `CatalogAdapter` (`CatalogPort`): `ml.llm_catalog` z liczbą próbek z `core.sample_lineage`. Testy:
 abstrakcyjne `…PortContractTest` z P03 na Testcontainers (transakcja otwierana ręcznie — metody klasy bazowej nie
 dostają transakcji testu Springa) i testy mapowania.
 

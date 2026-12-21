@@ -3,6 +3,8 @@ package detector.admin.persistence.adminui;
 import detector.admin.application.audit.CurrentActor;
 import detector.admin.application.model.PromotionRequested;
 import detector.admin.application.port.ConflictException;
+import detector.admin.application.port.EvaluationReportPort;
+import detector.admin.application.port.EvaluationReportPort.ReportDetails;
 import detector.admin.application.port.ModelPort;
 import detector.admin.application.port.NotFoundException;
 import detector.admin.application.port.ValidationException;
@@ -49,8 +51,8 @@ import tools.jackson.databind.json.JsonMapper;
  * zleca zdarzeniem {@link PromotionRequested} usłudze promocji (R08). Jedną procedurę naraz pilnuje indeks
  * {@code model_promotion_one_running}. Wersje i statusy w bazie małymi literami — mapowanie tutaj.
  *
- * <p>Krzywe kalibracji, macierze pomyłek i ważność cech są tylko w raporcie JSON w S3 ({@code report_s3_uri}) — do
- * decyzji, czy panel czyta S3, czy R03/R08 zapisują je w bazie; do tego czasu te sekcje raportu są puste.
+ * <p>Krzywe kalibracji, macierze pomyłek i ważność cech są tylko w raporcie JSON w S3 ({@code report_s3_uri}); czyta
+ * je {@link EvaluationReportPort} (S8). Bez raportu w S3 te sekcje są puste, reszta raportu pochodzi z bazy.
  */
 @Component
 @Profile("!fake")
@@ -87,9 +89,11 @@ public class ModelAdapter implements ModelPort {
     private final ApplicationEventPublisher events;
     private final AuditWriter audit;
     private final CurrentActor actor;
+    private final EvaluationReportPort reportSections;
 
     public ModelAdapter(NamedParameterJdbcTemplate jdbc, ApplicationEventPublisher events, AuditWriter audit,
-                        CurrentActor actor) {
+                        CurrentActor actor, EvaluationReportPort reportSections) {
+        this.reportSections = reportSections;
         this.jdbc = jdbc;
         this.events = events;
         this.audit = audit;
@@ -307,13 +311,16 @@ public class ModelAdapter implements ModelPort {
         List<GateResult> gates = gates((String) e.get("gates"));
         Map<String, Metric> metrics = metrics(reportId);
         int testSize = ((Number) e.get("test_size")).intValue();
+        Optional<ReportDetails> details = reportSections.details(challenger.row().version());
         return Optional.of(new EvaluationReport((String) e.get("champion_version"), challenger.row().version(),
                 (String) e.get("test_set"), testSize, gates, (Boolean) e.get("promotable"),
                 comparisons(metrics, championId, challenger.id()),
                 slices(metrics, championId, challenger.id(), gates),
-                new Calibration(List.of(), List.of(), value(metrics, championId, "ece"),
-                        value(metrics, challenger.id(), "ece")),
-                List.of(), List.of(), dataset(challenger, (String) e.get("test_set"), testSize)));
+                new Calibration(details.map(ReportDetails::calibrationChampion).orElse(List.of()),
+                        details.map(ReportDetails::calibrationChallenger).orElse(List.of()),
+                        value(metrics, championId, "ece"), value(metrics, challenger.id(), "ece")),
+                details.map(ReportDetails::confusion).orElse(List.of()),
+                details.map(ReportDetails::importance).orElse(List.of()), dataset(challenger, (String) e.get("test_set"), testSize)));
     }
 
     private static List<GateResult> gates(String json) {
