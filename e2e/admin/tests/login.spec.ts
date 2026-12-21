@@ -17,6 +17,21 @@ test("the panel needs a login, returns to the requested page and keeps the sessi
   expect(session).toMatchObject({ name: "JSESSIONID", httpOnly: true, secure: true, sameSite: "Strict" });
 });
 
+test("logout from the header ends the session; without JavaScript too", async ({ page, app }) => {
+  await signIn(page, app.password);
+  await expect(page).toHaveURL(/\/admin$/);
+  const logout = page.getByRole("button", { name: "Wyloguj" });
+  await logout.focus();
+  await expect(logout).toBeFocused();
+  await expectAccessible(page, "header with the logout button");
+  await logout.click();
+  await expect(page).toHaveURL(/\/login\?logout$/);
+  await expect(page.getByRole("status")).toContainText("Wylogowano.");
+  expect(await page.context().cookies()).toEqual([]);
+  await page.goto("/admin");
+  await expect(page).toHaveURL(/\/login$/);
+});
+
 test("five wrong passwords lock the login, even for the right password", async ({ page, app }) => {
   for (let i = 0; i < 5; i++) {
     await signIn(page, "example-wrong-password");
@@ -56,8 +71,10 @@ test("an expired session sends htmx polling back to the login page", async ({ pa
 test.describe("without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
 
-  test("login works as a plain form", async ({ page, app }) => {
+  test("login and logout work as plain forms", async ({ page, app }) => {
     await signIn(page, app.password);
     await expect(page).toHaveURL(/\/admin$/);
+    await page.getByRole("button", { name: "Wyloguj" }).click();
+    await expect(page).toHaveURL(/\/login\?logout$/);
   });
 });

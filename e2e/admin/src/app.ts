@@ -44,7 +44,8 @@ async function stop(child: ChildProcess): Promise<void> {
   await closed;
 }
 
-export async function startApp(logFile: string): Promise<App> {
+/** @param extraArgs additional Spring Boot arguments, e.g. a feature flag for one test */
+export async function startApp(logFile: string, extraArgs: readonly string[] = []): Promise<App> {
   mkdirSync(dirname(logFile), { recursive: true });
   const child = spawn(
     javaPath(),
@@ -60,6 +61,7 @@ export async function startApp(logFile: string): Promise<App> {
       "--logging.structured.format.console=ecs",
       // Every poll moves the fake run by one step, so a scenario takes seconds.
       "--detector.fake.run-tick-every=1",
+      ...extraArgs,
     ],
     { stdio: ["ignore", "pipe", "pipe"] },
   );

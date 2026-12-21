@@ -7,11 +7,12 @@ import { startApp } from "./app.ts";
 
 export { expect };
 
-export const test = base.extend<{ app: App; signedIn: boolean; cspViolations: string[]; pageErrors: string[]; failedAssets: string[] }>({
+export const test = base.extend<{ app: App; appArgs: string[]; signedIn: boolean; cspViolations: string[]; pageErrors: string[]; failedAssets: string[] }>({
   // The fakes keep their state in memory and scenarios change it, so each test gets its own application.
-  // eslint-disable-next-line no-empty-pattern -- Playwright requires a destructured first argument
-  app: async ({}, use, testInfo) => {
-    const app = await startApp(testInfo.outputPath("admin-api.log"));
+  // Extra Spring Boot arguments for one test or file: test.use({ appArgs: ["--admin.models.actions-enabled=false"] }).
+  appArgs: [[], { option: true }],
+  app: async ({ appArgs }, use, testInfo) => {
+    const app = await startApp(testInfo.outputPath("admin-api.log"), appArgs);
     await use(app);
     await app.stop();
   },
