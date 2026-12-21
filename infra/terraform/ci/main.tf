@@ -13,6 +13,7 @@ locals {
   state_bucket     = "${var.project}-tfstate-${local.account_id}-${var.region}"
   plan_role_name   = "github-actions-${var.project}-plan"
   deploy_role_name = "github-actions-${var.project}-deploy"
+  start_role_name  = "github-actions-${var.project}-admin-start"
 
   # Prefiks `sub` w formacie z niezmiennymi ID (GitHub, od 15.07.2026 dla nowych repozytoriów).
   github_owner   = split("/", var.github_repository)[0]
@@ -199,6 +200,7 @@ data "aws_iam_policy_document" "deploy_iam" {
     resources = [
       "arn:aws:iam::${local.account_id}:role/${local.plan_role_name}",
       "arn:aws:iam::${local.account_id}:role/${local.deploy_role_name}",
+      "arn:aws:iam::${local.account_id}:role/${local.start_role_name}",
       "arn:aws:iam::${local.account_id}:oidc-provider/${local.oidc_host}",
     ]
   }
@@ -208,4 +210,67 @@ resource "aws_iam_role_policy" "deploy_iam" {
   name   = "project-roles-only"
   role   = aws_iam_role.deploy.id
   policy = data.aws_iam_policy_document.deploy_iam.json
+}
+
+# ---------- rola admin-start: uruchomienie zatrzymanego EC2 panelu (ADR-0027 pkt 4, U-32, #46) ----------
+# Workflow admin-start.yml (link na stronie 503 Workera `admin`) — tylko z gałęzi main, bez zatwierdzania (panel ma
+# ruszyć od razu). Jedyne działanie zmieniające stan: ec2:StartInstances na instancji z tagiem Name panelu; bez Stop,
+# Terminate i zmian konfiguracji. Warunek po tagu zamiast ID: wymiana instancji nie wymaga zmian w tym stacku.
+# Ograniczenie: każdy workflow z main może przyjąć tę rolę (AWS nie sprawdza job_workflow_ref) — przy tym zakresie
+# uprawnień akceptowalne.
+
+data "aws_iam_policy_document" "admin_start_trust" {
+  statement {
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+
+    principals {
+      type        = "Federated"
+      identifiers = [aws_iam_openid_connect_provider.github.arn]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "${local.oidc_host}:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "${local.oidc_host}:sub"
+      values   = ["${local.github_subject}:ref:refs/heads/main"]
+    }
+  }
+}
+
+resource "aws_iam_role" "admin_start" {
+  name                 = local.start_role_name
+  description          = "GitHub Actions: start the stopped admin panel EC2 instance only (ADR-0027, U-32)"
+  assume_role_policy   = data.aws_iam_policy_document.admin_start_trust.json
+  max_session_duration = 3600
+}
+
+data "aws_iam_policy_document" "admin_start" {
+  statement {
+    sid       = "StartAdminInstance"
+    actions   = ["ec2:StartInstances"]
+    resources = ["arn:aws:ec2:${var.region}:${local.account_id}:instance/*"]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:ResourceTag/Name"
+      values   = ["${var.project}-admin"]
+    }
+  }
+
+  statement {
+    sid       = "FindAndWatchInstance"
+    actions   = ["ec2:DescribeInstances"]
+    resources = ["*"] # DescribeInstances nie obsługuje uprawnień na poziomie zasobu
+  }
+}
+
+resource "aws_iam_role_policy" "admin_start" {
+  name   = "start-admin-instance"
+  role   = aws_iam_role.admin_start.id
+  policy = data.aws_iam_policy_document.admin_start.json
 }

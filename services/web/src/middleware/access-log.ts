@@ -9,6 +9,7 @@ export const accessLog: MiddlewareHandler<AppEnv> = async (c, next) => {
   await next();
   logRequest({
     requestId: c.get("requestId"),
+    clientRequestId: c.get("clientRequestId"),
     method: c.req.method,
     route: routePath(c, -1),
     status: c.res.status,

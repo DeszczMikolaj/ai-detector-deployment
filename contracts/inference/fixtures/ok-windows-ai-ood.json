@@ -40,9 +40,9 @@
       },
       {
         "name": "Avg_Sent_Len",
-        "value": 21.43,
-        "p1": 7.9,
-        "p99": 20.6
+        "value": 134.67,
+        "p1": 49.6,
+        "p99": 129.4
       },
       {
         "name": "NVG_Clustering",
@@ -65,7 +65,7 @@
       },
       {
         "name": "Avg_Sent_Len",
-        "value": 21.43,
+        "value": 134.67,
         "shap": 0.61,
         "percentile": 100
       },
