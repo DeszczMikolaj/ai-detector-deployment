@@ -293,10 +293,10 @@ class FakeScenarioTest {
         var byTokens = samples.page(detector.admin.application.port.SampleFilter.all(),
                 new Pageable(0, 100, "tokenCount,desc")).items();
         var byCreation = samples.page(new detector.admin.application.port.SampleFilter(null, SampleType.HUMAN,
-                "prasa"), new Pageable(0, 100, "createdAt")).items();
+                "publicystyka"), new Pageable(0, 100, "createdAt")).items();
 
         assertThat(byTokens).extracting(r -> r.tokenCount()).isSortedAccordingTo((a, b) -> Integer.compare(b, a));
-        assertThat(byCreation).extracting(r -> r.domain()).containsOnly("prasa");
+        assertThat(byCreation).extracting(r -> r.domain()).containsOnly("publicystyka");
         assertThat(byCreation).extracting(r -> r.createdAt()).isSorted();
     }
 }

@@ -43,7 +43,7 @@ final class FakeDemoData {
     }
 
     private static final List<Demo> HUMAN = List.of(
-            new Demo(SampleStatus.VALIDATED, "prasa", "CC-BY-4.0", 240,
+            new Demo(SampleStatus.VALIDATED, "publicystyka", "CC-BY-4.0", 240,
                     "Rada miasta przegłosowała wczoraj budżet na przyszły rok. Najwięcej pieniędzy trafi na remont "
                             + "szkół i nowe linie tramwajowe, a radni opozycji zapowiadają poprawki."),
             new Demo(SampleStatus.VALIDATED, "blog", "CC-BY-SA-4.0", 230,
@@ -55,7 +55,7 @@ final class FakeDemoData {
             new Demo(SampleStatus.VALIDATED, "nauka", "CC-BY-4.0", 210,
                     "W badaniu porównano dwie metody nawadniania upraw. Nawadnianie kropelkowe zmniejszyło zużycie "
                             + "wody o jedną trzecią przy podobnych plonach."),
-            new Demo(SampleStatus.VALIDATED, "prasa", "CC-BY-4.0", 200,
+            new Demo(SampleStatus.VALIDATED, "publicystyka", "CC-BY-4.0", 200,
                     "Kolejarze ostrzegają przed utrudnieniami na trasie do Krakowa. Remont mostu potrwa do końca "
                             + "marca, a część pociągów pojedzie objazdem."),
             new Demo(SampleStatus.VALIDATED, "blog", "CC-BY-4.0", 150,
@@ -64,7 +64,7 @@ final class FakeDemoData {
             new Demo(SampleStatus.VALIDATED, "urzedowe", "domena publiczna", 120,
                     "Wnioski o dofinansowanie należy składać w biurze podawczym do piętnastego dnia miesiąca. "
                             + "Do wniosku dołącza się kosztorys i harmonogram prac."),
-            new Demo(SampleStatus.PENDING, "prasa", null, 30,
+            new Demo(SampleStatus.PENDING, "publicystyka", null, 30,
                     "Mieszkańcy osiedla zebrali podpisy pod petycją w sprawie nowego przejścia dla pieszych przy "
                             + "szkole podstawowej."),
             new Demo(SampleStatus.PENDING, "blog", "CC-BY-4.0", 20,
@@ -130,7 +130,7 @@ final class FakeDemoData {
     private static void aiSample(FakeAdminState state, String mode, String templateVersion, String text) {
         var sample = new FakeSample(state.nextSampleId++, SampleType.AI, text, state.ago(100));
         sample.status = SampleStatus.VALIDATED;
-        sample.domain = "prasa";
+        sample.domain = "publicystyka";
         sample.origin = new LineageRow(1, "bielik-11b-v2.3-instruct", mode, templateVersion,
                 Map.of("temperature", 0.7, "seed", 1234, "run", 1));
         checks(sample);
@@ -197,7 +197,7 @@ final class FakeDemoData {
         return new EvaluationReport(champion, challenger, "test-v1", 500, gates, promotable,
                 List.of(new MetricComparison("roc_auc", 0.927, 0.934, 0.007, 0.001, 0.013),
                         new MetricComparison("fpr_at_ai_min", 0.048, 0.041, -0.007, null, null)),
-                List.of(new SliceComparison(SliceType.DOMAIN, "prasa", 180, 0.93, 0.94, 0.01, true),
+                List.of(new SliceComparison(SliceType.DOMAIN, "publicystyka", 180, 0.93, 0.94, 0.01, true),
                         new SliceComparison(SliceType.DOMAIN, "blog", 120, 0.91, 0.92, 0.01, true),
                         new SliceComparison(SliceType.GENERATOR, "bielik-11b-v2.3-instruct", 350, 0.94, 0.95, 0.01,
                                 true)),

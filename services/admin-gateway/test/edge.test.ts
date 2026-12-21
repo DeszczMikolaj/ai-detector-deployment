@@ -1,7 +1,7 @@
 // Edge cases of the gateway's request hardening (D3, ADR-0027): every forwarding or secret
 // header a client could forge is dropped or replaced, the login limit cannot be dodged
 // through the query string or a missing client IP, and the 503 page stays safe with an
-// unusual START_URL. Tests only: no behaviour change.
+// unusual START_URL.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp, STOPPED_RETRY_AFTER_SECONDS } from "../src/app.tsx";
 import { GATEWAY_VERIFY_HEADER, STRIPPED_REQUEST_HEADERS } from "../src/proxy.ts";
@@ -78,6 +78,29 @@ describe("login limit edges", () => {
     for (let i = 0; i < 5; i++) expect((await login(app, `/login?attempt=${String(i)}`, { "CF-Connecting-IP": ip }, up.binding)).status).toBe(302);
     expect((await login(app, "/login?continue", { "CF-Connecting-IP": ip }, up.binding)).status).toBe(429);
     expect(up.requests).toHaveLength(5);
+  });
+
+  // Suggested by M. Deszcz in the review of #94.
+  it.each(["/login/", "/LOGIN", "//login", "/login;a=1", "/%6Cogin", "/login%2F", "/login%20", "/%4C%4FGIN//"])(
+    "counts POST %s against the login limit and forwards the path unchanged",
+    async (path) => {
+      vi.spyOn(console, "log").mockImplementation(() => undefined);
+      const up = upstream(() => new Response(null, { status: 302 }));
+      const app = createApp();
+      const ip = freshIp();
+      // The variant shares the bucket with the canonical address.
+      for (let i = 0; i < 4; i++) expect((await login(app, "/login", { "CF-Connecting-IP": ip }, up.binding)).status).toBe(302);
+      expect((await login(app, path, { "CF-Connecting-IP": ip }, up.binding)).status).toBe(302);
+      expect((await login(app, path, { "CF-Connecting-IP": ip }, up.binding)).status).toBe(429);
+      expect(new URL(up.requests[4]?.url ?? "").pathname).toBe(path);
+    },
+  );
+
+  it.each(["/", "/logins", "/login/reset", "/admin/login", "/%E0%A4%A"])("does not limit POST %s", async (path) => {
+    const up = upstream(() => new Response(null, { status: 302 }));
+    const app = createApp();
+    const ip = freshIp();
+    for (let i = 0; i < 7; i++) expect((await login(app, path, { "CF-Connecting-IP": ip }, up.binding)).status).toBe(302);
   });
 
   it("fails closed without CF-Connecting-IP: all such requests share one bucket", async () => {

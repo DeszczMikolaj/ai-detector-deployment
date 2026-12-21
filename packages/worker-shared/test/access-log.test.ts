@@ -26,6 +26,16 @@ describe("logRequest", () => {
     const line = JSON.parse(String(log.mock.calls[0]?.[0])) as Record<string, unknown>;
     expect(line).toMatchObject({ event: "request", level: "info", request_id: "id-1", route: "/", status: 200, duration_ms: 3 });
     expect(typeof line.ts).toBe("string");
+    expect(line).not.toHaveProperty("client_request_id");
+  });
+
+  it("adds client_request_id only when the client sent a valid one", () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    logRequest({ ...entry, clientRequestId: "3b241101-e2bb-4255-8caf-4136c566a962" });
+    logRequest({ ...entry, clientRequestId: null });
+    const lines = log.mock.calls.map((c) => JSON.parse(String(c[0])) as Record<string, unknown>);
+    expect(lines[0]).toMatchObject({ client_request_id: "3b241101-e2bb-4255-8caf-4136c566a962" });
+    expect(lines[1]).not.toHaveProperty("client_request_id");
   });
 
   it("logs 5xx at error level on stderr and labels unmatched routes", () => {

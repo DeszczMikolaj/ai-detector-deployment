@@ -1,13 +1,17 @@
-# Panel administratora na EC2 (#45, ADR-0005, ADR-0024; etap IV, podrozdz. 7.9). Plik trafia do S3 (Terraform,
+# Panel administratora na EC2 (#45, #46; ADR-0005, ADR-0027; etap IV, podrozdz. 7.9). Plik trafia do S3 (Terraform,
 # deploy/admin/) i pobiera go usługa systemd `admin` przy każdym starcie i przeładowaniu. Zmienne API_IMAGE,
-# INSTANCE_ID i hasła bazy (DB_SUPERUSER_PASSWORD, TAI_*_PASSWORD) zapisuje w .env skrypt host/bin/prepare.sh
-# (SSM, IMDS) — nie ma ich w repo.
+# INSTANCE_ID, hasła bazy (DB_SUPERUSER_PASSWORD, TAI_*_PASSWORD), sekret bramy i token tunelu zapisuje w .env skrypt
+# host/bin/prepare.sh (SSM, IMDS) — nie ma ich w repo.
+#
+# Wejście (ADR-0027): Worker `admin` → Workers VPC → Cloudflare Tunnel (`cloudflared`, tylko połączenia wychodzące)
+# → api:8080 w sieci Compose. Bez portów otwartych na zewnątrz; api słucha na hoście tylko pod 127.0.0.1:8080
+# (sprawdzenie stanu przy deployu, diagnostyka przez SSM).
 #
 # Role bazy (etap IV, tab. 29; M06): superużytkownik `postgres` tylko do inicjalizacji, administracji i kopii;
 # Flyway jako tai_migrator (SET ROLE tai_owner), aplikacja jako tai_app. Role zakłada db/init/01-roles.sh przy
 # PIERWSZYM starcie na pustym katalogu danych — katalog sprzed M06 trzeba raz wyczyścić (opis w README envs/dev).
 #
-# Pamięć t3.medium (4 GB): db 1 GB, api 1,8 GB (JVM: MaxRAMPercentage=60 z Dockerfile), caddy 128 MB, reszta
+# Pamięć t3.medium (4 GB): db 1 GB, api 1,8 GB (JVM: MaxRAMPercentage=60 z Dockerfile), cloudflared 128 MB, reszta
 # dla systemu i Dockera. Pomiar: docs/spikes/ (#45).
 services:
   db:
@@ -75,22 +79,25 @@ services:
       # Wieczorne zatrzymanie instancji (U-29, #47): identyfikator z IMDS zapisuje prepare.sh.
       DETECTOR_AWS_INSTANCE_ID: ${INSTANCE_ID:-}
       DETECTOR_MAINTENANCE_NIGHTLY_STOP_ENABLED: "true"
+      # Brama Cloudflare (ADR-0027, #46): bez nagłówka X-Gateway-Verify → 403 (poza /actuator/health dla deployu).
+      # Sekret z SSM zapisuje prepare.sh; dwie wartości po przecinku na czas rotacji.
+      DETECTOR_SECURITY_GATEWAY_ENABLED: "true"
+      DETECTOR_SECURITY_GATEWAY_SECRETS: ${GATEWAY_VERIFY_SECRETS:?brak GATEWAY_VERIFY_SECRETS}
+    ports:
+      # Tylko pętla zwrotna hosta: sprawdzenie stanu w deploy.yml i diagnostyka przez SSM. Z zewnątrz — przez tunel.
+      - "127.0.0.1:8080:8080"
     mem_limit: 1800m
     stop_grace_period: 60s
     restart: unless-stopped
 
-  caddy:
-    image: caddy:2.11
+  # Cloudflare Tunnel do Workers VPC (ADR-0027, runbook Cloudflare krok 9). Wersja przypięta (zmiany zachowania, np.
+  # normalizacja ścieżek od 2026.10/2026.11); aktualizacja świadomie, przez PR. Token z SSM (prepare.sh).
+  cloudflared:
+    image: cloudflare/cloudflared:2026.11.0
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARED_TOKEN:?brak CLOUDFLARED_TOKEN}
     depends_on:
       - api
-    ports:
-      # Security group nie wpuszcza ruchu z zewnątrz (#45); wejście przez Cloudflare otwiera #46.
-      - "80:80"
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy-data:/data
     mem_limit: 128m
     restart: unless-stopped
-
-volumes:
-  caddy-data:

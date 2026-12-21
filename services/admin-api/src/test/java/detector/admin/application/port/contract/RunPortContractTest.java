@@ -119,6 +119,19 @@ public abstract class RunPortContractTest {
         assertThatThrownBy(() -> port.retryFailedChunks(-1)).isInstanceOf(NotFoundException.class);
     }
 
+    /** Zmiana stanu poleceniem też podnosi wersję: polling z poprzednią wersją dostaje nowy widok, z bieżącą — nic. */
+    @Test
+    void cancelRaisesTheStateVersion() {
+        long id = port.start(validCommand(port.newRunForm()), UUID.randomUUID());
+        long before = port.status(id, 0).orElseThrow().version();
+
+        port.cancel(id);
+
+        var after = port.status(id, before).orElseThrow();
+        assertThat(after.version()).isGreaterThan(before);
+        assertThat(port.status(id, after.version())).isEmpty();
+    }
+
     @Test
     void cancelEndsTheRunOnce() {
         long id = port.start(validCommand(port.newRunForm()), UUID.randomUUID());

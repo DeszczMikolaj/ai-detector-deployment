@@ -54,7 +54,7 @@
         @if(overview.run().isPresent())
         !{var r = overview.run().get();}
         <p>
-            <span class="badge badge--running"><span class="badge__symbol" aria-hidden="true">●</span>${layout.t("run.status." + r.status().name())}</span>
+            <span class="badge badge--running"><span class="badge__symbol" aria-hidden="true">●</span>${layout.stateLabel("run.status.", r.status().name())}</span>
             <span class="num">#${r.runId()}</span>
         </p>
         <dl class="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
