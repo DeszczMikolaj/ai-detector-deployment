@@ -11,7 +11,7 @@
          hx-trigger="${running ? "every 3s" : null}" hx-target="${running ? "this" : null}"
          hx-swap="${running ? "outerHTML" : null}">
     <h2 class="section-title" id="run-status-title">
-        <span class="badge ${run.status() == RunStatus.FAILED || run.status() == RunStatus.CANCELLED ? "badge--danger" : run.terminal() ? "badge--ok" : "badge--running"}"><span class="badge__symbol" aria-hidden="true">${run.status() == RunStatus.FAILED || run.status() == RunStatus.CANCELLED ? "✗" : run.terminal() ? "✓" : "●"}</span>${layout.t("run.status." + run.status().name())}</span>
+        <span class="badge ${run.status() == RunStatus.FAILED || run.status() == RunStatus.CANCELLED ? "badge--danger" : run.terminal() ? "badge--ok" : "badge--running"}"><span class="badge__symbol" aria-hidden="true">${run.status() == RunStatus.FAILED || run.status() == RunStatus.CANCELLED ? "✗" : run.terminal() ? "✓" : "●"}</span>${layout.stateLabel("run.status.", run.status().name())}</span>
     </h2>
     @if(run.failure().isPresent())
     <p class="field__error" role="alert"><span aria-hidden="true">✗ </span>${run.failure().get()}</p>
@@ -23,7 +23,7 @@
         @for(var s : run.steps())
         <li class="grid gap-1" data-step="${s.code().name()}" aria-current="${s.state() == StepState.RUNNING ? "step" : null}">
             <p>
-                <span class="badge ${s.state() == StepState.DONE ? "badge--ok" : s.state() == StepState.FAILED ? "badge--danger" : s.state() == StepState.RUNNING ? "badge--running" : "badge--neutral"}"><span class="badge__symbol" aria-hidden="true">${layout.t("runs.step.symbol." + s.state().name())}</span>${layout.t("runs.step." + s.state().name())}</span>
+                <span class="badge ${s.state() == StepState.DONE ? "badge--ok" : s.state() == StepState.FAILED ? "badge--danger" : s.state() == StepState.RUNNING ? "badge--running" : "badge--neutral"}"><span class="badge__symbol" aria-hidden="true">${layout.stateLabel("runs.step.symbol.", s.state().name())}</span>${layout.stateLabel("runs.step.", s.state().name())}</span>
                 ${s.label()}
                 @if(s.startedAt() != null)<span class="text-help"><time datetime="${isoDateTime(s.startedAt())}">${dateTime(s.startedAt())}</time>@if(s.finishedAt() != null) – <time datetime="${isoDateTime(s.finishedAt())}">${dateTime(s.finishedAt())}</time>@endif</span>@endif
             </p>

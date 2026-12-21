@@ -23,6 +23,14 @@ public record LayoutContext(Texts texts, String environmentLabel, Optional<CsrfM
         return texts.get(key, args);
     }
 
+    /**
+     * Etykieta stanu z katalogu ({@code prefix + kod}). Stan spoza katalogu, np. nowy stan maszyny stanów R05 przed
+     * aktualizacją komunikatów, pokazuje swój kod zamiast przerywać renderowanie strony.
+     */
+    public String stateLabel(String prefix, String code) {
+        return texts.find(prefix + code).orElse(code);
+    }
+
     /** Polska nazwa cechy z katalogu ({@code feature.<kod>}); cecha spoza schematu — jej kod. */
     public String featureLabel(String code) {
         return texts.find("feature." + code).orElse(code);
