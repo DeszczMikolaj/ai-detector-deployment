@@ -122,6 +122,15 @@ Szablony: `src/main/jte/`, prekompilowane w buildzie (`jte-maven-plugin`), więc
   sesja, blokada prób); tylko konta i licznik prób są w pamięci (`security.DemoLogin`), a hasło konta `admin` jest
   losowe przy każdym starcie i wypisane w logu. `demo` bez `fake` zatrzymuje start z komunikatem. Do przeglądu UI
   i przygotowania Z06, nie do wdrożeń.
+- **Modele (P06 cz. 1, WF-A-09/10):** `GET /admin/models` (rejestr od najnowszego) i `GET /admin/models/{v}` (dane
+  modelu i raport champion vs challenger: bramki G1–G6, metryki, przekroje, kalibracja w tabeli, macierze pomyłek,
+  ważność cech, dane treningowe). Wszystkie liczby i wyniki bramek z raportu — widok niczego nie przelicza. Wersja w
+  ścieżce musi mieć format rejestru (`v2`, `v1.1`), inaczej 404 bez wywołania portu. Wykres kalibracji (SVG) wycięty
+  (lista cięć).
+- **Generatory (`/admin/generators`, A12):** katalog tylko do odczytu; suma SHA-256 skrócona, pełna w `title`.
+- **Audyt (`/admin/audit`, WF-A-12):** filtr w URL (`actor`, `action`, `from`, `to`, `page`), strony po 25 od
+  najnowszych. Formularz GET działa bez JS; z htmx podmienia sekcję `#audit` i zapisuje adres w historii (przy
+  odtwarzaniu historii — pełna strona). Błędny filtr → 422 z komunikatem przy polu.
 - **CSS:** `packages/design-system/src/admin.css` (Tailwind zbiera klasy z `src/main/jte` przez `@source`).
   W obrazie buduje go etap `css` w `Dockerfile` (Tailwind standalone CLI ze sprawdzoną sumą SHA-256, budżet ≤ 25 KB
   gzip); lokalnie `scripts/sync-admin-css.sh`. Bez pliku CSS strony działają, tylko bez stylów. Fonty z
