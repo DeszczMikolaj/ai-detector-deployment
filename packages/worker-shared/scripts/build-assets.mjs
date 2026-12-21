@@ -8,10 +8,13 @@
 //                                [--prefix /assets] [--dist <design-system/dist>]
 // Each --js file (relative to the Worker directory) is copied under a hashed name and
 // listed in the manifest under its given name.
+// Fonts that the CSS refers to (./fonts/*.woff2) are copied from <dist>/fonts under hashed
+// names, with their licence, and the CSS is rewritten to match; a missing font fails the build.
 // --prefix is the URL path of the assets. The admin gateway uses /_gateway/assets so
 // its files never shadow paths of the proxied admin-api.
+import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -68,10 +71,31 @@ const assetDir = join(publicDir, ...values.prefix.split("/").filter(Boolean));
 rmSync(publicDir, { recursive: true, force: true });
 mkdirSync(assetDir, { recursive: true });
 
+/** Copies every font the CSS refers to and returns the CSS with the hashed names. */
+const fontCache = new Map();
+const withFonts = (css) =>
+  css.replace(/url\((["']?)\.\/fonts\/([a-z0-9-]+\.woff2)\1\)/g, (_, quote, name) => {
+    if (!fontCache.has(name)) {
+      const file = join(resolve(values.dist), "fonts", name);
+      if (!existsSync(file)) {
+        console.error(`missing font ${file}, referenced by ${values.css}`);
+        process.exit(1);
+      }
+      const content = readFileSync(file);
+      const hashedName = hashed(name, content);
+      mkdirSync(join(assetDir, "fonts"), { recursive: true });
+      writeFileSync(join(assetDir, "fonts", hashedName), content);
+      fontCache.set(name, hashedName);
+    }
+    return `url(${quote}./fonts/${fontCache.get(name)}${quote})`;
+  });
+const css = withFonts(readFileSync(source, "utf8"));
+if (fontCache.size > 0) copyFileSync(join(resolve(values.dist), "fonts", "OFL.txt"), join(assetDir, "fonts", "OFL.txt"));
+
 const manifest = {};
 const written = [];
 for (const { name, content } of [
-  { name: values.css, content: readFileSync(source) },
+  { name: values.css, content: Buffer.from(css) },
   ...jsFiles.map(({ name, file }) => ({ name, content: readFileSync(file) })),
 ]) {
   const hashedName = hashed(name, content);
@@ -104,4 +128,4 @@ writeFileSync(
   ].join("\n"),
 );
 
-console.log([...written, "public/_headers", "src/generated/asset-manifest.ts"].join("\n"));
+console.log([...written, `${String(fontCache.size)} fonts`, "public/_headers", "src/generated/asset-manifest.ts"].join("\n"));
