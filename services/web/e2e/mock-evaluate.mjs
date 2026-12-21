@@ -3,6 +3,7 @@
 // in the submitted text (the E2E texts are synthetic; client texts never reach it):
 //   E2E-FIXTURE:<name>   answer with fixtures/<name>.json (ok-* with 200, problem-* with its status)
 //   E2E-FAIL-ONCE:<key>  first call for <key> answers a plain 500, later calls fall through
+//                        (the key is remembered for the whole run: use a fresh key per test run)
 //   E2E-DROP             close the connection without an answer (the Worker maps it to 503)
 //   E2E-THROTTLE         429 without problem+json, as API Gateway throttling (Worker: 429)
 //   E2E-DELAY:<ms>       answer after <ms> milliseconds (cold-start hint after 3 s)
