@@ -1,0 +1,4 @@
+# Profil fake (atrapy portów admin-ui, także z demo): akcje na modelach działają na atrapach, bez usługi promocji (S6).
+admin:
+  models:
+    actions-enabled: true

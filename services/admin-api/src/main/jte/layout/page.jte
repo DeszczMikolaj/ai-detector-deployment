@@ -20,6 +20,13 @@
             @endfor
         </ul>
     </nav>
+    @if(layout.csrf().isPresent())
+    <%-- Wylogowanie (S7): zwykły formularz POST z tokenem CSRF, działa bez JavaScriptu (M08: POST /logout). --%>
+    <form method="post" action="/logout">
+        <input type="hidden" name="${layout.csrf().get().parameterName()}" value="${layout.csrf().get().token()}">
+        <button class="btn btn--secondary" type="submit">${layout.t("layout.logout")}</button>
+    </form>
+    @endif
 </header>
 <main id="main" class="mx-auto grid max-w-[80rem] gap-6 px-6 py-6">
 ${content}

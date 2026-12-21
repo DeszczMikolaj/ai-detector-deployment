@@ -140,6 +140,11 @@ Szablony: `src/main/jte/`, prekompilowane w buildzie (`jte-maven-plugin`), więc
   ważność cech, dane treningowe). Wszystkie liczby i wyniki bramek z raportu — widok niczego nie przelicza. Wersja w
   ścieżce musi mieć format rejestru (`v2`, `v1.1`), inaczej 404 bez wywołania portu. Wykres kalibracji (SVG) wycięty
   (lista cięć).
+- **Flaga akcji na modelach (S6):** `admin.models.actions-enabled` (`ModelActionsSettings`), domyślnie `false`. Przy
+  `false` strona modelu nie ma przycisków ani okien dialogowych, a strony potwierdzenia i polecenia
+  (`/admin/models/**/promote|reject|rollback…`) odpowiadają 404. Profil `fake` (także `demo`) ustawia `true` w
+  `application-fake.yaml`. **Na EC2 włącza ją PR z usługą promocji (R08)** — bez niej procedura zostałaby w stanie
+  `RUNNING` i blokowała kolejne (review #105, #107). Wycofanie: ustawić `false` i przeładować panel.
 - **Akcje na modelach (P06 cz. 2, UC-A10, UC-A11):** przyciski tylko wtedy, gdy port na nie pozwala
   (`promotable`, `rollbackTarget`, challenger). Formularz w `<dialog>` na stronie modelu (htmx, `admin.js`) albo na
   stronie `…/promote/confirm`, `…/reject/confirm`, `/admin/models/rollback/confirm?target=` (bez JS). Klucz
