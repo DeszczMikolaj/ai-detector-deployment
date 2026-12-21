@@ -39,16 +39,19 @@ class ModelActionsController {
 
     private final ObjectProvider<ModelPort> models;
     private final Texts texts;
+    private final ModelActionsSettings settings;
 
-    ModelActionsController(ObjectProvider<ModelPort> models, Texts texts) {
+    ModelActionsController(ObjectProvider<ModelPort> models, Texts texts, ModelActionsSettings settings) {
         this.models = models;
         this.texts = texts;
+        this.settings = settings;
     }
 
     // ---------- strony potwierdzenia (bez JS) ----------
 
     @GetMapping("/admin/models/{version}/promote/confirm")
     ModelAndView confirmPromote(@PathVariable String version) {
+        settings.requireEnabled();
         ModelDetail detail = detail(version);
         if (!detail.promotable()) {
             throw new ConflictException(ConflictException.INVALID_STATE, "Model " + version + " nie jest promowalny");
@@ -58,6 +61,7 @@ class ModelActionsController {
 
     @GetMapping("/admin/models/rollback/confirm")
     ModelAndView confirmRollback(@RequestParam(required = false) String target) {
+        settings.requireEnabled();
         ModelDetail detail = detail(target);
         if (!detail.rollbackTarget()) {
             throw new ConflictException(ConflictException.INVALID_STATE, "Model " + target + " nie jest celem");
@@ -67,6 +71,7 @@ class ModelActionsController {
 
     @GetMapping("/admin/models/{version}/reject/confirm")
     ModelAndView confirmReject(@PathVariable String version) {
+        settings.requireEnabled();
         ModelDetail detail = detail(version);
         if (detail.model().status() != ModelStatus.CHALLENGER) {
             throw new ConflictException(ConflictException.INVALID_STATE, "Model " + version + " nie jest challengerem");
@@ -81,6 +86,7 @@ class ModelActionsController {
                          @RequestParam(required = false) String confirmVersion,
                          @RequestParam(required = false) String idempotencyKey,
                          @RequestHeader(name = HX, required = false) String hx, HttpServletResponse response) {
+        settings.requireEnabled();
         requireVersion(version);
         String expected = blankToNull(expectedChampion);
         var form = new ActionForm(ActionForm.PROMOTE, version, expected, keyOrNew(idempotencyKey), Map.of(), Map.of(),
@@ -95,6 +101,7 @@ class ModelActionsController {
     ModelAndView rollback(@RequestParam(required = false) String target,
                           @RequestParam(required = false) String idempotencyKey,
                           @RequestHeader(name = HX, required = false) String hx, HttpServletResponse response) {
+        settings.requireEnabled();
         requireVersion(target);
         var form = new ActionForm(ActionForm.ROLLBACK, target, null, keyOrNew(idempotencyKey), Map.of(), Map.of(),
                 null, null);
@@ -107,6 +114,7 @@ class ModelActionsController {
                         @RequestParam(required = false) String description,
                         @RequestParam(required = false) String idempotencyKey,
                         @RequestHeader(name = HX, required = false) String hx, HttpServletResponse response) {
+        settings.requireEnabled();
         requireVersion(version);
         var form = new ActionForm(ActionForm.REJECT, version, null, keyOrNew(idempotencyKey), Map.of(), Map.of(),
                 null, null);
