@@ -10,7 +10,7 @@
 
 **Powłoka:** polecenia `aws …` z `--value file:///dev/stdin` zakładają bash — AWS CloudShell (zalecane, bez lokalnych poświadczeń) albo Git Bash/WSL. W PowerShellu nie działają w tej postaci. Parametry SSM trzymamy w przestrzeni projektu `/ai-text-detector/…` (rola instancji ma dostęp do `parameter/ai-text-detector/admin/*`).
 
-1. **Sekrety nigdy w czacie, issue, PR, README ani w repo.** Tokeny wklejamy tylko w: formularz Cloudflare, prompt `gh secret set` (bez wartości w linii poleceń), prompt `wrangler secret put`, AWS SSM Parameter Store (`SecureString`).
+1. **Sekrety nigdy w czacie, issue, PR, README ani w repo.** Tokeny wklejamy tylko w: formularz Cloudflare, prompt `gh secret set` (bez wartości w linii poleceń), pole sekretu Workera w panelu Cloudflare (§ 7), AWS SSM Parameter Store (`SecureString`).
 2. Każdy token ma: właściciela, minimalny zakres, datę wygaśnięcia i wpis w tabeli „Rejestr sekretów” na końcu tego pliku (sama nazwa i przeznaczenie).
 3. Jedno konto zespołu. Rola Super Administrator tylko dla właściciela i jednej osoby zapasowej.
 4. Konfiguracja Workerów żyje w `wrangler.jsonc` w repo. Zmiana w panelu bez zmiany w pliku zostanie nadpisana przy następnym wdrożeniu.
@@ -105,25 +105,27 @@ Wzmocnienie (zalecane):
 
 ## 7. Sekrety Workera `web` (po pierwszym wdrożeniu P07; Piotr + Mikołaj)
 
-1. Sekret po stronie Lambdy tworzy Terraform (#41): parametr SSM `/ai-text-detector/inference/origin-verify` z losową wartością *write-only* (bez śladu w stanie). Mikołaj odczytuje go tylko po to, żeby wkleić w prompt w kroku 2 (nie zapisuj do pliku):
-   ```bash
-   aws ssm get-parameter --name /ai-text-detector/inference/origin-verify --with-decryption --query Parameter.Value --output text
+Sekrety Workerów ustawia człowiek **w panelu Cloudflare**, nie przez `wrangler secret` z własnego komputera (`AGENTS.md`, README Workerów; ADR-0027 pkt 6 wymienia `wrangler secret put` — sprzeczność odnotowana w #49): Workers & Pages → Worker → **Settings** → **Variables and Secrets** → **Add** → typ **Secret**. Zapis tworzy nowe wdrożenie Workera; kolejne wdrożenia z CI sekrety zachowują. Wartości nie zapisuj do pliku — tylko schowek.
+
+1. Sekret po stronie Lambdy tworzy Terraform (#41): parametr SSM `/ai-text-detector/inference/origin-verify` z losową wartością *write-only* (bez śladu w stanie). Mikołaj kopiuje go do schowka (PowerShell):
+   ```powershell
+   aws ssm get-parameter --name /ai-text-detector/inference/origin-verify --with-decryption --query Parameter.Value --output text --region eu-north-1 | Set-Clipboard
    ```
-2. Ten sam sekret i adres bramy (`EVALUATE_URL`) trafiają do Workera — wartość w prompt:
-   ```bash
-   cd services/web
-   npx wrangler secret put ORIGIN_VERIFY_SECRET
-   npx wrangler secret put EVALUATE_URL
+   W Workerze **`web`** dodaj sekret `ORIGIN_VERIFY_SECRET` z tą wartością.
+2. Adres bramy — dopisz `/evaluate` do wyniku i dodaj jako sekret `EVALUATE_URL` (np. `https://<id>.execute-api.eu-north-1.amazonaws.com/evaluate`, bez ukośnika na końcu):
+   ```powershell
+   aws apigatewayv2 get-apis --region eu-north-1 --query "Items[?Name=='ai-text-detector-public-api'].ApiEndpoint" --output text
    ```
-3. Rotacja: Lambda akceptuje dwie wartości na czas zmiany (ADR-0022) — w parametrze SSM w osobnych liniach: `aws ssm put-parameter --overwrite` z wartością „stara⏎nowa” → wydanie nowej wersji Lambdy (sekret jest czytany przy init, ciepłe środowiska znają tylko starą) → `wrangler secret put` z nową → parametr tylko z nową → kolejne wydanie. Terraform nie nadpisze ręcznej zmiany (wartość *write-only*).
+3. Test: `https://web.plai-detektor.workers.dev` → tekst z `contracts/inference/smoke-text.txt` → wynik z listą cech. 503 = Worker nie widzi sekretów; 502 = zły `ORIGIN_VERIFY_SECRET`. W logu Lambdy (`/aws/lambda/ai-text-detector-inference`) linia `evaluate` ma `request_id` z Workera (UUIDv7), inny niż `lambda_request_id`.
+4. Rotacja: Lambda akceptuje dwie wartości na czas zmiany (ADR-0022) — w parametrze SSM w osobnych liniach: `aws ssm put-parameter --overwrite` z wartością „stara⏎nowa” → wydanie nowej wersji Lambdy (sekret jest czytany przy init, ciepłe środowiska znają tylko starą) → w panelu nowa wartość `ORIGIN_VERIFY_SECRET` → parametr tylko z nową → kolejne wydanie. Terraform nie nadpisze ręcznej zmiany (wartość *write-only*).
 
 ## 8. Ochrona Workera `admin` (bez Access; po pierwszym wdrożeniu bramy)
 
-1. Sekret bramy — wspólny dla Workera `admin` i admin-api (filtr w M08):
-   ```bash
-   openssl rand -base64 32 | aws ssm put-parameter --name /ai-text-detector/admin/gateway-verify --type SecureString --value file:///dev/stdin   # Mikołaj
-   cd services/admin-gateway && npx wrangler secret put GATEWAY_VERIFY_SECRET                                                      # ta sama wartość, w prompt
+1. Sekret bramy — wspólny dla Workera `admin` i admin-api (filtr `GatewayVerifyFilter`, #46). Wartość tworzy Terraform (parametr SSM `/ai-text-detector/admin/gateway-verify`, *write-only*); admin-api czyta ją przy starcie (`prepare.sh`). Do Workera trafia ta sama wartość — Mikołaj kopiuje ją do schowka i w panelu (jak w § 7) dodaje w Workerze **`admin`** sekret `GATEWAY_VERIFY_SECRET`:
+   ```powershell
+   aws ssm get-parameter --name /ai-text-detector/admin/gateway-verify --with-decryption --query Parameter.Value --output text --region eu-north-1 | Set-Clipboard
    ```
+   Do czasu ustawienia sekretu w Workerze panel odpowiada 403 na każde żądanie poza `/actuator/health` — także przez przekierowanie portu SSM. Rotacja: w parametrze dwie wartości w osobnych liniach (stara, nowa) → przeładowanie panelu → w panelu Cloudflare nowa wartość sekretu → parametr tylko z nową → przeładowanie.
 2. Workers & Pages → **`admin`** → **Settings** → **Domains & Routes**: `workers.dev` włączony, **Preview URLs wyłączone** (zgodnie z `wrangler.jsonc`: `preview_urls: false`).
 3. Limit logowania jest w `wrangler.jsonc` (wiązanie `LOGIN_LIMITER`, 5 / 60 s / IP) — nic nie klikasz.
 4. Test: okno prywatne → `https://admin.plai-detektor.workers.dev` → przy zatrzymanym EC2 strona 503 z linkiem do `admin-start.yml`; przy działającym — logowanie Spring Security. Szóste nieudane logowanie w minucie z jednego IP → 429.
@@ -135,10 +137,10 @@ Wzmocnienie (zalecane):
    ```bash
    aws ssm put-parameter --name /ai-text-detector/admin/cloudflared-token --type SecureString --value file:///dev/stdin
    ```
-3. EC2: `cloudflared` (wersja ≥ 2025.7.0) jako usługa Compose albo systemd; token pobierany z SSM przy starcie; rola instancji: `ssm:GetParameter` tylko na ten parametr (+ `kms:Decrypt`). Grupa zabezpieczeń: **zero reguł przychodzących**, wychodzące TCP 443 i UDP 7844. Elastic IP usunięty (ADR-0027).
+3. EC2 (#46, robi deploy): usługa Compose `cloudflared` (`cloudflare/cloudflared:2026.11.0`, `tunnel --no-autoupdate run`); token z SSM zapisuje `prepare.sh` przy każdym starcie (rola instancji czyta `/ai-text-detector/admin/*`). Grupa zabezpieczeń: **zero reguł przychodzących**, wychodzące TCP 443 i TCP/UDP 7844. Elastic IP usunięty (ADR-0027). Po starcie: `docker compose logs cloudflared` → `Registered tunnel connection`, a tunel w Workers → VPC → Tunnels ma status *Healthy*.
 4. Workers & Pages → **VPC** → **VPC Services** → **Create**:
    - **Name:** `admin-api`, **Tunnel:** `tai-admin-ec2`,
-   - **Host:** nazwa usługi w Compose (np. `api`) albo `localhost`, **HTTP port:** `8080`,
+   - **Host:** `api` (nazwa usługi w Compose — `cloudflared` jest w tej samej sieci), **HTTP port:** `8080`,
    - **DNS resolver:** tunel → **Create** → skopiuj **Service ID** do `services/admin-gateway/wrangler.jsonc` (`vpc_services[].service_id` — to identyfikator, nie sekret).
 5. Drugi token CI dla bramy: jak w kroku 4, nazwa `gha-admin-gateway-deploy`, uprawnienia jak `gha-workers-deploy` **plus** uprawnienie do wiązania usług VPC (w liście uprawnień konta: *Connectivity Directory* → *Bind*, jeśli brak — *Read*). Zapisz jako `CLOUDFLARE_API_TOKEN_ADMIN_GW` (krok 6).
 6. **Najpierw sprawdź**, czy **Tunnels** i **VPC Services** w Workers → VPC dają się utworzyć bez aktywacji Zero Trust (metody płatności). Jeśli nie — zatrzymaj się i uruchom plan B z ADR-0027 (domena z GitHub Student Developer Pack).
@@ -200,6 +202,6 @@ Kiedy: przed prezentacją (czytelny adres) albo od razu, jeśli tunel / Workers 
 | `CLOUDFLARE_API_TOKEN_ADMIN_GW` | GitHub (repozytorium albo środowiska) | wdrożenie Workera `admin` (wiązanie VPC) | P. Stangret | 2027-03-31 |
 | `ORIGIN_VERIFY_SECRET` | sekret Workera `web`; SSM `/ai-text-detector/inference/origin-verify` | nagłówek `X-Origin-Verify` do usługi oceny | M. Deszcz | przy podejrzeniu wycieku; dwie wartości na czas zmiany |
 | `EVALUATE_URL` | sekret Workera `web` | adres `POST /evaluate` bramy API | M. Deszcz | przy zmianie bramy |
-| `GATEWAY_VERIFY_SECRET` | sekret Workera `admin`; SSM `/ai-text-detector/admin/gateway-verify` | nagłówek `X-Gateway-Verify` bramy → admin-api | M. Deszcz | przy podejrzeniu wycieku |
+| `GATEWAY_VERIFY_SECRET` | sekret Workera `admin`; SSM `/ai-text-detector/admin/gateway-verify` (tworzy Terraform) | nagłówek `X-Gateway-Verify` bramy → admin-api | M. Deszcz | przy podejrzeniu wycieku; dwie wartości na czas zmiany |
 | `ACCESS_AUD` (opcjonalnie) | sekret Workera `admin` | weryfikacja JWT, tylko jeśli zespół aktywuje Access | P. Stangret | — |
 | token tunelu | SSM `/ai-text-detector/admin/cloudflared-token` | `cloudflared` na EC2 | M. Deszcz | przy odtworzeniu tunelu |

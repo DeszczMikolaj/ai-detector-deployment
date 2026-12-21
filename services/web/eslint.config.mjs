@@ -2,12 +2,13 @@ import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["node_modules/", "public/", "coverage/", ".wrangler/", "src/generated/"] },
+  { ignores: ["node_modules/", "public/", "coverage/", ".wrangler/", "src/generated/", ".build/", "dist/"] },
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
   {
     languageOptions: {
-      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
+      // Two programs: Worker code (workers-types) and browser code (DOM), see tsconfig.client.json.
+      parserOptions: { project: ["./tsconfig.json", "./tsconfig.client.json"], tsconfigRootDir: import.meta.dirname },
     },
     rules: {
       // Client text must never reach logs (ADR-0006): logging goes through src/log.ts only.
