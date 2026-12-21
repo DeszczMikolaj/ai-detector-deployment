@@ -152,6 +152,45 @@ class ModelAdapterTest {
         }
     }
 
+    /**
+     * Review #105: ponowienie po zakończonej procedurze (np. po timeoucie przeglądarki) zwraca tę samą procedurę, choć
+     * champion jest już inny. W seedzie champion v2 przywraca v1 (odpowiednik „v3 → v2” z review).
+     */
+    @Test
+    void rollbackReplayAfterTheProcedureFinishedReturnsTheSameProcedure() {
+        new ModelSeed(jdbc, true);
+        UUID key = UUID.randomUUID();
+        long id = adapter.rollback("v1", key);
+        finish(id, "v2", "v1");
+
+        assertThat(adapter.rollback("v1", key)).isEqualTo(id);
+        assertThatThrownBy(() -> adapter.rollback("v2", key)).as("ten sam klucz, inna wersja docelowa")
+                .isInstanceOfSatisfying(ConflictException.class,
+                        e -> assertThat(e.code()).isEqualTo(ConflictException.IDEMPOTENCY_KEY_REUSED));
+    }
+
+    @Test
+    void promotionReplayAfterTheProcedureFinishedReturnsTheSameProcedure() {
+        new ModelSeed(jdbc, true);
+        UUID key = UUID.randomUUID();
+        long id = adapter.promote("v3", "v2", "v3", key);
+        finish(id, "v2", "v3");
+
+        assertThat(adapter.promote("v3", "v2", "v3", key)).isEqualTo(id);
+        assertThatThrownBy(() -> adapter.rollback("v3", key)).as("ten sam klucz, inny rodzaj procedury")
+                .isInstanceOfSatisfying(ConflictException.class,
+                        e -> assertThat(e.code()).isEqualTo(ConflictException.IDEMPOTENCY_KEY_REUSED));
+    }
+
+    /** To, co zrobi R08: procedura DONE, poprzedni champion archiwalny, docelowy model championem. */
+    private void finish(long promotionId, String from, String to) {
+        jdbc.update("UPDATE ml.model_promotion SET status = 'DONE', finished_at = now() WHERE id = ?", promotionId);
+        jdbc.update("UPDATE ml.model_registry SET status = 'archived' WHERE model_version = ?", from);
+        jdbc.update("""
+                UPDATE ml.model_registry SET status = 'champion', lambda_version = coalesce(lambda_version, 15)
+                WHERE model_version = ?""", to);
+    }
+
     @Test
     void rejectionStoresTheReasonAndRepeatsIdempotently() {
         new ModelSeed(jdbc, true);

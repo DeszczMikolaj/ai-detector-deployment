@@ -135,7 +135,7 @@ public class ModelAdapter implements ModelPort {
     @Override
     @Transactional
     public long promote(String version, String expectedChampion, String confirmVersion, UUID idempotencyKey) {
-        Optional<Long> replayed = replay(idempotencyKey, PromotionKind.PROMOTE, version, expectedChampion);
+        Optional<Long> replayed = replay(idempotencyKey, PromotionKind.PROMOTE, version);
         if (replayed.isPresent()) {
             return replayed.get();
         }
@@ -157,12 +157,11 @@ public class ModelAdapter implements ModelPort {
     @Override
     @Transactional
     public long rollback(String targetVersion, UUID idempotencyKey) {
-        Optional<Registered> champion = champion();
-        String from = champion.map(c -> c.row().version()).orElse(null);
-        Optional<Long> replayed = replay(idempotencyKey, PromotionKind.ROLLBACK, targetVersion, from);
+        Optional<Long> replayed = replay(idempotencyKey, PromotionKind.ROLLBACK, targetVersion);
         if (replayed.isPresent()) {
             return replayed.get();
         }
+        Optional<Registered> champion = champion();
         Registered target = registered(targetVersion);
         if (runningPromotion().isPresent() || !rollbackTarget(target)) {
             throw new ConflictException(ConflictException.INVALID_STATE,
@@ -221,16 +220,18 @@ public class ModelAdapter implements ModelPort {
         return id;
     }
 
-    /** Ten sam klucz z tymi samymi danymi → ta sama procedura; z innymi → konflikt. */
-    private Optional<Long> replay(UUID key, PromotionKind kind, String toVersion, String fromVersion) {
+    /**
+     * Ten sam klucz, rodzaj i wersja docelowa → ta sama procedura; inaczej konflikt. Bez porównania ze stanem bieżącym
+     * (champion): po zakończonej procedurze champion jest już inny, a ponowienie, np. po timeoucie przeglądarki, ma
+     * dostać tę samą procedurę (review #105).
+     */
+    private Optional<Long> replay(UUID key, PromotionKind kind, String toVersion) {
         return jdbc.query("""
-                SELECT p.id, p.kind, t.model_version AS to_version, f.model_version AS from_version
+                SELECT p.id, p.kind, t.model_version AS to_version
                 FROM ml.model_promotion p
                 JOIN ml.model_registry t ON t.id = p.to_model_id
-                LEFT JOIN ml.model_registry f ON f.id = p.from_model_id
                 WHERE p.idempotency_key = :key""", Map.of("key", key), (rs, i) -> {
-            boolean same = kind(rs.getString("kind")) == kind && rs.getString("to_version").equals(toVersion)
-                    && Objects.equals(rs.getString("from_version"), fromVersion);
+            boolean same = kind(rs.getString("kind")) == kind && rs.getString("to_version").equals(toVersion);
             if (!same) {
                 throw new ConflictException(ConflictException.IDEMPOTENCY_KEY_REUSED,
                         "Klucz użyty w innym poleceniu");
