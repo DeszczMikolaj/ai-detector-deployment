@@ -7,7 +7,7 @@ Cienka brama przed admin-api, bez logiki domenowej. Adres: `admin.plai-detektor.
 | Krok | Zachowanie |
 | --- | --- |
 | Identyfikator żądania | kanoniczny UUID klienta albo własny UUIDv7; `X-Request-Id` w odpowiedzi i w żądaniu do admin-api |
-| Limit logowania | `POST /login`: 5 prób / 60 s / IP (`LOGIN_LIMITER`, klucz `CF-Connecting-IP`) → 429, `Retry-After: 60` |
+| Limit logowania | `POST /login` i warianty zapisu tej ścieżki (wielkość liter, dodatkowe ukośniki, `;…`, kodowanie `%`): 5 prób / 60 s / IP (`LOGIN_LIMITER`, klucz `CF-Connecting-IP`) → 429, `Retry-After: 60` |
 | Konfiguracja | brak `GATEWAY_VERIFY_SECRET` albo połowa ustawień Access → 503 i log `config_error` (powód, nigdy wartość) |
 | Cloudflare Access (opcjonalnie) | gdy ustawione są **oba** `ACCESS_AUD` i `ACCESS_TEAM_DOMAIN`: JWT `Cf-Access-Jwt-Assertion` (RS256, `iss`, `aud`, `exp`, JWKS z cache) → inaczej 403 |
 | Proxy | wiązanie Workers VPC `ADMIN_API`; metoda, ścieżka, query, ciało i ciasteczka bez zmian; `redirect: "manual"`; strumieniowanie odpowiedzi |

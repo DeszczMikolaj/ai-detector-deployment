@@ -43,7 +43,7 @@ public abstract class SamplePortContractTest {
     }
 
     private static NewSample sample(String text) {
-        return new NewSample(text, "prasa", "CC-BY-4.0", "test", null);
+        return new NewSample(text, "publicystyka", "CC-BY-4.0", "test", null);
     }
 
     private static Upload upload(String content) {
