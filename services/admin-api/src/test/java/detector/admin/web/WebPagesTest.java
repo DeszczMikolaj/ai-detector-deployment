@@ -92,6 +92,20 @@ class WebPagesTest {
         assertThat(doc.select("form input[type=hidden][name=_csrf]").val()).isNotBlank();
     }
 
+    /** S7: wylogowanie bez JavaScriptu — POST /logout z tokenem CSRF; strona logowania go nie ma. */
+    @Test
+    void panelPagesHaveALogoutFormWithTheCsrfToken() throws Exception {
+        Document doc = page(get("/admin"));
+
+        var form = doc.selectFirst("header form[action=/logout]");
+        assertThat(form).isNotNull();
+        assertThat(form.attr("method")).isEqualTo("post");
+        assertThat(form.select("input[type=hidden][name=_csrf]").val()).isNotBlank();
+        assertThat(form.select("button[type=submit]").text()).isEqualTo("Wyloguj");
+        assertThat(form.select("[hx-post], [hx-boost]")).isEmpty();
+        assertThat(page(get("/login")).select("form[action=/logout]")).isEmpty();
+    }
+
     /** Bez ikony przeglądarka pyta o /favicon.ico, a Spring Security wraca tam po zalogowaniu zamiast do panelu. */
     @Test
     void loginPageHasItsOwnIcon() throws Exception {

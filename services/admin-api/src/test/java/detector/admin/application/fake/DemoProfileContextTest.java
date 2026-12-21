@@ -3,6 +3,7 @@ package detector.admin.application.fake;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestBuilders.formLogin;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.anonymous;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -70,6 +71,12 @@ class DemoProfileContextTest {
                 .header("HX-Request", "true")).andExpect(status().isNoContent());
         mvc.perform(get("/admin/fragments/overview-status").queryParam("v", "0")
                 .header("HX-Request", "true")).andExpect(status().isOk());
+    }
+
+    @Test
+    void logoutEndsTheSessionAndThePanelAsksForLoginAgain() throws Exception {
+        mvc.perform(post("/logout")).andExpect(redirectedUrl("/login?logout"));
+        mvc.perform(get("/admin").with(anonymous())).andExpect(redirectedUrl("/login"));
     }
 
     @Test
