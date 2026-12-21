@@ -12,7 +12,7 @@ Kod używa wyłącznie adresów względnych. Przejście na własną domenę nie 
 | `GET /methodology` | „Jak działa ocena” |
 | `GET /privacy` | „Prywatność” |
 | `GET /healthz` | `{"status":"ok"}`; nie woła usługi oceny |
-| `POST /analyze` | limit ciała 256 KiB → 413, limit 10 ocen / 60 s / IP → 429; bez sekretów → 503 z `request_id`. Wywołanie `POST /evaluate` (kontrakt C1) dodaje P11; do tego czasu skonfigurowany Worker odpowiada 501 |
+| `POST /analyze` | ocena tekstu (P11): limit ciała 256 KiB → 413, limit 10 ocen / 60 s / IP → 429, pusty tekst → 422, ponad 20 000 punktów kodowych → 413, potem `POST /evaluate` (kontrakt C1). Z htmx (`HX-Request: true`) zwraca fragment wyniku albo `ErrorBox`, bez JS pełną stronę z tekstem w polu; status zgodny z tabelą niżej |
 | `GET /assets/*` | CSS z hashem w nazwie, `Cache-Control: public, max-age=31536000, immutable` |
 | inne | 404 z `request_id` |
 
@@ -21,9 +21,39 @@ Każda odpowiedź Workera ma:
 - `Cache-Control: no-store`;
 - `X-Request-Id`.
 
-Klient może podać własny `X-Request-Id` w formacie kanonicznym RFC 9562 (dowolna wersja 1–8). Inną wartość Worker zastępuje własnym UUIDv7.
+Worker zawsze nadaje własny UUIDv7 (decyzja D2, 14.12.2026): wysyła go do `POST /evaluate` i zwraca w `X-Request-Id`. Poprawny UUID od klienta (format kanoniczny RFC 9562, wersja 1–8) trafia tylko do logu jako `client_request_id`.
+
+## Ocena tekstu (P11)
+
+| Sytuacja | Worker |
+| --- | --- |
+| wynik zgodny z `evaluate-response.v1` | 200, wynik (kategoria, tryb, zastrzeżenie; skala i SHAP w P12) |
+| `413 TEXT_TOO_LONG` | 413 |
+| `422 TEXT_TOO_SHORT` / `TEXT_NOT_POLISH` | 422 |
+| 429 API Gateway (bez problem+json) | 429, `Retry-After: 30` |
+| 403 / 400 / 500, inne 5xx, odpowiedź niezgodna z kontraktem | 502 (log `level: error`) |
+| brak połączenia | 503 |
+| brak odpowiedzi w 28 s | 504 |
+
+Schematy C1/C2 są importowane z `contracts/inference/` (walidator `@cfworker/json-schema`). Niezgodny `request_id` w odpowiedzi usługi: log `request_id_mismatch`, wynik jest pokazywany.
+
+Przeglądarka: htmx 2.0.11 i `progressive.js` (źródło `src/client/`, bundel esbuild) tylko na stronie oceny. Konfiguracja htmx w `<meta name="htmx-config">`: bez wstrzykiwanych stylów i `eval`, `historyCacheSize: 0` (bez kopii tekstu w `localStorage`), fragmenty 4xx/5xx są wstawiane. `progressive.js` szacuje tokeny (przycisk aktywny od 270, maks. 20 000 znaków; wartości z atrybutów `data-*`), po 3 s pokazuje komunikat o zimnym starcie i przenosi fokus na wynik.
 
 Statyczne pliki obsługuje Cloudflare, zanim uruchomi się Worker. Dlatego te same nagłówki trafiają też do `public/_headers`, które generuje `packages/worker-shared/scripts/build-assets.mjs` (`npm run assets`).
+
+## Wynik i wyjaśnienie (P12)
+
+Widok wyniku (`src/views/result/`) składa się z części z tab. 13 etapu IV:
+
+- `VerdictBand`: kategoria z symbolem, wynik i tryb oceny. Przy `calibrated = false` widok pisze „wynik modelu” bez jednostki P(AI) (U-19). Skrajne wartości są pokazywane jako „< 0,01” / „> 0,99”.
+- `ProbabilityScale`: SVG renderowane na serwerze, strefy wyznaczone progami z odpowiedzi, znacznik w `ink-1`, `<title>`/`<desc>` z danych i tabela danych w `<details>`.
+- `Flags`: „tekst nietypowy” z nazwami cech poza zakresem p1–p99, tylko gdy usługa ustawi `out_of_distribution`.
+- `ShapList`: 5 cech w kolejności z usługi (I7), zdania według Confluence FE-08.
+- `TechDetails`: zwinięte szczegóły modelu, progów, sum SHAP i czasu oceny.
+
+Kategorię zawsze bierzemy z `document.category`. Worker nie porównuje wyniku z progami; pilnuje tego test w `test/result.test.tsx`. Formatowanie liczb i zdania wyjaśnienia są w `src/evaluation/presenter.ts`, a słownik 38 cech w `src/lib/feature-dictionary.v2.ts`. Test sprawdza, że jego klucze są dokładnie takie jak lista w `contracts/features/feature-schema.v2.json`. Nowy schemat cech wymaga nowego pliku słownika.
+
+Budżet CPU: walidacja i render największej fikstury zajmują ≤ 5 ms (darmowy plan Workers ma limit 10 ms CPU na żądanie). Test w `result.test.tsx` mierzy średnią z 200 powtórzeń, bo zegar workerd ma rozdzielczość 1 ms. Formatery `Intl.NumberFormat` są tworzone raz na moduł; `Number#toLocaleString` przy każdej liczbie wydłużał render z 0,6 do 7 ms.
 
 ## Prywatność i logi
 

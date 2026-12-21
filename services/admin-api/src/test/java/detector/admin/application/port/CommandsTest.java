@@ -58,10 +58,10 @@ class CommandsTest {
 
     @Test
     void newSampleNormalisesAndValidates() {
-        var sample = new NewSample("  Tekst próbki.\n", " prasa ", " ", null, "notatka");
+        var sample = new NewSample("  Tekst próbki.\n", " publicystyka ", " ", null, "notatka");
 
         assertThat(sample.text()).isEqualTo("Tekst próbki.");
-        assertThat(sample.domain()).isEqualTo("prasa");
+        assertThat(sample.domain()).isEqualTo("publicystyka");
         assertThat(sample.license()).isNull();
         assertThat(sample.toString()).doesNotContain("Tekst").contains("chars=13");
 
