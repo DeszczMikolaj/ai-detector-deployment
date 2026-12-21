@@ -20,6 +20,8 @@ test("the panel needs a login, returns to the requested page and keeps the sessi
 test("logout from the header ends the session; without JavaScript too", async ({ page, app }) => {
   await signIn(page, app.password);
   await expect(page).toHaveURL(/\/admin$/);
+  const sessionId = async () => (await page.context().cookies()).find((c) => c.name === "JSESSIONID")?.value;
+  const signedInSession = await sessionId();
   const logout = page.getByRole("button", { name: "Wyloguj" });
   await logout.focus();
   await expect(logout).toBeFocused();
@@ -27,7 +29,8 @@ test("logout from the header ends the session; without JavaScript too", async ({
   await logout.click();
   await expect(page).toHaveURL(/\/login\?logout$/);
   await expect(page.getByRole("status")).toContainText("Wylogowano.");
-  expect(await page.context().cookies()).toEqual([]);
+  // The login page starts a new anonymous session for its CSRF token; the signed-in one is gone.
+  expect(await sessionId()).not.toBe(signedInSession);
   await page.goto("/admin");
   await expect(page).toHaveURL(/\/login$/);
 });

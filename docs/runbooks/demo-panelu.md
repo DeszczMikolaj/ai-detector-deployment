@@ -33,7 +33,7 @@ java -jar target/admin-api-0.1.0-SNAPSHOT.jar --spring.profiles.active=fake,demo
 
 Start trwa ok. 6 s. W konsoli szukaj linii `Profil demo: konto admin z hasłem …` — hasło jest nowe przy każdym starcie. Wejdź na **http://localhost:8080/admin** (nie `127.0.0.1`: ciasteczko sesji jest `Secure` i po HTTP przeglądarki przyjmują je na pewno tylko dla `localhost`).
 
-Przed wejściem publiczności: zaloguj się, otwórz Przegląd, ustaw powiększenie 125–150 %, schowaj konsolę z hasłem. Dane atrap żyją w pamięci — **restart przywraca stan początkowy** (champion `v2`, zarchiwizowany `v1`, 12 próbek, w tym 2 czekające).
+Przed wejściem publiczności: zaloguj się, otwórz Przegląd, ustaw powiększenie 125–150 %, schowaj konsolę z hasłem. Akcje na modelach (promocja, przywrócenie, odrzucenie) są za flagą `admin.models.actions-enabled` (S6): profil `demo` ją włącza, na dev jest wyłączona do czasu usługi promocji (R08) — wtedy kroki 7–9 pokazuj lokalnie. Dane atrap żyją w pamięci — **restart przywraca stan początkowy** (champion `v2`, zarchiwizowany `v1`, 12 próbek, w tym 2 czekające).
 
 ## 3. Przebieg
 
@@ -48,6 +48,7 @@ Przed wejściem publiczności: zaloguj się, otwórz Przegląd, ustaw powiększe
 | 7 | **Decyzja (C3): promocja** | „Promuj v3…”. Najpierw wpisz `3` → błąd przy polu, potem `v3`. Postęp i po **ok. 11 s** „Championem jest teraz model v3”. | 1 min | Wymaga R08. Publikacja wersji, rozgrzanie i test dymny trwają dłużej; potem w szczegółach technicznych wyniku klient widzi nową wersję |
 | 8 | **Wycofanie (C3)** | Modele → `v2` → „Przywróć v2…”: ostrzeżenie o rozgrzewaniu, po **ok. 11 s** gotowe. | 1 min | Do 60 s. **Rozgrzej wersję docelową przed pokazem** (ADR-0004, U-22) |
 | 9 | **Nieudana procedura** | Modele → `v1` → „Przywróć v1…”. W atrapach zawsze kończy się „Champion bez zmian: model v2” — to celowy przykład, nie awaria. | 0,5 min | Nie wywołuj błędu na dev; pokaż ten krok lokalnie |
+| 10a | **Wylogowanie** | Przycisk „Wyloguj” w nagłówku → strona logowania z komunikatem „Wylogowano.”. Na wspólnym laptopie zawsze przed oddaniem stanowiska. | 0,2 min | Bez zmian |
 | 10 | **Audyt (C3)** | Audyt: wszystkie kroki pokazu, w tym udana i nieudana procedura. Filtr „Akcja”: `MODEL_PROMOTED`. | 0,5 min | Wpisy mają login zalogowanej osoby (w atrapach `admin.demo`) |
 | 11 | **Prywatność (C4)** | Pokaż wynik testu znacznika WN-10: `cd e2e/admin && npx playwright test privacy` (4 testy, ok. 20 s; wymaga Node i `npm ci`, zob. `e2e/admin/README.md`). Uruchom go wcześniej i pokaż wynik. | 1 min | Dodatkowo log w CloudWatch; alerty AWS Budgets pokazuje M. Deszcz |
 
