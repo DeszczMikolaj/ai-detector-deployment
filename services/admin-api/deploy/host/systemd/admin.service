@@ -1,5 +1,5 @@
 [Unit]
-Description=Panel administratora (admin-api, PostgreSQL, Caddy)
+Description=Panel administratora (admin-api, PostgreSQL, cloudflared)
 Requires=docker.service
 After=docker.service network-online.target admin-host-sync.service
 Wants=network-online.target

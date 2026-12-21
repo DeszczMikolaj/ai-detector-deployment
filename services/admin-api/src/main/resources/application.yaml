@@ -50,6 +50,11 @@ detector:
     invoke-timeout: 150s
     # Na EC2: DETECTOR_AWS_INSTANCE_ID z IMDS (prepare.sh); używa go wieczorne zatrzymanie instancji.
     instance-id:
+  security:
+    gateway:
+      # Brama Cloudflare (ADR-0027, #46): na EC2 DETECTOR_SECURITY_GATEWAY_ENABLED=true i sekret z SSM (prepare.sh).
+      enabled: false
+      secrets: []
   maintenance:
     # Wieczorne zatrzymanie instancji panelu (U-29). Na EC2: DETECTOR_MAINTENANCE_NIGHTLY_STOP_ENABLED=true.
     nightly-stop:

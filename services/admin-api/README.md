@@ -15,7 +15,7 @@ przypiętą w `.mvn/wrapper/maven-wrapper.properties` (na Windowsie `.\mvnw.cmd`
 | Testy + pokrycie (bramka 80 % linii) | `./mvnw verify` → raport w `target/site/jacoco/index.html` |
 | Aplikacja z bazą w kontenerze (bez instalowania Postgresa) | `./mvnw spring-boot:test-run` → http://localhost:8080; konto `admin`, hasło w logu startu |
 | Jak wyżej, z odświeżaniem szablonów bez restartu | `./mvnw spring-boot:test-run -Dspring-boot.run.profiles=local` |
-| Pełny stos jak na EC2 (bez Caddy) | `cp .env.example .env && docker compose up --build` |
+| Pełny stos jak na EC2 (bez tunelu Cloudflare) | `cp .env.example .env && docker compose up --build` |
 | Panel na atrapach **bez Dockera i bazy** (profil `demo`, D5) | `./mvnw spring-boot:run -Dspring-boot.run.profiles=fake,demo` → http://localhost:8080/admin; konto `admin`, hasło w logu startu |
 | CSS panelu lokalnie (bez Node.js) | `bash scripts/sync-admin-css.sh` → `src/main/resources/static/assets/admin.css` (poza gitem) |
 | Sam obraz (kontekst = katalog główny repo) | z katalogu głównego: `docker build -f services/admin-api/Dockerfile -t admin-api .` |
@@ -43,8 +43,12 @@ Etap IV 6.3, ADR-0011, ADR-0027 pkt 3a; WF-A-01, WF-A-02, U-07.
   token → 403; brak tokenu i sesji (np. formularz otwarty dłużej niż sesja) → jak wygasła sesja (`/login?expired`).
 - **Nagłówki:** wyłącznie `SecurityHeadersFilter` — domyślne nagłówki Spring Security są wyłączone (bez duplikatów).
 - **Aktor operacji** (`CurrentActor`): zalogowany administrator; konsumenci i zadania okresowe — system.
-- **Sekret bramy `X-Gateway-Verify`** i zaufanie do `X-Forwarded-For` dochodzą z tunelem Cloudflare (#46). Do tego
-  czasu adres do blokady pochodzi z połączenia (dostęp przez przekierowanie portu SSM).
+- **Sekret bramy `X-Gateway-Verify`** (`GatewayVerifyFilter`, ADR-0027 pkt 3c, #46): przy
+  `detector.security.gateway.enabled=true` (EC2) każde żądanie bez poprawnego nagłówka dostaje 403 — poza
+  `GET /actuator/health` (status dla deployu). Porównanie w stałym czasie, dwie wartości na czas rotacji
+  (`detector.security.gateway.secrets`, z SSM przez `prepare.sh`). Dopiero po poprawnym sekrecie liczą się
+  `X-Forwarded-For/Host/Proto` ustawione przez bramę — blokada (login, IP) widzi adres użytkownika; nagłówki wysłane
+  z pominięciem bramy niczego nie zmieniają. Lokalnie i w testach brama jest wyłączona (adres z połączenia).
 - **Logi:** `admin_login_succeeded`, `admin_login_failed`, `admin_login_locked` z loginem i adresem, nigdy z hasłem.
 
 ### Konta administratorów (WF-A-02)

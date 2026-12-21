@@ -14,10 +14,30 @@ export interface ShellProps {
   title: string;
   current?: NavKey;
   children?: Child;
+  /** Loads htmx and progressive.js (evaluation page only). */
+  scripts?: boolean;
 }
 
+/**
+ * htmx 2 settings for a strict CSP and WN-10: no injected <style>, no eval, no history
+ * snapshots (they would copy the textarea into localStorage), and 4xx/5xx fragments are
+ * swapped in so the error box appears where the result would.
+ */
+export const HTMX_CONFIG = {
+  includeIndicatorStyles: false,
+  allowEval: false,
+  allowScriptTags: false,
+  historyCacheSize: 0,
+  refreshOnHistoryMiss: true,
+  selfRequestsOnly: true,
+  responseHandling: [
+    { code: "204", swap: false },
+    { code: "[2345]..", swap: true, error: false },
+  ],
+} as const;
+
 /** Page frame: relative URLs only, so a later host change needs no code change. */
-export function Shell({ title, current, children }: ShellProps) {
+export function Shell({ title, current, children, scripts = false }: ShellProps) {
   const pageTitle = title === messages.site.name ? title : `${title} · ${messages.site.name}`;
   return (
     <html lang="pl">
@@ -27,6 +47,13 @@ export function Shell({ title, current, children }: ShellProps) {
         <meta name="robots" content="noindex" />
         <title>{pageTitle}</title>
         <link rel="stylesheet" href={assets["web.css"]} />
+        {scripts && (
+          <>
+            <meta name="htmx-config" content={JSON.stringify(HTMX_CONFIG)} />
+            <script src={assets["htmx.js"]} defer></script>
+            <script src={assets["progressive.js"]} defer></script>
+          </>
+        )}
       </head>
       <body>
         <a class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:bg-paper-0 focus:p-2" href="#main">

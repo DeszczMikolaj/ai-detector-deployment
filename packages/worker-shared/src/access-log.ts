@@ -11,6 +11,8 @@ export function routeLabel(pattern: string): string {
 
 export interface RequestLogEntry {
   requestId: string;
+  /** Valid UUID sent by the client (D2): logged for correlation, never used upstream. */
+  clientRequestId?: string | null;
   method: string;
   /** Matched route pattern, e.g. "/analyze" (not the URL). */
   route: string;
@@ -23,6 +25,7 @@ export function logRequest(entry: RequestLogEntry): void {
   logEvent("request", {
     level: entry.status >= 500 ? "error" : "info",
     request_id: entry.requestId,
+    ...(entry.clientRequestId ? { client_request_id: entry.clientRequestId } : {}),
     method: entry.method,
     route: routeLabel(entry.route),
     status: entry.status,

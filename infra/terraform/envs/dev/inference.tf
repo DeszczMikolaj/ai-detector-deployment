@@ -167,12 +167,8 @@ resource "aws_apigatewayv2_api" "public" {
   name          = "${var.project}-public-api"
   protocol_type = "HTTP"
 
-  cors_configuration {
-    allow_methods = ["POST", "OPTIONS"]
-    allow_headers = ["content-type"]
-    allow_origins = ["*"] # TODO: zawęzić do domeny frontendu, gdy powstanie
-    max_age       = 3600
-  }
+  # Bez CORS (ADR-0022 pkt 6): usługę woła wyłącznie Worker `web` (serwer–serwer),
+  # przeglądarka nigdy nie wywołuje /evaluate bezpośrednio.
 }
 
 resource "aws_apigatewayv2_integration" "inference" {

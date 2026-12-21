@@ -9,7 +9,10 @@ export interface Bindings {
 }
 
 export interface Variables {
+  /** Own UUIDv7 (D2): sent to /evaluate and returned in X-Request-Id. */
   requestId: string;
+  /** Canonical UUID from the client, or null; access log only. */
+  clientRequestId: string | null;
 }
 
 export interface AppEnv {
