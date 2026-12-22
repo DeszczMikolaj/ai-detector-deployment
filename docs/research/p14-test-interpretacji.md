@@ -20,12 +20,23 @@ Test sprawdza, czy ekran jest zrozumiały. Nie sprawdza trafności modelu ani wi
 
 ## Przygotowanie (10 minut, raz)
 
-1. Zbuduj CSS i uruchom panel (Node ≥ 24):
+1. Uruchom panel (Node ≥ 24, Git for Windows). Pierwsze uruchomienie samo zbuduje CSS systemu projektowego i trwa ok. 2 minuty, kolejne kilka sekund.
+
+   Git Bash:
 
    ```bash
-   cd packages/design-system && npm ci && npm run build
-   cd ../../services/web && npm ci && npm run demo
+   cd services/web
+   npm ci && npm run demo
    ```
+
+   PowerShell (Windows PowerShell 5.1 nie zna `&&`, dlatego średnik):
+
+   ```powershell
+   cd services\web
+   npm ci; npm run demo
+   ```
+
+   Sprawdzone 22.12 na świeżym klonie w obu powłokach, także w PowerShellu, w którym `bash` wskazuje na WSL.
 
 2. Otwórz `http://127.0.0.1:8793`. W stopce musi być napis „Tryb demonstracyjny — wyniki przykładowe”. Jeśli go nie ma, to nie jest tryb demonstracyjny.
 3. Otwórz pliki `services/web/demo/przypadek-1.txt` … `przypadek-5.txt` w edytorze. Uczestnik ich nie wybiera: wklejasz tekst Ty, razem z pierwszą linią `PRZYPADEK-n`, bo to ona decyduje o wyniku.

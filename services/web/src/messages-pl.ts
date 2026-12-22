@@ -222,7 +222,8 @@ export const messages = {
         id: "fragmenty",
         title: "Długie teksty",
         paragraphs: [
-          "Długi tekst usługa dzieli na fragmenty po 300 tokenów i ocenia każdy z nich. Wynik całego tekstu to średnia ocen fragmentów, a wartości cech i percentyle są średnimi ważonymi liczbą tokenów.",
+          // S10 (21.12.2026): first use of "token" on this page.
+          "Token to słowo albo znak interpunkcyjny. Długi tekst usługa dzieli na fragmenty po 300 tokenów i ocenia każdy z nich. Wynik całego tekstu to średnia ocen fragmentów, a wartości cech i percentyle są średnimi ważonymi liczbą tokenów.",
         ],
       },
       {
@@ -259,7 +260,8 @@ export const messages = {
           "Administratorem danych jest zespół projektu TAI-DETEKTOR, studenckiego projektu wdrożeniowego systemu oceny stylu tekstów.",
           // S3 (16.12.2026): the team fills this in before Z07; scripts/check-placeholders.mjs warns in CI.
           "Kontakt z administratorem: [DO UZUPEŁNIENIA PRZEZ ZESPÓŁ].",
-          "Administrator nie wyznaczył inspektora ochrony danych.",
+          // S9 (21.12.2026): no source for this statement yet; the team fills it in.
+          "Inspektor ochrony danych: [DO UZUPEŁNIENIA PRZEZ ZESPÓŁ].",
         ],
       },
       {
@@ -285,7 +287,8 @@ export const messages = {
         paragraphs: [
           "Cloudflare, Inc.: hosting panelu i limit ocen. Cloudflare jako dostawca może przetwarzać adres IP zgodnie ze swoimi zasadami.",
           "Amazon Web Services: usługa oceny w regionie Unii Europejskiej (Sztokholm, eu-north-1).",
-          "Cloudflare działa w sieci globalnej, także poza Europejskim Obszarem Gospodarczym. Przekazanie danych odbywa się na podstawie standardowych klauzul umownych albo Ram ochrony danych UE–USA.",
+          // S9 (21.12.2026): the legal basis of the transfer needs a source first.
+          "Cloudflare działa w sieci globalnej, także poza Europejskim Obszarem Gospodarczym. Podstawa przekazania danych poza EOG: [DO UZUPEŁNIENIA PRZEZ ZESPÓŁ].",
         ],
       },
       {

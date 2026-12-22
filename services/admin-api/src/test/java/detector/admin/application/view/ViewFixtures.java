@@ -21,7 +21,7 @@ public final class ViewFixtures {
 
     public static SampleRow sampleRow(long id, SampleStatus status) {
         return new SampleRow(id, SampleType.HUMAN, status, List.of(check(CheckCode.LANGUAGE_PL, CheckStatus.PASSED)),
-                "prasa", "CC-BY-4.0", 312, false, T0, "admin");
+                "publicystyka", "CC-BY-4.0", 312, false, T0, "admin");
     }
 
     public static AuditEntry audit(String action) {
@@ -41,7 +41,7 @@ public final class ViewFixtures {
                 "test-v1", 400, "s3://example-bucket/datasets/3/manifest.json");
         return new EvaluationReport("1", "2", "test-v1", 400, List.of(gate), promotable,
                 List.of(new MetricComparison("roc_auc", 0.91, 0.93, 0.02, 0.01, 0.03)),
-                List.of(new SliceComparison(SliceType.DOMAIN, "prasa", 120, 0.9, 0.92, 0.02, true)),
+                List.of(new SliceComparison(SliceType.DOMAIN, "publicystyka", 120, 0.9, 0.92, 0.02, true)),
                 new Calibration(bins, bins, 0.03, 0.02),
                 List.of(new ConfusionMatrix("2", 0.5, 180, 20, 15, 185)),
                 List.of(new GlobalImportance("ttr", "Bogactwo słownictwa", 0.12, 0.15, 2, 1)), dataset);

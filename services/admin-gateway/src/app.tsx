@@ -29,8 +29,8 @@ export function createApp(options: GatewayOptions = {}) {
   // Liveness of the gateway itself; never calls admin-api, so it works while EC2 is stopped.
   app.get("/_gateway/healthz", (c) => c.json({ status: "ok" }));
 
-  // Spring Security's default login processing URL (M08).
-  app.post("/login", loginRateLimit);
+  // Spring Security's login processing URL (M08), in every spelling that could mean it.
+  app.post("*", loginRateLimit);
 
   app.all("*", async (c) => {
     const config = gatewayConfig(c.env);

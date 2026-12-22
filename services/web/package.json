@@ -11,7 +11,7 @@
   "scripts": {
     "assets": "npm run client && node ../../packages/worker-shared/scripts/build-assets.mjs --css web.css --js htmx.js=node_modules/htmx.org/dist/htmx.min.js --js progressive.js=.build/progressive.js",
     "dev": "npm run assets && wrangler dev",
-    "demo": "npm run assets && node scripts/demo.ts",
+    "demo": "node scripts/ensure-design-system.mjs && npm run assets && node scripts/demo.ts",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.client.json && tsc --noEmit -p tsconfig.e2e.json",
     "lint": "eslint .",
     "test": "vitest run",
