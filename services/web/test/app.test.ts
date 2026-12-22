@@ -79,6 +79,12 @@ describe("pages", () => {
     expect(home).not.toContain("hx-push-url");
     // display utilities on the indicator itself would override .htmx-indicator { display: none }.
     expect(home).toMatch(/<div class="htmx-indicator" id="evaluate-indicator">/);
+    // Waiting state for screen readers: a live region outside the hidden indicator, and
+    // the texts progressive.js writes into it come from the catalogue.
+    expect(home).toContain('<p class="sr-only" id="evaluate-status" role="status" aria-live="polite" data-evaluate-status=""></p>');
+    expect(home).toContain('data-msg-pending="Trwa ocena tekstu."');
+    expect(home).toContain('data-msg-cold-start="Model się uruchamia. Pierwsza ocena po przerwie może potrwać do 30 sekund."');
+    expect(home.indexOf('id="evaluate-status"')).toBeGreaterThan(home.indexOf("</div></div>", home.indexOf('id="evaluate-indicator"')));
     expect(home).toContain('hx-post="/analyze"');
     expect(home).toContain('data-min-tokens="270"');
     expect(home).toContain('data-max-chars="20000"');
