@@ -68,7 +68,7 @@ Budżet CPU: walidacja i render największej fikstury zajmują ≤ 5 ms (darmowy
 
 ## Tryb demonstracyjny (P14)
 
-`npm ci && npm run demo` (w Windows PowerShell 5.1: `npm ci; npm run demo`) uruchamia panel na `http://127.0.0.1:8793`. Brakujący albo nieaktualny CSS systemu projektowego buduje przy tym `scripts/ensure-design-system.mjs` z tą samą atrapą `/evaluate` co testy E2E. Wynik zależy od słowa `PRZYPADEK-1` … `PRZYPADEK-5` w tekście; gotowe teksty są w `demo/`, a scenariusz badania w `docs/research/p14-test-interpretacji.md`.
+`npm ci && npm run demo` (w Windows PowerShell 5.1: `npm ci; npm run demo`) uruchamia panel na `http://127.0.0.1:8793` z tą samą atrapą `/evaluate` co testy E2E. Brakujący albo nieaktualny CSS systemu projektowego buduje przy tym `scripts/ensure-design-system.mjs`. Wynik zależy od słowa `PRZYPADEK-1` … `PRZYPADEK-5` w tekście; gotowe teksty są w `demo/`, a scenariusz badania w `docs/research/p14-test-interpretacji.md`.
 
 Stopka „Tryb demonstracyjny — wyniki przykładowe” wymaga dwóch rzeczy naraz: zmiennej `DEMO_MODE=true`, którą ustawia tylko ten skrypt, i usługi oceny na pętli zwrotnej (`isDemoMode` w `src/config.ts`). Wdrożony Worker nie spełni drugiego warunku. `test/demo.test.ts` pilnuje też, żeby zmiennej nie było w `wrangler.jsonc` ani w workflow.
 
