@@ -11,14 +11,15 @@
   "scripts": {
     "assets": "npm run client && node ../../packages/worker-shared/scripts/build-assets.mjs --css web.css --js htmx.js=node_modules/htmx.org/dist/htmx.min.js --js progressive.js=.build/progressive.js",
     "dev": "npm run assets && wrangler dev",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.client.json",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.client.json && tsc --noEmit -p tsconfig.e2e.json",
     "lint": "eslint .",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "check:budget": "node ../../packages/worker-shared/scripts/check-budget.mjs public",
     "check:placeholders": "node scripts/check-placeholders.mjs",
     "check": "npm run assets && npm run typecheck && npm run lint && npm run test:coverage && npm run check:budget && npm run check:placeholders",
-    "client": "esbuild src/client/progressive.ts --bundle --format=iife --minify --target=es2022 --legal-comments=none --outfile=.build/progressive.js"
+    "client": "esbuild src/client/progressive.ts --bundle --format=iife --minify --target=es2022 --legal-comments=none --outfile=.build/progressive.js",
+    "test:e2e": "npm run assets && playwright test"
   },
   "dependencies": {
     "@cfworker/json-schema": "4.1.8",
@@ -26,9 +27,11 @@
     "hono": "4.13.26"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@cloudflare/vitest-plugin": "1.11.3",
     "@cloudflare/workers-types": "5.20261210.1",
     "@eslint/js": "10.0.1",
+    "@playwright/test": "1.66.0",
     "@vitest/coverage-istanbul": "5.1.2",
     "esbuild": "0.28.2",
     "eslint": "10.17.0",

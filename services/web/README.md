@@ -66,6 +66,25 @@ Budżet CPU: walidacja i render największej fikstury zajmują ≤ 5 ms (darmowy
 - Teksty obu stron są w `messages-pl.ts` (sekcje z `id`), wspólny widok to `InfoPage` (`src/views/info.tsx`).
 - Przykładowe teksty (WF-C-15, Could) są na liście cięć i jeszcze ich nie ma.
 
+## Testy E2E (Z04)
+
+`npm run test:e2e` uruchamia Playwright (tylko Chromium) na `wrangler dev` w trybie lokalnym. `e2e/global-setup.ts` startuje:
+- atrapę `POST /evaluate` na `127.0.0.1:8792` (`e2e/mock-evaluate.mjs`). Zwraca fikstury z `contracts/inference/fixtures`, a wybiera je po słowach sterujących w tekście: `E2E-FIXTURE:<nazwa>`, `E2E-FAIL-ONCE:<klucz>`, `E2E-DROP`, `E2E-THROTTLE`, `E2E-DELAY:<ms>`, `E2E-HANG`;
+- `wrangler dev` na `127.0.0.1:8791` z `--var EVALUATE_URL:http://127.0.0.1:8792/evaluate` i atrapą sekretu `example-…`. Cały wynik wranglera, w tym logi JSON Workera, trafia do `.e2e/worker.log`.
+
+Bez sieci (poza 127.0.0.1) i bez sekretów. `EVALUATE_URL` przez `http:` jest przyjmowany tylko dla hosta pętli zwrotnej (`src/config.ts`). Wdrożony Worker nie ma dostępu do pętli zwrotnej, więc produkcji to nie osłabia.
+
+| Plik | Co sprawdza |
+| --- | --- |
+| `evaluate.spec.ts` | UC-K1 z htmx i bez JS, fokus na wyniku, brak wyniku w URL, podpowiedź o zimnym starcie po 3 s, obsługa klawiaturą |
+| `errors.spec.ts` | UC-K4: 413/422 → „Popraw tekst”; 429 (Worker i brama), 502, 503, 504 → „Spróbuj ponownie” z JS i bez JS; limit 10 ocen / 60 s z `Retry-After`; 504 po 28 s |
+| `a11y.spec.ts` | axe-core (WCAG 2.2 AA) 0 naruszeń: strony, 404, wynik dla 5 fikstur (także z otwartymi szczegółami), błąd, strona wyniku bez JS |
+| `privacy.spec.ts` | **test znacznika WN-10**: unikalny znacznik nie trafia do URL, nagłówków, ciasteczek, `localStorage`/`sessionStorage`, Cache Storage ani do logów Workera; HTML z `no-store`; nagłówki bezpieczeństwa |
+
+Każdy test dostaje własny `CF-Connecting-IP` (`wrangler dev` go przepuszcza), więc limit ocen nie wpływa na inne testy. Fixture `cspViolations` oblewa każdy test, w którym przeglądarka zgłosi naruszenie CSP.
+
+Lokalnie bez pobierania przeglądarki: `E2E_CHANNEL=chrome npm run test:e2e` (zainstalowany Chrome). W CI job `e2e` w `.github/workflows/web.yml` instaluje Chromium (`npx playwright install --with-deps chromium`). Wdrożenie produkcyjne czeka na zielone `build` i `e2e`.
+
 ## Prywatność i logi
 
 - Logi to jedna linia JSON na żądanie: `request_id`, metoda, **wzorzec trasy**, kod odpowiedzi i czas. Nigdy URL, query string, treść ciała ani adres IP (ADR-0006).
@@ -81,6 +100,7 @@ cd packages/design-system && npm ci && npm run build
 cd ../../services/web && npm ci
 npm run check      # assets → typecheck → lint → testy z pokryciem → budżet
 npm run dev        # wrangler dev na http://localhost:8787
+npm run test:e2e   # Z04: Playwright + axe-core na wrangler dev z atrapą /evaluate (niżej)
 ```
 
 | Skrypt | Działanie |
