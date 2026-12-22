@@ -9,8 +9,8 @@ Kod używa wyłącznie adresów względnych. Przejście na własną domenę nie 
 | Trasa | Odpowiedź |
 | --- | --- |
 | `GET /` | formularz oceny |
-| `GET /methodology` | „Jak działa ocena” |
-| `GET /privacy` | „Prywatność” |
+| `GET /methodology` | „Jak działa ocena”: sekcje z kotwicami pojęć z wyniku i słownik 38 cech (P13) |
+| `GET /privacy` | „Prywatność”: informacja z art. 13 RODO (P13) |
 | `GET /healthz` | `{"status":"ok"}`; nie woła usługi oceny |
 | `POST /analyze` | ocena tekstu (P11): limit ciała 256 KiB → 413, limit 10 ocen / 60 s / IP → 429, pusty tekst → 422, ponad 20 000 punktów kodowych → 413, potem `POST /evaluate` (kontrakt C1). Z htmx (`HX-Request: true`) zwraca fragment wyniku albo `ErrorBox`, bez JS pełną stronę z tekstem w polu; status zgodny z tabelą niżej |
 | `GET /assets/*` | CSS z hashem w nazwie, `Cache-Control: public, max-age=31536000, immutable` |
@@ -54,6 +54,17 @@ Widok wyniku (`src/views/result/`) składa się z części z tab. 13 etapu IV:
 Kategorię zawsze bierzemy z `document.category`. Worker nie porównuje wyniku z progami; pilnuje tego test w `test/result.test.tsx`. Formatowanie liczb i zdania wyjaśnienia są w `src/evaluation/presenter.ts`, a słownik 38 cech w `src/lib/feature-dictionary.v2.ts`. Test sprawdza, że jego klucze są dokładnie takie jak lista w `contracts/features/feature-schema.v2.json`. Nowy schemat cech wymaga nowego pliku słownika.
 
 Budżet CPU: walidacja i render największej fikstury zajmują ≤ 5 ms (darmowy plan Workers ma limit 10 ms CPU na żądanie). Test w `result.test.tsx` mierzy średnią z 200 powtórzeń, bo zegar workerd ma rozdzielczość 1 ms. Formatery `Intl.NumberFormat` są tworzone raz na moduł; `Number#toLocaleString` przy każdej liczbie wydłużał render z 0,6 do 7 ms.
+
+## Błędy i strony informacyjne (P13)
+
+- `ErrorBox` (`src/views/evaluation.tsx`) pokazuje komunikat, identyfikator zgłoszenia i następny krok (UC-K4, `src/views/error-action.ts`):
+  - 413 i 422: link „Popraw tekst” do pola tekstu;
+  - 429 (limit Workera i bramy API), 502, 503, 504: przycisk „Spróbuj ponownie”. Stoi poza formularzem i wysyła go przez atrybut `form="evaluate-form"`, więc działa bez JS (zwykły POST) i z htmx (to samo `hx-post`);
+  - 504: dodatkowo link do wyjaśnienia zimnego startu.
+- Wynik linkuje do pojęć na `/methodology` (WF-C-13). Linki otwierają nową kartę, bo wynik nie ma adresu URL i po przejściu na inną stronę by zniknął. Kotwice są w `src/views/anchors.ts`; `test/info.test.tsx` sprawdza, że każda istnieje na stronie i że identyfikatory są unikalne.
+- Kontakt administratora na `/privacy` ma znacznik `[DO UZUPEŁNIENIA PRZEZ ZESPÓŁ]` (decyzja S3). `npm run check:placeholders` zgłasza go w CI jako `::warning::`, bez blokowania wdrożenia; dane trzeba wpisać w `messages-pl.ts` przed Z07.
+- Teksty obu stron są w `messages-pl.ts` (sekcje z `id`), wspólny widok to `InfoPage` (`src/views/info.tsx`).
+- Przykładowe teksty (WF-C-15, Could) są na liście cięć i jeszcze ich nie ma.
 
 ## Prywatność i logi
 

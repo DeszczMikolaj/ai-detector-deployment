@@ -22,6 +22,7 @@ export function HomePage({ text = "", region }: HomePageProps) {
       <p class="prose-read">{m.lead}</p>
       <form
         class="panel flex flex-col gap-4"
+        id="evaluate-form"
         method="post"
         action="/analyze"
         hx-post="/analyze"
@@ -55,7 +56,7 @@ export function HomePage({ text = "", region }: HomePageProps) {
             {`\n${text}`}
           </textarea>
           <p class="field__hint" id="text-hint">
-            {m.textHint}
+            {m.textHint} <a href="/privacy">{m.privacyLink}</a>
           </p>
           <p class="field__counter" id="text-estimate" aria-live="polite"></p>
         </div>
@@ -78,17 +79,6 @@ export function HomePage({ text = "", region }: HomePageProps) {
         {region}
       </div>
     </>
-  );
-}
-
-export function ArticlePage({ title, paragraphs }: { title: string; paragraphs: readonly string[] }) {
-  return (
-    <article class="flex flex-col gap-4">
-      <h1 class="page-title">{title}</h1>
-      {paragraphs.map((p) => (
-        <p class="prose-read">{p}</p>
-      ))}
-    </article>
   );
 }
 

@@ -229,7 +229,13 @@ describe("POST /analyze: errors of the evaluation service (contract C2, tab. 11)
     );
     const res = await analyze({ ...hanging.options, timeoutMs: 20 });
     expect(res.status).toBe(504);
-    expect(await res.text()).toContain("Model się uruchamia");
+    const page = await res.text();
+    expect(page).toContain("Model się uruchamia");
+    // UC-K4 without JavaScript: the retry button outside the form submits the same form,
+    // which still holds the text.
+    expect(page).toContain('<form class="panel flex flex-col gap-4" id="evaluate-form"');
+    expect(page).toContain('type="submit" form="evaluate-form" data-retry=""');
+    expect(page).toContain(escapeHtml(TEXT));
   });
 });
 
