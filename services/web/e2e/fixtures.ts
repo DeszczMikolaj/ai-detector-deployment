@@ -6,7 +6,11 @@ import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { test as base, expect } from "@playwright/test";
 
-/** 10.x.y.z derived from the test id: stable between runs, distinct between tests. */
+/**
+ * 10.x.y.z derived from the test id and the run: distinct between tests and between
+ * repeated runs of one test (--repeat-each, retries), which would otherwise share a
+ * rate-limit bucket within the same minute.
+ */
 function clientIp(testId: string): string {
   const [a = 0, b = 0, c = 0] = createHash("sha256").update(testId).digest();
   return `10.${String(a)}.${String(b)}.${String(c)}`;
@@ -16,7 +20,7 @@ export const test = base.extend<{ cspViolations: string[]; clientIp: string }>({
   // Playwright fixtures must destructure their dependencies; this one has none.
   // eslint-disable-next-line no-empty-pattern
   clientIp: async ({}, use, testInfo) => {
-    await use(clientIp(testInfo.testId));
+    await use(clientIp(`${testInfo.testId}/${String(testInfo.repeatEachIndex)}/${String(testInfo.retry)}`));
   },
   extraHTTPHeaders: async ({ clientIp }, use) => {
     await use({ "CF-Connecting-IP": clientIp });
