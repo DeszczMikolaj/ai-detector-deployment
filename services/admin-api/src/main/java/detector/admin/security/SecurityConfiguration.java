@@ -1,5 +1,6 @@
 package detector.admin.security;
 
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.ProviderManager;
@@ -23,11 +24,12 @@ import org.springframework.security.web.savedrequest.HttpSessionRequestCache;
  *   <li>nagłówki bezpieczeństwa wyłącznie z {@code SecurityHeadersFilter} — domyślne nagłówki Spring Security są
  *       wyłączone, żeby nie było duplikatów (#85).</li>
  * </ul>
- * Filtr sekretu bramy {@code X-Gateway-Verify} i zaufanie do {@code X-Forwarded-For} dochodzą razem z tunelem
- * Cloudflare (#46); do tego czasu adres do blokady pochodzi z połączenia.
+ * Przed łańcuchem Spring Security działa {@link GatewayVerifyFilter} (sekret bramy, #46): po poprawnym sekrecie adres
+ * do blokady pochodzi z {@code X-Forwarded-For} ustawionego przez bramę, a przy wyłączonej bramie — z połączenia.
  */
 @Configuration(proxyBeanMethods = false)
 @EnableWebSecurity
+@EnableConfigurationProperties(GatewayProperties.class)
 public class SecurityConfiguration {
 
     static final String SESSION_COOKIE = "JSESSIONID";

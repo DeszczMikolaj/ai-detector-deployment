@@ -6,7 +6,7 @@ const submitButton = "Oceń styl tekstu";
 
 test.describe("UC-K4 with JavaScript", () => {
   test("retries after a 502 and then shows the result", async ({ page }) => {
-    const text = sampleText("E2E-FAIL-ONCE:js-502");
+    const text = sampleText(`E2E-FAIL-ONCE:js-502-${crypto.randomUUID()}`);
     await page.goto("/");
     await page.getByLabel("Tekst do oceny").fill(text);
     await page.getByRole("button", { name: submitButton }).click();
@@ -85,7 +85,7 @@ test.describe("UC-K4 without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
 
   test("retries after a 502 with a plain form post and keeps the text", async ({ page }) => {
-    const text = sampleText("E2E-FAIL-ONCE:nojs-502");
+    const text = sampleText(`E2E-FAIL-ONCE:nojs-502-${crypto.randomUUID()}`);
     await page.goto("/");
     await page.getByLabel("Tekst do oceny").fill(text);
     await page.getByRole("button", { name: submitButton }).click();

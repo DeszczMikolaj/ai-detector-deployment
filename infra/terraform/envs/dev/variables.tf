@@ -66,15 +66,15 @@ variable "inference_max_text_chars" {
 }
 
 variable "api_throttle_rate" {
-  description = "Średni limit zapytań/s dla całego API (rate limit — ADR-0004)."
+  description = "Średni limit zapytań/s dla całego API — globalny pułap ponad limitem per IP w Workerze (ADR-0022 pkt 6)."
   type        = number
-  default     = 10
+  default     = 5
 }
 
 variable "api_throttle_burst" {
-  description = "Chwilowy szczyt zapytań ponad średni limit."
+  description = "Chwilowy szczyt zapytań ponad średni limit (ADR-0022 pkt 6)."
   type        = number
-  default     = 20
+  default     = 10
 }
 
 variable "log_retention_days" {
