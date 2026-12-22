@@ -89,7 +89,8 @@ Szablony: `src/main/jte/`, prekompilowane w buildzie (`jte-maven-plugin`), więc
 
 - **Układ:** `layout/page.jte` (nagłówek z oznaczeniem środowiska `detector.ui.environment-label`, nawigacja, region
   toastów), `layout/bare.jte` (logowanie). Wspólne dane stron (`LayoutContext`: teksty, CSRF, nawigacja,
-  `request_id`) dokłada `LayoutAdvice`. Teksty wyłącznie z `src/main/resources/messages.properties`.
+  `request_id`) dokłada `LayoutAdvice`. Teksty wyłącznie z `src/main/resources/messages.properties`;
+  nazwa produktu (Plaudit) to jeden klucz `app.name`.
 - **Logowanie:** `GET /login`; formularz `POST /login` z polami `username` i `password` oraz parametry `?error`,
   `?locked`, `?logout`, `?expired` obsługuje Spring Security (sekcja „Bezpieczeństwo”). Token CSRF (atrybut `_csrf`) trafia do meta tagów i
   ukrytego pola; `admin.js` dokłada go jako nagłówek do żądań htmx. Wygasła sesja: 401 z `HX-Refresh: true` dla żądań
