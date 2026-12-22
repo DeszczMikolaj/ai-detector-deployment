@@ -53,17 +53,40 @@ test.describe("UC-K4 with JavaScript", () => {
     });
   }
 
+  // EVAL_LIMITER counts in fixed 60 s windows, so 11 requests may straddle two windows and
+  // all pass. What always holds: at least 10 pass before the first 429, and 21 requests
+  // cannot fit into one window without a 429.
   test("stops the Worker rate limit after 10 evaluations per minute (429 with Retry-After)", async ({ page }) => {
     await page.goto("/");
     const form = { text: sampleText() };
-    for (let i = 0; i < 10; i += 1) {
-      expect((await page.request.post("/analyze", { form, headers: { "HX-Request": "true" } })).status()).toBe(200);
+    const saturate = async (): Promise<number[]> => {
+      const statuses: number[] = [];
+      while (statuses.length < 21 && !statuses.includes(429)) {
+        statuses.push((await page.request.post("/analyze", { form, headers: { "HX-Request": "true" } })).status());
+      }
+      return statuses;
+    };
+
+    const statuses = await saturate();
+    const firstLimited = statuses.indexOf(429);
+    expect(firstLimited, statuses.join(",")).toBeGreaterThanOrEqual(10);
+    expect(statuses.slice(0, firstLimited).every((s) => s === 200)).toBe(true);
+
+    // The form right after the limit was reached; a window could roll over in between,
+    // so the bucket is filled again once if the form got through.
+    const submit = async () => {
+      await page.getByLabel("Tekst do oceny").fill(form.text);
+      const [response] = await Promise.all([
+        page.waitForResponse((r) => r.url().endsWith("/analyze")),
+        page.getByRole("button", { name: submitButton }).click(),
+      ]);
+      return response;
+    };
+    let response = await submit();
+    if (response.status() === 200) {
+      await saturate();
+      response = await submit();
     }
-    await page.getByLabel("Tekst do oceny").fill(form.text);
-    const [response] = await Promise.all([
-      page.waitForResponse((r) => r.url().endsWith("/analyze")),
-      page.getByRole("button", { name: submitButton }).click(),
-    ]);
     expect(response.status()).toBe(429);
     expect(response.headers()["retry-after"]).toBe("60");
     await expect(page.locator('[data-error-status="429"]')).toContainText("Za dużo ocen w krótkim czasie");
