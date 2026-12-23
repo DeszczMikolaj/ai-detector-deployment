@@ -6,6 +6,10 @@ Powiązane: `docs/runbooks/cloudflare.md` (krok 7: skąd sekret i jak go rotowa�
 
 **Powłoka:** polecenia `aws` uruchamiaj w AWS CloudShell. Git Bash na Windows zamienia ścieżki typu `/ai-text-detector/…` na ścieżki dysku; jeśli musisz go użyć, poprzedź polecenie `MSYS_NO_PATHCONV=1`.
 
+## Stan 22.12.2026
+
+Kroki 1 i 2 są zrobione: produkcja ocenia teksty prawdziwą usługą (sprawdzone 22.12, model v1 bez kalibracji). Zostają krok 3 (WN-10 na całej ścieżce), krok 5 i odhaczenie KM-B. Krok 1 zostaje w runbooku na wypadek rotacji sekretu albo odtworzenia Workera.
+
 ## 0. Warunki wejścia
 
 | Warunek | Jak sprawdzić | Kto |
@@ -13,7 +17,7 @@ Powiązane: `docs/runbooks/cloudflare.md` (krok 7: skąd sekret i jak go rotowa�
 | P11–P13 i Z04 są w `main` | `git fetch origin && git ls-tree -r --name-only origin/main services/web/src` pokazuje `evaluation/client.ts` i `views/error-action.ts` | Piotr |
 | Produkcja ma ten kod | ostatni przebieg `web` na `main` jest zielony, razem z jobem „Wdrożenie produkcyjne” | Piotr |
 | Usługa oceny 1.1 działa na dev (M04, M07) | ostatni `Deploy` na `main` jest zielony, razem z krokiem „Test publicznego endpointu” | Mikołaj |
-| Testy dymne bez sekretów są zielone | `web-smoke` na `main` (oczekuje kontrolowanego 503) | Piotr |
+| Testy dymne są zielone | `web-smoke` na `main` (po wdrożeniu nie wywołuje usługi oceny) | Piotr |
 
 **Uwaga na pierwszy warunek.** PR zmergowany do gałęzi, która sama już trafiła do `main`, nie trafia do `main`. Tak stało się z #92. Sprawdzaj drzewo, a nie status PR.
 
@@ -121,15 +125,11 @@ Oczekiwane: co najmniej 1 i dokładnie 0.
 
 Jeśli znacznik gdziekolwiek wystąpi: wycofaj integrację (niżej), zgłoś miejsce i dopiero potem szukaj przyczyny.
 
-## 4. Włączenie stałego testu
+## 4. Testy po wdrożeniu
 
-Po udanych krokach 2 i 3 Piotr ustawia zmienną repozytorium (to nie sekret):
+`web-smoke` uruchamia się sam po każdym udanym przebiegu `web` na `main` i nie wywołuje usługi oceny: sprawdza strony, nagłówki, zasoby, 404 i odrzucenie pustego tekstu.
 
-```bash
-gh variable set E2E_REMOTE_EVAL --body 1 --repo DeszczMikolaj/ai-detector-deployment
-```
-
-Od tej chwili `web-smoke` po każdym wdrożeniu wykonuje jedną ocenę. Bez tej zmiany `web-smoke` będzie czerwony, bo nadal oczekuje 503. Te oceny trafiają do `inference-log` jak każde inne.
+Jedną ocenę prawdziwą usługą wykonuje tylko ręczne uruchomienie: Actions → **web-smoke** → **Run workflow** → zaznacz „Wykonaj jedną ocenę prawdziwą usługą”. Test wysyła wtedy dokładnie jedno żądanie z tekstem kontrolnym, bez ponowień. Powód: limit 10 ocen na minutę i koszt wywołania Lambdy. Taka ocena trafia do `inference-log` jak każda inna.
 
 ## 5. Sprawdzenie ręczne
 
@@ -142,7 +142,7 @@ Porównaj stronę `/privacy` z rzeczywistością: okresy przechowywania, region 
 - [ ] `E2E_REMOTE_EVAL=1 npm run test:remote` jest zielone na `https://web.plai-detektor.workers.dev`
 - [ ] odpowiedź usługi przechodzi walidację kontraktu 1.1 w Workerze (brak 502)
 - [ ] znacznika nie ma w logach Workera, CloudWatch ani SQS, a `request_id` jest w każdym z nich
-- [ ] zmienna `E2E_REMOTE_EVAL` ma wartość 1 i pierwszy `web-smoke` po tym jest zielony
+- [ ] `web-smoke` uruchomiony ręcznie z oceną jest zielony
 - [ ] sprawdzone na telefonie i komputerze
 - [ ] data, wersja modelu i `request_id` testu zapisane w zadaniu Z02
 
@@ -152,4 +152,4 @@ Porównaj stronę `/privacy` z rzeczywistością: okresy przechowywania, region 
 cd services/web && npx wrangler secret delete EVALUATE_URL
 ```
 
-Panel od razu wraca do kontrolowanego 503, reszta stron działa. Jeśli włączono krok 4, ustaw zmienną `E2E_REMOTE_EVAL` na `0`.
+Panel od razu wraca do kontrolowanego 503, reszta stron działa.

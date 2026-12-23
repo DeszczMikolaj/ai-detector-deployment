@@ -4,8 +4,9 @@
 # Bez sekretów: testy wysyłają tylko syntetyczny tekst do publicznego adresu. Wynik niczego nie
 # cofa i nie blokuje; czerwony przebieg oznacza, że produkcja działa inaczej, niż zakłada kod.
 #
-# Ocena prawdziwą usługą jest wyłączona, dopóki zmienna repozytorium E2E_REMOTE_EVAL nie ma
-# wartości 1 (krok Z02, docs/runbooks/z02-integracja.md). Do tego czasu oczekiwane jest 503.
+# Po wdrożeniu testy nie wywołują usługi oceny. Jedną ocenę syntetycznego tekstu kontrolnego
+# (contracts/inference/smoke-text.txt) wykonuje tylko ręczne uruchomienie z remote_eval: limit
+# 10 ocen / 60 s i koszt wywołania Lambdy.
 name: web-smoke
 
 on:
@@ -44,7 +45,7 @@ jobs:
         working-directory: services/web
     env:
       E2E_BASE_URL: ${{ inputs.base_url || 'https://web.plai-detektor.workers.dev' }}
-      E2E_REMOTE_EVAL: ${{ (github.event_name == 'workflow_dispatch' && inputs.remote_eval && '1') || (github.event_name == 'workflow_run' && vars.E2E_REMOTE_EVAL) || '0' }}
+      E2E_REMOTE_EVAL: ${{ (github.event_name == 'workflow_dispatch' && inputs.remote_eval && '1') || '0' }}
     steps:
       # Testy z tego samego commita, który wdrożono.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

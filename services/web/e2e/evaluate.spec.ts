@@ -37,9 +37,13 @@ test.describe("UC-K1 with JavaScript (htmx)", () => {
     await page.goto("/");
     await page.getByLabel("Tekst do oceny").fill(sampleText("E2E-DELAY:4500"));
     await page.getByRole("button", { name: "Oceń styl tekstu" }).click();
+    // Screen readers get the same texts through the live region (B4).
+    await expect(page.getByRole("status").filter({ hasText: "Trwa ocena tekstu." })).toHaveCount(1);
     await expect(page.locator("[data-cold-start]")).toBeVisible({ timeout: 4_500 });
+    await expect(page.locator("[data-evaluate-status]")).toHaveText(/^Model się uruchamia\./);
     await expect(page.locator("#result [data-category]")).toBeVisible();
     await expect(page.locator("[data-cold-start]")).toBeHidden();
+    await expect(page.locator("[data-evaluate-status]")).toHaveText("");
   });
 
   test("works with the keyboard alone", async ({ page }) => {

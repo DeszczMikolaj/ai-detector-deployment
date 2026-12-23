@@ -33,6 +33,17 @@ HTML jest bez kompresji. Strony `/analyze` zawierają odesłany tekst (tu 7,6 KB
 
 **Fonty** nie wchodzą do OGR-06: 6 plików WOFF2, razem 162 KB, po 21–32 KB. Przeglądarka pobiera tylko używane odmiany, a tekst jest widoczny od razu dzięki `font-display: swap`.
 
+## Zimny i ciepły start (wdrożony panel)
+
+Pomiar 22.12.2026, 03:53, dwa żądania `POST /analyze` z tekstem kontrolnym (`contracts/inference/smoke-text.txt`, 342 tokeny), model v1 bez kalibracji:
+
+| Żądanie | Czas do odpowiedzi Workera | Ocena w usłudze (`processing_ms`) |
+| --- | --- | --- |
+| pierwsze po kilku dniach bez ruchu (zimny start) | 10,8 s | 549 ms |
+| zaraz po nim (ciepły) | 0,75 s | 530 ms |
+
+Różnica to uruchomienie usługi oceny (spaCy i model). Worker czeka najwyżej 28 s, czyli krócej niż 29 s API Gateway; potem pokazuje 504 z komunikatem o uruchamianiu modelu, a tekst zostaje w formularzu. Od 3. sekundy formularz mówi, że model może się uruchamiać, także czytnikom ekranu (region `role="status"`, #120).
+
 ## Jak mierzymy
 
 - Rozmiary JS i CSS: `npm run check:budget` w `services/web`. CI przerywa build powyżej 25 KB.

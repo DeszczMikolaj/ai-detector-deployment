@@ -98,10 +98,10 @@ E2E_BASE_URL=https://web.plai-detektor.workers.dev npm run test:remote
 ```
 
 `e2e-remote/smoke.spec.ts` niczego nie uruchamia i nie potrzebuje sekretów. Sprawdza `/healthz`, strony, nagłówki i CSP, zasoby z fontami, 404, odrzucenie pustego tekstu i brak trybu demonstracyjnego. Dalej zależy od `E2E_REMOTE_EVAL`:
-- bez zmiennej oczekuje kontrolowanego 503, czyli Workera bez sekretów;
-- `E2E_REMOTE_EVAL=1` wykonuje jedną ocenę syntetycznego tekstu ze znacznikiem WN-10 i wypisuje znacznik oraz `request_id` do wyszukania w logach.
+- bez zmiennej usługa oceny nie jest wywoływana;
+- `E2E_REMOTE_EVAL=1` wykonuje dokładnie jedną ocenę tekstu kontrolnego (`contracts/inference/smoke-text.txt`) ze znacznikiem WN-10, bez ponowień, i wypisuje znacznik oraz `request_id` do wyszukania w logach.
 
-W CI robi to `.github/workflows/web-smoke.yml`: po każdym udanym przebiegu `web` na `main` i ręcznie. Procedura integracji: `docs/runbooks/z02-integracja.md`. Rozmiary i czasy: `docs/design/frontend/budzety.md`.
+W CI robi to `.github/workflows/web-smoke.yml`: po każdym udanym przebiegu `web` na `main` bez oceny, a z oceną tylko przy ręcznym uruchomieniu. Procedura integracji: `docs/runbooks/z02-integracja.md`. Rozmiary i czasy: `docs/design/frontend/budzety.md`.
 
 ## Prywatność i logi
 

@@ -1,5 +1,5 @@
-// Smoke tests of the deployed client panel (Z02). They never send anything but synthetic
-// text and make at most one evaluation, and only with E2E_REMOTE_EVAL=1.
+// Smoke tests of the deployed client panel (Z02). Without E2E_REMOTE_EVAL=1 they never call
+// the evaluation service; with it they make exactly one evaluation of synthetic text.
 import { readFileSync } from "node:fs";
 import type { APIResponse, Page, Response } from "@playwright/test";
 import { expect, test as base } from "@playwright/test";
@@ -90,31 +90,27 @@ test("an empty text is rejected by the Worker itself (422)", async ({ request })
   expectHardened(response);
 });
 
-test("without the Worker secrets an evaluation is a controlled 503", async ({ page }) => {
-  test.skip(REMOTE_EVAL, "E2E_REMOTE_EVAL=1: the service is configured");
-  const response = await submit(page, SMOKE_TEXT);
-  expect(response.status(), "200 here means the secrets are set: run with E2E_REMOTE_EVAL=1 (runbook z02-integracja.md)").toBe(503);
-  expectHardened(response);
-  await expect(page.locator('[data-error-status="503"]')).toContainText("Identyfikator zgłoszenia");
-});
+// One request per run with the real service (EVAL_LIMITER 10/60 s, and every evaluation
+// costs a Lambda call and an inference-log entry): no resubmit, no retry.
+test.describe("with the real evaluation service", () => {
+  test.describe.configure({ retries: 0 });
 
-test("evaluates a marked synthetic text with the real service (Z02)", async ({ page }, testInfo) => {
-  test.skip(!REMOTE_EVAL, "set E2E_REMOTE_EVAL=1 after M07 and the Worker secrets");
-  const marker = `ZNACZNIK-WN10-${crypto.randomUUID()}`;
-  let response = await submit(page, `${SMOKE_TEXT}\n\n${marker}`);
-  // A cold start may pass the 28 s limit once; the panel tells the user to retry as well.
-  if (response.status() === 504) response = await submit(page, `${SMOKE_TEXT}\n\n${marker}`);
-  expect(response.status()).toBe(200);
-  expectHardened(response);
+  test("evaluates the synthetic control text once, with a WN-10 marker (Z02)", async ({ page }, testInfo) => {
+    test.skip(!REMOTE_EVAL, "only with E2E_REMOTE_EVAL=1 (web-smoke.yml: workflow_dispatch)");
+    const marker = `ZNACZNIK-WN10-${crypto.randomUUID()}`;
+    const response = await submit(page, `${SMOKE_TEXT}\n\n${marker}`);
+    expect(response.status(), "504 = no answer in 28 s (cold start); run once more by hand").toBe(200);
+    expectHardened(response);
 
-  const result = page.locator("#result");
-  await expect(result.locator("[data-category]")).toBeVisible();
-  await expect(result.locator("[data-shap-list] > li")).toHaveCount(5);
-  await expect(result.locator("[data-disclaimer]")).toBeVisible();
-  expect(page.url()).not.toContain(marker);
+    const result = page.locator("#result");
+    await expect(result.locator("[data-category]")).toBeVisible();
+    await expect(result.locator("[data-shap-list] > li")).toHaveCount(5);
+    await expect(result.locator("[data-disclaimer]")).toBeVisible();
+    expect(page.url()).not.toContain(marker);
 
-  // What the WN-10 search in the logs needs. Both values are synthetic.
-  const requestId = response.headers()["x-request-id"] ?? "";
-  testInfo.annotations.push({ type: "wn10-marker", description: marker }, { type: "request-id", description: requestId });
-  console.log(`WN-10: marker=${marker} request_id=${requestId}`);
+    // What the WN-10 search in the logs needs. Both values are synthetic.
+    const requestId = response.headers()["x-request-id"] ?? "";
+    testInfo.annotations.push({ type: "wn10-marker", description: marker }, { type: "request-id", description: requestId });
+    console.log(`WN-10: marker=${marker} request_id=${requestId}`);
+  });
 });

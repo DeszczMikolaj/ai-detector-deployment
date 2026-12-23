@@ -1,8 +1,8 @@
 // Z02 preparation: smoke tests of a DEPLOYED Worker. Nothing is started here and no secret
 // is needed; the address comes from E2E_BASE_URL.
 //   E2E_BASE_URL=https://web.plai-detektor.workers.dev npm run test:remote
-// E2E_REMOTE_EVAL=1 evaluates one synthetic text with the real service (after M07 and the
-// Worker secrets, docs/runbooks/z02-integracja.md). Without it the controlled 503 is expected.
+// E2E_REMOTE_EVAL=1 evaluates one synthetic text with the real service, exactly once (the
+// test has no retries). Without it the evaluation service is never called.
 import { defineConfig, devices } from "@playwright/test";
 
 const baseURL = process.env.E2E_BASE_URL;
@@ -15,7 +15,7 @@ export default defineConfig({
   workers: 1,
   fullyParallel: false,
   forbidOnly: Boolean(process.env.CI),
-  // A real network is involved here, unlike in the local suite.
+  // A real network is involved here, unlike in the local suite. The evaluation test opts out.
   retries: process.env.CI ? 2 : 0,
   timeout: 90_000,
   expect: { timeout: 10_000 },
