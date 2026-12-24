@@ -409,6 +409,10 @@
         "report_uri": {
           "$ref": "#/$defs/s3Uri",
           "description": "runs/{run_id}/evaluate/report.json"
+        },
+        "train_manifest": {
+          "$ref": "#/$defs/fileRef",
+          "description": "Od 1.2. Manifest snapshotu treningowego challengera, datasets/train/{snapshot}/manifest.json, z jego SHA-256. Worker EVALUATE wypełnia z niego sekcję dataset raportu (liczności i udziały generatorów) i sprawdza, że SHA-256 jest równy data.manifest_sha256 z metadata.json challengera. Worker w wersji obsługującej 1.2 wymaga tego pola; producent od 1.2 zawsze je podaje."
         }
       }
     }
