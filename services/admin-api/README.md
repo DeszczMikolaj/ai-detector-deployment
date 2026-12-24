@@ -157,6 +157,19 @@ Konflikt `RevisionId` (ktoś zmienił funkcję lub alias w trakcie) → `Release
 
 Logi: JSON (ECS), w profilu `local` zwykły tekst. Uprawnienia IAM: `infra/terraform/envs/dev/admin_api.tf`.
 
+## Konsument logu ocen i retencja (R07, `detector.admin.events`, `detector.admin.maintenance`)
+
+**Konsument `inference-log`** (`InferenceLogConsumer`, `detector.events.inference-log.*`). Jeden wątek odbiera wiadomości z SQS long pollingiem (do 10 naraz, 20 s), sprawdza je według kontraktu `inference-log.v1` (`InferenceLogParser`: pola i wzorce schematu oraz niezmienniki, w tym nazwy i liczba cech z `core.feature_schema`), zapisuje do `obs.inference_log` i dopiero wtedy usuwa z kolejki. Ponowne dostarczenie tej samej wiadomości odrzuca klucz główny `(created_at, request_id)`. Do bazy trafiają tylko pola kontraktu, więc dodatkowe pole wiadomości nie ma jak się zapisać (ADR-0006). Wiadomość niezgodna z kontraktem albo odrzucona przez ograniczenia tabeli zostaje w kolejce i po 5 odbiorach trafia do DLQ z alarmem; w logu jest zdarzenie `event=inference_log_message_invalid` z identyfikatorem wiadomości i powodem, nigdy z treścią. Przy niedostępnej kolejce albo bazie konsument czeka `error-backoff` i ponawia. Adres kolejki ustala `GetQueueUrl` z nazwy w `application.yaml`, więc brak uprawnień nie blokuje startu.
+
+**Retencja (UC-S2)** (`RetentionMaintenance`, `detector.maintenance.retention.*`), przy starcie i raz na dobę o 12:00 czasu polskiego, czyli w godzinach pracy instancji (ADR-0024):
+
+1. W jednej transakcji agregaty `obs.drift_weekly_summary` dla tygodni z partycji, które zaraz znikną, a potem `obs.maintain_partitions()`: partycje na dwa miesiące do przodu i usunięcie partycji starszych niż 90 dni. Agregaty liczymy tylko przed usunięciem danych, bo monitoring dryfu jest poza prototypem (U-17); `feature_psi` zostaje puste.
+2. Usunięcie `ml.job_event` starszych niż 30 dni.
+
+Każdy krok jest idempotentny: po błędzie (`event=retention_failed`) następny przebieg nadrabia zaległości.
+
+Oba moduły są domyślnie wyłączone. Na EC2 włączają je `DETECTOR_EVENTS_INFERENCE_LOG_ENABLED=true` i `DETECTOR_MAINTENANCE_RETENTION_ENABLED=true` w `deploy/docker-compose.ec2.yml`; konsument wymaga też `DETECTOR_AWS_ENABLED=true` i uprawnienia `ConsumeInferenceLog` roli instancji.
+
 ## Baza danych (R02)
 
 PostgreSQL 16 ze schematami `core` (próbki, cechy, użytkownicy, audyt, ustawienia), `ml` (uruchomienia, snapshoty,

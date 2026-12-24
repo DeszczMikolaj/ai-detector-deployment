@@ -62,6 +62,24 @@ detector:
       cron: "0 0,30 20-23,0-1 * * *"
       zone: Europe/Warsaw
       min-uptime: 60m
+    # Retencja logu ocen (90 dni, całe partycje) i zdarzeń jobów (30 dni), UC-S2. Przebieg przy starcie i raz na dobę
+    # w godzinach pracy instancji (ADR-0024). Na EC2: DETECTOR_MAINTENANCE_RETENTION_ENABLED=true.
+    retention:
+      enabled: false
+      cron: "0 0 12 * * *"
+      zone: Europe/Warsaw
+      log-retention-days: 90
+      partition-months-ahead: 2
+      job-event-retention-days: 30
+  events:
+    # Konsument logu ocen z SQS do obs.inference_log (R07). Na EC2: DETECTOR_EVENTS_INFERENCE_LOG_ENABLED=true,
+    # wymaga detector.aws.enabled=true i uprawnienia ConsumeInferenceLog roli instancji (admin_api.tf).
+    inference-log:
+      enabled: false
+      queue-name: ai-text-detector-inference-log
+      max-messages: 10
+      poll-wait: 20s
+      error-backoff: 30s
 
 logging:
   structured:

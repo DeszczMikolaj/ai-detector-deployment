@@ -79,6 +79,9 @@ services:
       # Wieczorne zatrzymanie instancji (U-29, #47): identyfikator z IMDS zapisuje prepare.sh.
       DETECTOR_AWS_INSTANCE_ID: ${INSTANCE_ID:-}
       DETECTOR_MAINTENANCE_NIGHTLY_STOP_ENABLED: "true"
+      # Retencja logu ocen i zdarzeń jobów (UC-S2) oraz konsument logu ocen z SQS (R07, uprawnienie ConsumeInferenceLog).
+      DETECTOR_MAINTENANCE_RETENTION_ENABLED: "true"
+      DETECTOR_EVENTS_INFERENCE_LOG_ENABLED: "true"
       # Brama Cloudflare (ADR-0027, #46): bez nagłówka X-Gateway-Verify → 403 (poza /actuator/health dla deployu).
       # Sekret z SSM zapisuje prepare.sh; dwie wartości po przecinku na czas rotacji.
       DETECTOR_SECURITY_GATEWAY_ENABLED: "true"
