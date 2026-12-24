@@ -15,6 +15,12 @@ locals {
   generator_image = var.generator_image_tag == null ? null : "${aws_ecr_repository.generator.repository_url}:${var.generator_image_tag}"
   step_images     = { for k in keys(local.worker_steps) : k => (k == "generate" && local.generator_image != null ? local.generator_image : local.worker_image) }
 
+  # Digest obrazu etapu dla step-result.v1 (image_digest): tagi w ECR są niezmienne, więc tag wskazuje jeden obraz,
+  # a definicja zadania zostaje przy tagu (deploy.yml odczytuje z niej bieżący tag). Worker czyta IMAGE_DIGEST.
+  worker_digest    = one(data.aws_ecr_image.worker[*].image_digest)
+  generator_digest = one(data.aws_ecr_image.generator[*].image_digest)
+  step_digests     = { for k in keys(local.worker_steps) : k => (k == "generate" && local.generator_digest != null ? local.generator_digest : local.worker_digest) }
+
   # Ponowienia tylko po przerwaniu instancji Spot (statusReason "Host EC2 (instance i-…) terminated."); błąd
   # w kodzie etapu kończy job od razu (tab. 26). attempts = łączna liczba prób.
   worker_steps = {
@@ -53,13 +59,15 @@ locals {
       read       = ["datasets/*", "runs/*/steps/train/*"]
       write      = ["runs/*/steps/train/*", "models/*"]
     }
+    # Raport ewaluacji: runs/{run_id}/evaluate/report.json (evaluation-report.v1, etap IV tab. 22) — poza prefiksem
+    # steps/, bo jest wynikiem uruchomienia, a nie plikiem roboczym etapu.
     evaluate = {
       vcpus      = 2
       memory_mib = 4096
       timeout_s  = var.batch_evaluate_timeout_s
       attempts   = 2
       read       = ["models/*", "datasets/*", "runs/*/steps/evaluate/*"]
-      write      = ["runs/*/steps/evaluate/*"]
+      write      = ["runs/*/steps/evaluate/*", "runs/*/evaluate/*"]
     }
   }
 }
@@ -128,6 +136,21 @@ resource "aws_ecr_repository" "generator" {
 resource "aws_ecr_lifecycle_policy" "generator" {
   repository = aws_ecr_repository.generator.name
   policy     = aws_ecr_lifecycle_policy.worker.policy
+}
+
+# Obrazy wskazane tagami z CI (worker_image_tag, generator_image_tag); z nich digest dla IMAGE_DIGEST.
+data "aws_ecr_image" "worker" {
+  count = local.worker_enabled ? 1 : 0
+
+  repository_name = aws_ecr_repository.worker.name
+  image_tag       = var.worker_image_tag
+}
+
+data "aws_ecr_image" "generator" {
+  count = var.generator_image_tag == null ? 0 : 1
+
+  repository_name = aws_ecr_repository.generator.name
+  image_tag       = var.generator_image_tag
 }
 
 resource "aws_ecr_lifecycle_policy" "worker" {
@@ -289,6 +312,7 @@ resource "aws_batch_job_definition" "worker" {
       { name = "AWS_REGION", value = var.region },
       { name = "ARTIFACTS_BUCKET", value = aws_s3_bucket.artifacts.bucket },
       { name = "JOB_EVENTS_QUEUE_URL", value = aws_sqs_queue.job_events.url },
+      { name = "IMAGE_DIGEST", value = local.step_digests[each.key] },
     ]
     logConfiguration = {
       logDriver = "awslogs"

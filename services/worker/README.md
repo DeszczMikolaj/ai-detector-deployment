@@ -19,6 +19,10 @@ Definicja zadania uruchamia `python -m detector_worker --step <etap> --mode Ref:
 
 Logi: jedna linia JSON na zdarzenie, w CloudWatch w grupie `/ai-text-detector/batch`. Bez treści tekstów.
 
+Środowisko joba: `ARTIFACTS_BUCKET`, `JOB_EVENTS_QUEUE_URL` i `IMAGE_DIGEST` (digest obrazu z ECR) z definicji zadania
+oraz `GIT_COMMIT` wbudowany w obraz argumentem buildu. Dwie ostatnie wartości worker zapisuje w `step-result.v1`
+(`image_digest`, `git_commit`). Obraz zbudowany lokalnie bez `--build-arg GIT_COMMIT=…` ma pustą zmienną.
+
 **IMDS (świadomy skrót).** Batch uruchamia kontenery na EC2 w sieci hosta, więc limit przeskoków 1 w launch template
 nie odcina kontenera od metadanych instancji (sprawdzone na dev 05.12). Kontener mógłby pobrać klucze roli instancji
 (`AmazonEC2ContainerServiceforEC2Role`: ECR, rejestracja w ECS, logi — bez S3 i bazy); boto3 i tak używa roli etapu,

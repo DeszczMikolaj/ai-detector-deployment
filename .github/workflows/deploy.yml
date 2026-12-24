@@ -217,6 +217,7 @@ jobs:
           provenance: false
           push: true
           tags: ${{ steps.ecr-worker.outputs.registry }}/${{ env.WORKER_ECR_REPOSITORY }}:${{ steps.worker.outputs.tag }}
+          build-args: GIT_COMMIT=${{ github.sha }} # git_commit w step-result.v1
           cache-from: type=gha,scope=worker
           cache-to: type=gha,mode=max,scope=worker
 
@@ -273,6 +274,7 @@ jobs:
           provenance: false
           push: true
           tags: ${{ steps.ecr-generator.outputs.registry }}/${{ env.GENERATOR_ECR_REPOSITORY }}:${{ steps.generator.outputs.tag }}
+          build-args: GIT_COMMIT=${{ github.sha }} # git_commit w step-result.v1
           cache-from: type=gha,scope=generator
           cache-to: type=gha,mode=max,scope=generator
 
