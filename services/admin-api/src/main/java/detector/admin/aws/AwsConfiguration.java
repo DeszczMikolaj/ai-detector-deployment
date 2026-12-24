@@ -1,5 +1,6 @@
 package detector.admin.aws;
 
+import java.time.Duration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -12,6 +13,7 @@ import software.amazon.awssdk.services.ec2.Ec2Client;
 import software.amazon.awssdk.services.ecr.EcrClient;
 import software.amazon.awssdk.services.lambda.LambdaClient;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.sqs.SqsClient;
 
 /**
  * Wybór adapterów portów AWS. {@code detector.aws.enabled=true}: klienci SDK z domyślnym łańcuchem poświadczeń
@@ -49,6 +51,16 @@ public class AwsConfiguration {
             return LambdaClient.builder()
                     .region(Region.of(properties.region()))
                     .httpClientBuilder(UrlConnectionHttpClient.builder().socketTimeout(properties.invokeTimeout()))
+                    .overrideConfiguration(overrides(properties))
+                    .build();
+        }
+
+        /** Odczyt gniazda dłuższy niż long polling (do 20 s), żeby oczekiwanie na wiadomość nie kończyło się błędem. */
+        @Bean
+        SqsClient sqsClient(AwsProperties properties) {
+            return SqsClient.builder()
+                    .region(Region.of(properties.region()))
+                    .httpClientBuilder(UrlConnectionHttpClient.builder().socketTimeout(Duration.ofSeconds(25)))
                     .overrideConfiguration(overrides(properties))
                     .build();
         }

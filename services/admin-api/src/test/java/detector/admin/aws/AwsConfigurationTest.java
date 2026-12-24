@@ -13,6 +13,7 @@ import detector.admin.application.port.JobQueue;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+import software.amazon.awssdk.services.sqs.SqsClient;
 
 class AwsConfigurationTest {
 
@@ -31,6 +32,7 @@ class AwsConfigurationTest {
             assertThat(context).getBean(ChampionAliasPort.class).isInstanceOf(LambdaChampionAliasAdapter.class);
             assertThat(context).getBean(InferenceReleasePort.class).isInstanceOf(LambdaReleaseClient.class);
             assertThat(context).getBean(InstanceControlPort.class).isInstanceOf(Ec2InstanceControlAdapter.class);
+            assertThat(context).hasSingleBean(SqsClient.class);
             assertThat(context).doesNotHaveBean(AwsDisabledAdapter.class);
         });
     }
