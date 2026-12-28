@@ -25,6 +25,8 @@ def check_job_params(doc: dict[str, Any]) -> list[str]:
     errors: list[str] = []
     step = doc["step"]
     expected = f"/runs/{doc['run_id']}/steps/{step.lower()}/"
+    if doc["step_attempt"] > 1:  # ponowienie porcji: osobny prefiks, wyniki wcześniejszej próby zostają (P3)
+        expected += f"attempt-{doc['step_attempt']}/"
     if not doc["output_prefix"].endswith(expected):
         errors.append(f"output_prefix musi kończyć się na {expected}")
     chunks = doc.get("chunks", [])

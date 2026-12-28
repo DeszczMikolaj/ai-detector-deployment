@@ -225,6 +225,17 @@ def test_invariant_output_prefix() -> None:
     assert any("output_prefix" in e for e in inv.check_job_params(doc))
 
 
+def test_invariant_output_prefix_of_chunk_retry() -> None:
+    retry = _fixture("job-params", "generate-retry.json")
+    assert not inv.check_job_params(retry)
+    same_prefix = copy.deepcopy(retry)
+    same_prefix["output_prefix"] = same_prefix["output_prefix"].replace("attempt-2/", "")
+    assert any("output_prefix" in e for e in inv.check_job_params(same_prefix))
+    first = _fixture("job-params", "generate.json")
+    first["output_prefix"] += "attempt-1/"
+    assert any("output_prefix" in e for e in inv.check_job_params(first))
+
+
 def test_invariant_sample_record_hash() -> None:
     doc = _fixture("sample-record", "human.json")
     doc["text"] += " "
