@@ -1,6 +1,7 @@
 package detector.admin.web.ui;
 
 import java.util.Locale;
+import java.util.Optional;
 import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Component;
 
@@ -21,5 +22,10 @@ public class Texts {
 
     public String get(String key, Object... args) {
         return messages.getMessage(key, args, POLISH);
+    }
+
+    /** Tekst dla klucza, który może nie istnieć (np. kod alertu spoza katalogu) — bez wyjątku. */
+    public Optional<String> find(String key, Object... args) {
+        return Optional.ofNullable(messages.getMessage(key, args, null, POLISH));
     }
 }

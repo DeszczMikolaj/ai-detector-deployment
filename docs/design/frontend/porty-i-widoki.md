@@ -77,7 +77,7 @@ record AuditFilter(String actor, String action, LocalDate from, LocalDate to) {}
 
 ```java
 // labelPl: etykieta cechy ze słownika FE-08 wybieranego wg feature_schema_version
-record ChampionCard(String version, OffsetDateTime promotedAt, double rocAuc, double fprAtAiMin, double aiMin,
+record ChampionCard(String version, OffsetDateTime promotedAt, double rocAuc, double fprAtAiMin, Double aiMin,
                     String testSet, String featureSchemaVersion, String spacyModel) {}
 record SamplesProgress(int validatedUnused, int requiredN, int pendingReview) {}
 record ActiveRunSummary(long runId, RunStatus status, String stepLabel, Integer done, Integer total,
@@ -154,6 +154,10 @@ record Failure(long id, String code) {}                                  // np. 
 
 Uwagi do implementacji:
 
+- `AlertItem.href` i `ValidationException.Violation.href` to bezwzględne ścieżki panelu z prefiksem `/admin` (np. `/admin/runs/3/jobs`, `/admin/samples/4`) albo `null`. Widok przeglądu (P05) robi link tylko ze ścieżki `/admin…` bez `//`, schematu i odwrotnego ukośnika; każdy inny adres zostaje tekstem (obrona przed `javascript:` i linkiem na inny host).
+- **Wersja modelu** (`ModelRow.version`, `ChampionCard.version`, `EvaluationReport.*Version`, argumenty `ModelPort`) ma format rejestru `^v[1-9][0-9]*(\.[1-9][0-9]*)?$` (CHECK w `ml.model_registry`, schemat R02), np. `v2`, `v1.1`. Widok pokazuje ją bez zmian (nie dokleja `v`), a `confirmVersion` porównuje dokładnie ten napis (decyzja z 16.12).
+- `ChampionCard.aiMin` może być `null` (decyzja z 16.12) — widok pokazuje kreskę „—”. Pozostałe metryki karty są wymagane.
+- **Kody alertów przeglądu** (`AlertItem.code`): `NO_CHAMPION`, `CHAMPION_REPORT_MISSING`, `PENDING_SAMPLES`, `AWAITING_DECISION`, `FAILED_CHUNKS`, `RUNNABLE_TOO_LONG`, `ALIAS_MISMATCH` (atrapy P03 i adapter R03 #89). Tytuł alertu pochodzi z katalogu komunikatów (`alert.code.<KOD>`), `message` z portu jest opisem pod tytułem. Kod spoza listy nie psuje widoku: neutralny tytuł „Alert bez opisu w panelu”, surowy kod w `<code>` i opis z portu.
 - `DriftWeek` i `FeatureCount` zostają w typach (karta przeglądu), ale monitoring driftu jest poza prototypem (U-17): atrapa i realizacja zwracają `Optional.empty()`.
 - `histogram10` to `List<Long>` (liczności, jak `integer[10]` w `ml.drift_week`), dokładnie 10 przedziałów — decyzja P03; `double[]` nie miało semantyki wartości.
 - Rekordy z kolekcjami kopiują je w konstruktorze kompaktowym (`List.copyOf`, `Map.copyOf`), żeby były niezmienne. Pola `Optional` nigdy nie są `null`.
@@ -198,4 +202,6 @@ Metody z `sinceVersion` zwracają `Optional.empty()`, gdy wersja stanu się nie 
 | `Rejection.reasonCode` | `String` | `RejectionReason reason` | jw. |
 | `DriftWeek.histogram10` | `double[]` | `List<Long>` | liczności `integer[10]` w bazie, semantyka wartości rekordu |
 | `NotFoundException` | brak | 404 | `detail(id)` dla nieistniejącego obiektu |
+| `ChampionCard.aiMin` | `double` | `Double` (może być `null`) | decyzja z 16.12: raport championa bez progu kategorii nie blokuje karty; widok pokazuje „—” |
+| format wersji modelu | atrapy `"1"`, `"2"`, widok doklejał `v` | `v1`, `v2` (format rejestru) | CHECK `ml.model_registry.model_version` (R02), decyzja z 16.12 |
 | `PromotionStep` → `PromotionStatus` + `PromotionKind` | `PromotionStep` (`CREATING_VERSION`, `SMOKE_TEST`, `SWITCHING_ALIAS`, `DONE`, `FAILED`) | `PromotionStatus` (`RUNNING`, `DONE`, `FAILED`), `PromotionKind`; `PromotionStatusView` z `kind`, `startedAt`, `finishedAt` | review M. Deszcza w PR #61 (05.12): release-client nie raportuje kroków pośrednich, kolumna `step` usunięta ze schematu R02; decyzja D1 z 14.12. Prośba o kolumnę `step` wycofana. Kroki ADR-0023 pkt 4 zostają opisem procedury, nie stanem w panelu |

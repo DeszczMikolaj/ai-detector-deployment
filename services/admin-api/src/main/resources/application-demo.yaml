@@ -1,0 +1,19 @@
+# Profil demonstracyjny bez bazy (D5, P05): wyłącznie razem z profilem fake (atrapy portów admin-ui w pamięci).
+#   ./mvnw spring-boot:run -Dspring-boot.run.profiles=fake,demo   → http://localhost:8080/admin
+# Bez Dockera i PostgreSQL: autokonfiguracje bazy są wyłączone, a beany z detector.admin.persistence (R02) usuwa
+# DemoConfiguration. Nie do wdrożeń — tylko przegląd UI i przygotowanie demo (Z06).
+spring:
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
+      - org.springframework.boot.jdbc.autoconfigure.DataSourceInitializationAutoConfiguration
+      - org.springframework.boot.jdbc.autoconfigure.DataSourceTransactionManagerAutoConfiguration
+      - org.springframework.boot.jdbc.autoconfigure.JdbcTemplateAutoConfiguration
+      - org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration
+      - org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration
+      - org.springframework.boot.data.jpa.autoconfigure.DataJpaRepositoriesAutoConfiguration
+logging:
+  structured:
+    format:
+      # Czytelne logi w konsoli podczas pokazu (jak profil local).
+      console: ""

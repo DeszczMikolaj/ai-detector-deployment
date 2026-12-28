@@ -206,7 +206,7 @@ class ViewRecordsTest {
 
     @Test
     void requiredFieldsAreChecked() {
-        assertThatNullPointerException().isThrownBy(() -> new ChampionCard(null, T0, 0, 0, 0, null, null, null));
+        assertThatNullPointerException().isThrownBy(() -> new ChampionCard(null, T0, 0, 0, null, null, null, null));
         assertThatNullPointerException().isThrownBy(() -> new ActiveRunSummary(1, null, null, null, null, null, null));
         assertThatNullPointerException().isThrownBy(() -> new AlertItem(null, "c", null, null, null));
         assertThatNullPointerException().isThrownBy(() -> new CheckResult(CheckCode.ENCODING, null, CheckSource.AUTO,
