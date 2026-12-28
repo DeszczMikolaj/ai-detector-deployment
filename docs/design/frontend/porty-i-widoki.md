@@ -147,7 +147,7 @@ record AuditEntry(OffsetDateTime at, String actor, String action, String target,
 record ModelDetail(ModelRow model, Optional<EvaluationReport> evaluation, boolean promotable, boolean rollbackTarget) {}
         // promotable tylko dla CHALLENGER z raportem promotable = true; rollbackTarget tylko dla ARCHIVED
 record ImportReport(String filename, int records, List<Long> createdIds, List<ImportIssue> issues) {}
-record ImportIssue(int record, String code, Long existingSampleId) {}   // records = przyjęte + odrzucone
+record ImportIssue(int record, String field, String code, Long existingSampleId) {}   // records = przyjęte + odrzucone; field = null, gdy rekord nie jest obiektem JSON
 record BulkResult(List<Long> succeeded, List<Failure> failed) {}
 record Failure(long id, String code) {}                                  // np. NOT_PENDING, NOT_FOUND
 ```
