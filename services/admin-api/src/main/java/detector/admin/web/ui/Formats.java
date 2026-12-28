@@ -29,7 +29,45 @@ public final class Formats {
     }
 
     public static String decimal(Double value, int digits) {
-        return value == null ? MISSING : String.format(POLISH, "%." + digits + "f", value);
+        return value == null || value.isNaN() ? MISSING : String.format(POLISH, "%." + digits + "f", value);
+    }
+
+    /** Różnica ze znakiem: plus albo minus typograficzny (U+2212), np. {@code +0,012}; zero bez znaku. */
+    public static String signed(Double value, int digits) {
+        if (value == null || value.isNaN()) {
+            return MISSING;
+        }
+        String plain = String.format(POLISH, "%." + digits + "f", Math.abs(value));
+        if (plain.chars().allMatch(c -> c == '0' || c == ',')) {
+            return plain;
+        }
+        return (value < 0 ? "\u2212" : "+") + plain;
+    }
+
+    /** Udział 0–1 jako procent z niełamliwą spacją przed znakiem procentu. */
+    public static String percent(double share, int digits) {
+        return String.format(POLISH, "%." + digits + "f", share * 100) + "\u00a0%";
+    }
+
+    /** Rozmiar w jednostkach dziesiętnych (B, kB, MB, GB), trzy cyfry znaczące. */
+    public static String bytes(long size) {
+        String[] units = {"B", "kB", "MB", "GB", "TB"};
+        double value = size;
+        int unit = 0;
+        while (value >= 1000 && unit < units.length - 1) {
+            value /= 1000;
+            unit++;
+        }
+        int digits = unit == 0 || value >= 100 ? 0 : value >= 10 ? 1 : 2;
+        return String.format(POLISH, "%." + digits + "f", value) + "\u00a0" + units[unit];
+    }
+
+    /** Początek sumy kontrolnej do tabel (pełna wartość w {@code title} i do skopiowania). */
+    public static String hashPrefix(String hash) {
+        if (hash == null) {
+            return MISSING;
+        }
+        return hash.length() <= 12 ? hash : hash.substring(0, 12) + "…";
     }
 
     public static String integer(Number value) {
