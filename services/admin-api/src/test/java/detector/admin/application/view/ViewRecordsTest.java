@@ -182,7 +182,7 @@ class ViewRecordsTest {
     @Test
     void importReportAccountsForEveryRecord() {
         var report = new ImportReport("probki.jsonl", 3, List.of(10L, 11L),
-                List.of(new ImportReport.ImportIssue(2, "EXACT_DUPLICATE", 4L)));
+                List.of(new ImportReport.ImportIssue(2, "text", "EXACT_DUPLICATE", 4L)));
 
         assertThat(report.issues()).singleElement().extracting(ImportReport.ImportIssue::existingSampleId)
                 .isEqualTo(4L);
@@ -206,7 +206,7 @@ class ViewRecordsTest {
 
     @Test
     void requiredFieldsAreChecked() {
-        assertThatNullPointerException().isThrownBy(() -> new ChampionCard(null, T0, 0, 0, 0, null, null, null));
+        assertThatNullPointerException().isThrownBy(() -> new ChampionCard(null, T0, 0, 0, null, null, null, null));
         assertThatNullPointerException().isThrownBy(() -> new ActiveRunSummary(1, null, null, null, null, null, null));
         assertThatNullPointerException().isThrownBy(() -> new AlertItem(null, "c", null, null, null));
         assertThatNullPointerException().isThrownBy(() -> new CheckResult(CheckCode.ENCODING, null, CheckSource.AUTO,

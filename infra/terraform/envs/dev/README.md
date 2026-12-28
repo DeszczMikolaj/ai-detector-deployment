@@ -5,7 +5,7 @@ Infrastruktura projektu w regionie `eu-north-1`. Stan w buckecie z `../../bootst
 Obecnie:
 - **inference** (ADR-0004, ADR-0012) — ECR + Lambda (spaCy + XGBoost, model championa z S3 `models/<inference_model_version>/`) + API Gateway (HTTP API) z aliasem `champion`; kontrakt API: `services/inference/README.md`; sekret `X-Origin-Verify` w SSM `/ai-text-detector/inference/origin-verify` (SecureString, wartość *write-only* generowana przez Terraform, odczyt tylko dla roli Lambdy i administratorów),
 - **bucket artefaktów ML** (`artifacts.tf`, ADR-0012, ADR-0014) — modele, zbiory danych, wagi LLM, backupy.
-- **log ocen** (`inference_log.tf`, #48) — SQS `ai-text-detector-inference-log` (retencja 14 dni, long polling, SSE) z DLQ `ai-text-detector-inference-log-dlq` (po 5 nieudanych odbiorach, alarm `ai-text-detector-inference-log-dlq-not-empty`). Producent: Lambda inference (tylko `sqs:SendMessage`, zmienna `INFERENCE_LOG_QUEUE_URL`), format `contracts/pipeline/inference-log.v1.schema.json`; konsument: admin-api (R07), jego uprawnienia do odbioru — w R07.
+- **log ocen** (`inference_log.tf`, #48) — SQS `ai-text-detector-inference-log` (retencja 14 dni, long polling, SSE) z DLQ `ai-text-detector-inference-log-dlq` (po 5 nieudanych odbiorach, alarm `ai-text-detector-inference-log-dlq-not-empty`). Producent: Lambda inference (tylko `sqs:SendMessage`, zmienna `INFERENCE_LOG_QUEUE_URL`), format `contracts/pipeline/inference-log.v1.schema.json`; konsument: admin-api (R07, zapis do `obs.inference_log`), uprawnienia do odbioru w polityce roli panelu (`admin_api.tf`, `ConsumeInferenceLog`).
 
 ## Zmienne przy każdym `plan` (ważne)
 Terraform nie pamięta wartości `-var` z poprzednich uruchomień. Dopóki tag obrazu nie przychodzi z CI, **każdy** `plan` musi podawać aktualne wartości:
@@ -136,7 +136,7 @@ Niezmienność (ADR-0023, U-22): polityka bucketa zabrania usuwania obiektów w 
 - Instancje startują z launch template `ai-text-detector-batch-workers`: **IMDSv2** (tylko z tokenem), limit przeskoków 1 i szyfrowany dysk gp3 `batch_root_volume_gb` (50 GB: obrazy, wagi LLM, pliki robocze). **Świadomy skrót:** Batch uruchamia kontenery w sieci hosta, więc limit przeskoków nie odcina ich od IMDS (rola instancji ma tylko uprawnienia agenta ECS, bez S3 i bazy) — szczegóły w `services/worker/README.md`.
 
 ### Etapy pipeline'u (`batch_jobs.tf`, #39)
-Definicja zadania `ai-text-detector-<etap>` i rola `ai-text-detector-worker-<etap>` na etap; obraz `ai-text-detector/worker` (`services/worker`). Workery nie mają poświadczeń bazy (zasada P1). Logi: `/ai-text-detector/batch` (30 dni).
+Definicja zadania `ai-text-detector-<etap>` i rola `ai-text-detector-worker-<etap>` na etap; obraz `ai-text-detector/worker` (`services/worker`). Workery nie mają poświadczeń bazy (zasada P1). Rola etapu pisze tylko do `runs/*/steps/<etap>/*`; wyjątki to `models/*` dla TRAIN i `runs/*/evaluate/*` dla EVALUATE, czyli miejsce raportu ewaluacji z kontraktu `evaluation-report.v1`. Definicja zadania przekazuje workerowi zmienną `IMAGE_DIGEST`, czyli digest obrazu wskazanego tagiem, odczytany przez Terraform z ECR (tagi są niezmienne), a obraz zawiera zmienną `GIT_COMMIT` z argumentu buildu w `deploy.yml`. Obie wartości trafiają do `step-result.v1`. Logi: `/ai-text-detector/batch` (30 dni).
 
 | Etap | vCPU / pamięć | Limit (próba) | Próby | Odczyt S3 | Zapis S3 |
 |---|---|---|---|---|---|

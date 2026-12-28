@@ -1,0 +1,40 @@
+{
+  "schema_version": "1.0",
+  "run_id": 42,
+  "step_attempt": 2,
+  "image_digest": "sha256:aa962c5f0870a5523b57b99c31cb977cc3fe93bf9287d186b0dcb6989c9c9906",
+  "git_commit": "16e6ed9bd24ddf1ab9071aac6de2a4b7dbfdbe90",
+  "step": "GENERATE",
+  "chunk_index": 0,
+  "aws_job_id": "b1f0c7e2-2222-4c8e-9a1e-000000000007",
+  "started_at": "2026-12-10T13:35:00Z",
+  "finished_at": "2026-12-10T13:41:27Z",
+  "counts": {
+    "total": 1,
+    "ok": 1,
+    "failed": 0
+  },
+  "items": [
+    {
+      "sample_id": 105,
+      "status": "ok",
+      "attempts": 2,
+      "generated": {
+        "uri": "s3://ai-text-detector-artifacts-example/generated/bielik-11b-v2.3-instruct-Q4_K_M/kontynuacja-akapitu-v2/105.json",
+        "sha256": "057026a0bc9fe4d7770f5df0583394d97248239bdb85bcb8d85cd1cd16e48aa4",
+        "text_sha256": "64977c38e4814c04f04a0ce210fc5d66e43665c9dc976fccd026a6735ba4f66c",
+        "char_count": 63,
+        "seed": 20261402,
+        "attempt": 2,
+        "cached": false
+      },
+      "rejected_attempts": [
+        {
+          "attempt": 1,
+          "seed": 20261401,
+          "reason": "QC_TRUNCATED"
+        }
+      ]
+    }
+  ]
+}

@@ -12,9 +12,9 @@ Reguła normalizacji tekstu, `text_sha256` i kubełka podziału jest osobnym kon
 |---|---|---|---|
 | job-params.v1 | admin-api (pipeline-io) → worker etapu | `runs/{run_id}/steps/{step}/params.json`; job dostaje tylko parametry Batch `params_uri` i `run_id` (patrz „Uruchomienie etapu w AWS Batch”) | [`job-params.v1.schema.json`](job-params.v1.schema.json) |
 | sample-record.v1 | admin-api (pipeline-io) → workery VALIDATE, GENERATE, EXTRACT | wiersz pliku JSON Lines z `inputs.samples`, np. `runs/{run_id}/input/human.jsonl` | [`sample-record.v1.schema.json`](sample-record.v1.schema.json) |
-| step-result.v1 | worker → admin-api (pipeline-io, ingest) | `runs/{run_id}/steps/{step}/result-{chunk_index}.json` | [`step-result.v1.schema.json`](step-result.v1.schema.json) |
+| step-result.v1 | worker → admin-api (pipeline-io, ingest) | `{output_prefix}result-{chunk_index}.json`, czyli `runs/{run_id}/steps/{step}/result-{chunk_index}.json` (ponowienie porcji: patrz niżej) | [`step-result.v1.schema.json`](step-result.v1.schema.json) |
 | job-event.v1 | worker → SQS `job-events` → admin-api (event-consumers) | wiadomość SQS | [`job-event.v1.schema.json`](job-event.v1.schema.json) |
-| dataset-manifest.v1 | admin-api (pipeline-io) → workery TRAIN i EVALUATE | `datasets/{train\|test}/{snapshot}/manifest.json` i `features.csv` obok | [`dataset-manifest.v1.schema.json`](dataset-manifest.v1.schema.json) |
+| dataset-manifest.v1 | admin-api (pipeline-io) → workery TRAIN i EVALUATE | `datasets/{train\|test}/{snapshot}/manifest.json` i `features.csv` obok; EVALUATE czyta też manifest treningowy challengera (`evaluate.train_manifest`, od `job-params` 1.2) | [`dataset-manifest.v1.schema.json`](dataset-manifest.v1.schema.json) |
 | evaluation-report.v1 | worker EVALUATE → admin-api (ingest, karta modelu) | `runs/{run_id}/evaluate/report.json` | [`evaluation-report.v1.schema.json`](evaluation-report.v1.schema.json) |
 | inference-log.v1 | usługa oceny → SQS `inference-log` → admin-api (event-consumers) | wiadomość SQS, wiersz `obs.inference_log` | [`inference-log.v1.schema.json`](inference-log.v1.schema.json) |
 | model-metadata.v1 | worker TRAIN (R06), jednorazowo skrypt artefaktu v1.1 (R04) → usługa oceny (M04), admin-api, worker EVALUATE | `models/{model_version}/metadata.json`, przypięty przez `checksums.json` | [`model-metadata.v1.schema.json`](model-metadata.v1.schema.json) |
@@ -40,6 +40,7 @@ Reguła normalizacji tekstu, `text_sha256` i kubełka podziału jest osobnym kon
 - **Log ocen nie zawiera tekstu klienta** (ADR-0006), tylko `text_sha256`. Schemat zostaje otwarty jak pozostałe (zasada 2), a przed doklejeniem tekstu chronią dwa miejsca: testy producenta (M04) sprawdzają wysyłane wiadomości wersją zamkniętą schematu, tak jak fikstury, a konsument zapisuje w `obs.inference_log` tylko znane kolumny, więc dodatkowe pole nie trafi do bazy.
 - **Ponowienie wysyłki nie dubluje wiersza:** producent wysyła ponownie tę samą wiadomość, z tym samym `request_id` i `created_at`, a konsument pomija duplikat z SQS dzięki kluczowi głównemu `(created_at, request_id)` w `obs.inference_log`.
 - **Progi, kalibracja i reguła OOD w `metadata.json`** (ADR-0028). Kalibracja Platta: `p = 1 / (1 + exp(a · margines + b))`, gdzie margines to surowy wynik boostera; bez kalibracji `p = 1 / (1 + exp(−margines))`. Progi `human_max < ai_min` dotyczą skalibrowanego `p`, czyli `ai_probability` z odpowiedzi API. Flaga OOD zapala się od `ood_min_features` cech poza p1–p99 `feature_profile.json`. Wynik etapu TRAIN (od `step-result` 1.1) niesie te same wartości co `metadata.json`, a parametry reguł (`max_fnr`, `max_ood_flag_rate`, od `job-params` 1.1) przychodzą z ustawień; brak pola oznacza wartość startową 0,05. Schemat obejmuje artefakty od v1.1; `metadata.json` modelu v1 ma starszy kształt.
+- **Manifest treningowy w EVALUATE** (od `job-params` 1.2). Sekcja `dataset` raportu ewaluacji opisuje zbiór treningowy challengera, czyli liczności klas i udziały generatorów, a parametry EVALUATE wskazywały dotąd tylko zbiór testowy. Pole `evaluate.train_manifest` podaje manifest snapshotu, z którego powstał challenger, wraz z SHA-256. Worker sprawdza, że skrót jest równy `data.manifest_sha256` z `metadata.json` challengera, więc raport nie opisze innego zbioru niż ten, na którym model trenowano. Pole jest w schemacie opcjonalne, bo wersje 1.x są addytywne, ale admin-api od 1.2 zawsze je podaje, a worker EVALUATE go wymaga.
 - **Klucz grupy** w manifeście to `text_sha256` próbki ludzkiej grupy (ADR-0026); służy do podziału i do bootstrapu grupowego (ADR-0021).
 
 ## Uruchomienie etapu w AWS Batch
@@ -48,6 +49,7 @@ Reguła normalizacji tekstu, `text_sha256` i kubełka podziału jest osobnym kon
 - **Parametry joba.** admin-api podaje w `SubmitJob` parametry Batch `params_uri` i `run_id`, a definicja zadania wstawia je do polecenia kontenera przez `Ref::params_uri` i `Ref::run_id` (`infra/terraform/envs/dev/batch_jobs.tf`). Trzeci parametr, `mode`, ma domyślnie wartość `run`; `self-test` służy tylko do testu dymnego workera. Etap wynika z definicji zadania, bo każdy etap ma własną. Zmiennych środowiskowych joba (`containerOverrides`) nie nadpisujemy.
 - **`aws_job_id`** w `job-event` to identyfikator joba, który wysłał zdarzenie: w zadaniu tablicowym dziecka, z sufiksem `:{indeks}`, w zwykłym jobie bez sufiksu.
 - **Dwa rodzaje ponowień.** `attempt` w `job-event` to próba Batch (`AWS_BATCH_JOB_ATTEMPT`): ponowienie tej samej porcji po przerwaniu instancji Spot, bez nowego pliku params. `step_attempt` w `job-params` i `step-result` to ponowienie porcji zlecone przez admin-api (R05): nowy plik params i nowe zlecenie.
+- **Ponowienie porcji zlecone przez admin-api** (`step_attempt` ≥ 2, WF-P-08) to nowe zlecenie `SubmitJob` z własnym plikiem params i własnym prefiksem wyników: `runs/{run_id}/steps/{step}/attempt-{step_attempt}/params.json` i `output_prefix` = `runs/{run_id}/steps/{step}/attempt-{step_attempt}/`. Pierwsza próba (`step_attempt` = 1) zostaje bez podkatalogu. Worker nie zna tej reguły: zawsze zapisuje `{output_prefix}result-{chunk_index}.json`, więc wyniki wcześniejszej próby zostają nienaruszone (P3). Ponowienie obejmuje tylko próbki, które nie mają jeszcze wyniku. Porcje ponowienia są numerowane od 0 (to indeksy nowego zadania tablicowego), a próbki wskazuje `sample_ids`, więc `inputs.samples` może wskazywać ten sam plik wejściowy co pierwsza próba. Ponowienie dostaje inny `seed` niż wcześniejsza próba, wyznaczany deterministycznie z ziarna uruchomienia i `step_attempt`, żeby nie powtórzyć tych samych odrzuconych prób kontroli jakości. Przykład: fikstury `generate-retry.json` w `job-params` i `step-result`.
 - **Pamięć podręczna GENERATE** (`generate.cache_prefix`, prefiks `generated/{generator}/{szablon}/`) jest niezmienna: worker zapisuje każdy klucz raz, z nagłówkiem `If-None-Match: *`, i pomija klucze, które już istnieją. Tekst raz użyty w snapshocie nie zmieni się więc po cichu przy kolejnym uruchomieniu.
 
 ## Kody błędów
@@ -76,7 +78,7 @@ Zbiór kodów jest otwarty (wzorzec `^[A-Z][A-Z0-9_]*$`), więc nowy kod nie ła
 
 | Kontrakt | Reguły |
 |---|---|
-| job-params | `output_prefix` kończy się na `/runs/{run_id}/steps/{step}/`; porcje numerowane od 0 i rozłączne; `model_prefix` = `…/models/{model_version}/`; champion ≠ challenger |
+| job-params | `output_prefix` kończy się na `/runs/{run_id}/steps/{step}/`, a przy `step_attempt` ≥ 2 na `/runs/{run_id}/steps/{step}/attempt-{step_attempt}/`; porcje numerowane od 0 i rozłączne; `model_prefix` = `…/models/{model_version}/`; champion ≠ challenger; `evaluate.train_manifest` wskazuje `datasets/train/{snapshot}/manifest.json`, a nie manifest zbioru testowego |
 | step-result | `counts` zgodne z `items`; wektor cech ma tyle wartości, ile `FEATURE_NAMES`, i tylko liczby skończone; `failure` wyklucza wynik etapu; `model_sha256` = SHA-256 `model.ubj`; w TRAIN `human_max < ai_min` |
 | dataset-manifest | `feature_names` = `FEATURE_NAMES` pakietu cech; `split_bucket` wynika z `group_key` (ADR-0026); w snapshocie treningowym brak rezerwy testowej, a `split` wynika z kubełka; grupa w jednej części; liczniki zgodne z członkami |
 | evaluation-report | `promotable` = zaliczone wszystkie bramki blokujące; G6 zawsze blokująca; `delta` = challenger − champion; bez championa brak G1 i G3 i pól porównania; macierze pomyłek dokładnie dla ocenianych modeli |
@@ -96,7 +98,3 @@ pytest -q -c contracts/pytest.ini contracts/tests
 ```
 
 Ta sama walidacja po stronie Javy: `services/admin-api/src/test/java/detector/admin/contracts/PipelineContractFixturesTest.java` (`./mvnw verify`, walidator `com.networknt:json-schema-validator`). W CI: job `contracts` i job `admin-api` w `.github/workflows/ci.yml`.
-
-## Otwarte
-
-- **Ponowienie porcji** (`step_attempt ≥ 2`): nazwy plików params i wyników ponowionej porcji ustala R05, tak żeby wyniki pierwszej próby nie zostały nadpisane (P3).
