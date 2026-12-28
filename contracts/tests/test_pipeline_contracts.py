@@ -236,6 +236,38 @@ def test_invariant_output_prefix_of_chunk_retry() -> None:
     assert any("output_prefix" in e for e in inv.check_job_params(first))
 
 
+@pytest.mark.parametrize(
+    ("uri", "expected"),
+    [
+        pytest.param("s3://ai-text-detector-artifacts-example/datasets/test/test-2026-11/manifest.json",
+                     "datasets/train/", id="test-set-manifest"),
+        pytest.param("s3://ai-text-detector-artifacts-example/datasets/train/train-run-42/features.csv",
+                     "datasets/train/", id="not-a-manifest"),
+    ],
+)
+def test_invariant_evaluate_train_manifest(uri: str, expected: str) -> None:
+    doc = _fixture("job-params", "evaluate.json")
+    doc["evaluate"]["train_manifest"]["uri"] = uri
+    assert any(expected in e for e in inv.check_job_params(doc))
+
+
+def test_evaluate_without_train_manifest_is_valid_1_0() -> None:
+    """Pole jest addytywne (1.2): parametry EVALUATE w wersji 1.0 bez niego nadal przechodzą schemat."""
+    doc = _fixture("job-params", "evaluate.json")
+    doc["schema_version"] = "1.0"
+    del doc["evaluate"]["train_manifest"]
+    assert not list(Draft202012Validator(SCHEMAS["job-params"]).iter_errors(doc))
+    assert not inv.check_job_params(doc)
+
+
+def test_train_manifest_is_the_challengers_snapshot() -> None:
+    """Ten sam snapshot w parametrach TRAIN, w metadata.json challengera, w parametrach EVALUATE i w raporcie."""
+    sha = _fixture("job-params", "train.json")["inputs"]["manifest"]["sha256"]
+    assert _fixture("job-params", "evaluate.json")["evaluate"]["train_manifest"]["sha256"] == sha
+    assert _fixture("model-metadata", "pipeline-train.json")["data"]["manifest_sha256"] == sha
+    assert _fixture("evaluation-report", "comparison.json")["dataset"]["train_manifest_sha256"] == sha
+
+
 def test_invariant_sample_record_hash() -> None:
     doc = _fixture("sample-record", "human.json")
     doc["text"] += " "
