@@ -134,7 +134,7 @@ Niezmienność (ADR-0023, U-22): polityka bucketa zabrania usuwania obiektów w 
 - Instancje startują z launch template `ai-text-detector-batch-workers`: **IMDSv2** (tylko z tokenem), limit przeskoków 1 i szyfrowany dysk gp3 `batch_root_volume_gb` (50 GB: obrazy, wagi LLM, pliki robocze). **Świadomy skrót:** Batch uruchamia kontenery w sieci hosta, więc limit przeskoków nie odcina ich od IMDS (rola instancji ma tylko uprawnienia agenta ECS, bez S3 i bazy) — szczegóły w `services/worker/README.md`.
 
 ### Etapy pipeline'u (`batch_jobs.tf`, #39)
-Definicja zadania `ai-text-detector-<etap>` i rola `ai-text-detector-worker-<etap>` na etap; obraz `ai-text-detector/worker` (`services/worker`). Workery nie mają poświadczeń bazy (zasada P1). Logi: `/ai-text-detector/batch` (30 dni).
+Definicja zadania `ai-text-detector-<etap>` i rola `ai-text-detector-worker-<etap>` na etap; obraz `ai-text-detector/worker` (`services/worker`). Workery nie mają poświadczeń bazy (zasada P1). Rola etapu pisze tylko do `runs/*/steps/<etap>/*`; wyjątki to `models/*` dla TRAIN i `runs/*/evaluate/*` dla EVALUATE, czyli miejsce raportu ewaluacji z kontraktu `evaluation-report.v1`. Definicja zadania przekazuje workerowi zmienną `IMAGE_DIGEST`, czyli digest obrazu wskazanego tagiem, odczytany przez Terraform z ECR (tagi są niezmienne), a obraz zawiera zmienną `GIT_COMMIT` z argumentu buildu w `deploy.yml`. Obie wartości trafiają do `step-result.v1`. Logi: `/ai-text-detector/batch` (30 dni).
 
 | Etap | vCPU / pamięć | Limit (próba) | Próby | Odczyt S3 | Zapis S3 |
 |---|---|---|---|---|---|
