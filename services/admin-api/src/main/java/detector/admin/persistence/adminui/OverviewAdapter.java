@@ -134,15 +134,8 @@ public class OverviewAdapter implements OverviewPort {
     // ---------- próbki ----------
 
     private SamplesProgress samples(List<AlertItem> alerts) {
-        // Nowa próbka (próg N): zweryfikowana ludzka, spoza snapshotu treningowego zakończonego treningu i spoza
-        // rezerwy testowej — zapytanie z etapu IV (podrozdz. 7.8, pod tab. 30).
-        Integer validatedUnused = jdbc.queryForObject("""
-                SELECT count(*) FROM core.sample s
-                WHERE s.label = 'human' AND s.status = 'validated'
-                  AND NOT EXISTS (SELECT 1 FROM ml.dataset_snapshot_member m
-                                  JOIN ml.model_registry r ON r.train_snapshot_id = m.snapshot_id
-                                  WHERE m.sample_id = s.id)
-                  AND s.split_bucket NOT BETWEEN 10 AND 14""", Map.of(), Integer.class);
+        Integer validatedUnused = jdbc.queryForObject("SELECT count(*) FROM core.sample s WHERE " + NewSamples.CONDITION,
+                Map.of(), Integer.class);
         Map<String, Object> pending = jdbc.queryForMap(
                 "SELECT count(*) AS n, min(created_at) AS since FROM core.sample WHERE status = 'pending'", Map.of());
         int pendingReview = ((Number) pending.get("n")).intValue();

@@ -15,6 +15,7 @@ public class Settings {
     static final String TOKEN_MAX = "validate.token_max";
     static final String MIN_NEW_SAMPLES = "retrain.min_new_samples";
     static final String RUNNABLE_MAX_MINUTES = "batch.runnable_max_minutes";
+    static final String GENERATE_CHUNK_SIZE = "generate.chunk_size";
 
     private final JdbcTemplate jdbc;
 
