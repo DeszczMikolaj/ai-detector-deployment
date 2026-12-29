@@ -46,6 +46,8 @@ describe("proxy to admin-api", () => {
     const sent = up.requests[0];
     if (!sent) throw new Error("no upstream request");
     expect(new URL(sent.url).pathname + new URL(sent.url).search).toBe("/jobs?page=2");
+    // VPC service has only http_port: the upstream scheme is always http (TLS ends at the tunnel).
+    expect(new URL(sent.url).protocol).toBe("http:");
     expect(sent.headers.get("X-Gateway-Verify")).toBe(SECRET);
     expect(sent.headers.get("X-Forwarded-For")).toBe("203.0.113.9");
     expect(sent.headers.get("X-Forwarded-Host")).toBe("admin.plai-detektor.workers.dev");

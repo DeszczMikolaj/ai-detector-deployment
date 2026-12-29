@@ -10,8 +10,7 @@
 //   E2E-HANG             never answer (the Worker gives up after 28 s: 504)
 //   PRZYPADEK-<1..5>     the cases of the interpretation test (P14). Neutral words on purpose:
 //                        the participant sees the text and must not read the answer in it
-// Default: ok-whole-ai. The service echoes X-Request-Id in request_id, as the real one
-// is expected to (question to M. Deszcz in P11).
+// Default: ok-whole-ai. Like the real service, it echoes X-Request-Id in request_id.
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";

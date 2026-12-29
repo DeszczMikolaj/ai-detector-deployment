@@ -43,12 +43,33 @@ describe("placeholder guard (decisions S3 and S9)", () => {
     expect(occurrences(await page("/"))).toBe((found.pages["/"] ?? 0) + (found.pages["every page"] ?? 0));
   });
 
-  it("S9: the data protection officer and the transfer basis are marked until the team has a source", async () => {
+  it("S9: the data protection officer is marked until the team has a source", async () => {
     const privacy = await page("/privacy");
     expect(privacy).toContain(`Inspektor ochrony danych: ${PLACEHOLDER}`);
-    expect(privacy).toContain(`Podstawa przekazania danych poza EOG: ${PLACEHOLDER}`);
-    expect(privacy).not.toContain("nie wyznaczył inspektora");
-    expect(privacy).not.toContain("standardowych klauzul");
+    expect(privacy).not.toMatch(/nie wyznacz/i);
+  });
+});
+
+describe("/privacy states facts of the running system", () => {
+  it("names the contact of the data controller and the basis of the transfer to the USA", async () => {
+    const privacy = await page("/privacy");
+    expect(privacy).toMatch(/Kontakt z administratorem: \S+@\S+\.\w+/);
+    expect(privacy).toContain("ramach ochrony danych UE–USA (Data Privacy Framework)");
+    expect(privacy).toContain("standardowe klauzule umowne");
+  });
+
+  // V7 drops whole monthly partitions 90 days after the month ends (up to 121 days) and
+  // database backups live 30 days longer, so "90 days" would be false (review of #117).
+  it("gives the real retention of the technical data", async () => {
+    const privacy = await page("/privacy");
+    expect(privacy).toContain("ok. 4 miesięcy, a w kopiach zapasowych bazy do 30 dni dłużej");
+    expect(privacy).not.toContain("90 dni");
+  });
+
+  it("does not promise a sub-second evaluation for long texts", async () => {
+    for (const path of ["/privacy", "/methodology"]) {
+      expect(await page(path), path).toMatch(/poniżej sekundy, (?:a )?dłuższe teksty: kilka sekund/);
+    }
   });
 });
 

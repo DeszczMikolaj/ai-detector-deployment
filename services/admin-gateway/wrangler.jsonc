@@ -23,9 +23,9 @@
   "vpc_services": [
     {
       "binding": "ADMIN_API",
-      // PLACEHOLDER: the Workers VPC service id of the tunnel to admin-api is created
-      // in M06 (M. Deszcz). CI skips deployment until a real id replaces this value.
-      "service_id": "00000000-0000-0000-0000-000000000000"
+      // Workers VPC service `admin-api` (M06, #46): tunnel `tai-admin-ec2` → host `api`, only
+      // http_port 8080 (docs/runbooks/cloudflare.md step 9). An identifier, not a secret.
+      "service_id": "01a2872a-3cd5-77a2-b1d7-ad7b468212b9"
     }
   ],
   "ratelimits": [

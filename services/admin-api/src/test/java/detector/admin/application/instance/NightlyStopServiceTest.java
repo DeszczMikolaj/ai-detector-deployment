@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import detector.admin.application.instance.NightlyStopService.Outcome;
 import detector.admin.application.port.ExternalServiceException;
 import detector.admin.application.port.InstanceControlPort;
+import detector.admin.application.port.ReleaseLogPort;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -74,6 +75,7 @@ class NightlyStopServiceTest {
                 .withUserConfiguration(NightlyStopConfiguration.class)
                 .withBean(InstanceControlPort.class, () -> instance)
                 .withBean(NoPipelineActivity.class)
+                .withBean(ReleaseLogPort.class, () -> org.mockito.Mockito.mock(ReleaseLogPort.class))
                 .withPropertyValues("detector.maintenance.nightly-stop.cron=0 0,30 20-23,0-1 * * *",
                         "detector.maintenance.nightly-stop.zone=Europe/Warsaw",
                         "detector.maintenance.nightly-stop.min-uptime=60m");

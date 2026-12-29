@@ -53,7 +53,7 @@ Widok wyniku (`src/views/result/`) składa się z części z tab. 13 etapu IV:
 
 Kategorię zawsze bierzemy z `document.category`. Worker nie porównuje wyniku z progami; pilnuje tego test w `test/result.test.tsx`. Formatowanie liczb i zdania wyjaśnienia są w `src/evaluation/presenter.ts`, a słownik 38 cech w `src/lib/feature-dictionary.v2.ts`. Test sprawdza, że jego klucze są dokładnie takie jak lista w `contracts/features/feature-schema.v2.json`. Nowy schemat cech wymaga nowego pliku słownika.
 
-Budżet CPU: walidacja i render największej fikstury zajmują ≤ 5 ms (darmowy plan Workers ma limit 10 ms CPU na żądanie). Test w `result.test.tsx` mierzy średnią z 200 powtórzeń, bo zegar workerd ma rozdzielczość 1 ms. Formatery `Intl.NumberFormat` są tworzone raz na moduł; `Number#toLocaleString` przy każdej liczbie wydłużał render z 0,6 do 7 ms.
+Budżet CPU: walidacja i render największej fikstury zajmują ≤ 5 ms (darmowy plan Workers ma limit 10 ms CPU na żądanie). Test w `result.test.tsx` mierzy najszybszą z 5 serii po 40 powtórzeń: zegar workerd ma rozdzielczość 1 ms, a inne procesy mogą tylko wydłużyć pomiar. Formatery `Intl.NumberFormat` są tworzone raz na moduł; `Number#toLocaleString` przy każdej liczbie wydłużał render z 0,6 do 7 ms.
 
 ## Błędy i strony informacyjne (P13)
 
@@ -62,7 +62,7 @@ Budżet CPU: walidacja i render największej fikstury zajmują ≤ 5 ms (darmowy
   - 429 (limit Workera i bramy API), 502, 503, 504: przycisk „Spróbuj ponownie”. Stoi poza formularzem i wysyła go przez atrybut `form="evaluate-form"`, więc działa bez JS (zwykły POST) i z htmx (to samo `hx-post`);
   - 504: dodatkowo link do wyjaśnienia zimnego startu.
 - Wynik linkuje do pojęć na `/methodology` (WF-C-13). Linki otwierają nową kartę, bo wynik nie ma adresu URL i po przejściu na inną stronę by zniknął. Kotwice są w `src/views/anchors.ts`; `test/info.test.tsx` sprawdza, że każda istnieje na stronie i że identyfikatory są unikalne.
-- Kontakt administratora na `/privacy` ma znacznik `[DO UZUPEŁNIENIA PRZEZ ZESPÓŁ]` (decyzja S3). `npm run check:placeholders` zgłasza go w CI jako `::warning::`, bez blokowania wdrożenia; dane trzeba wpisać w `messages-pl.ts` przed Z07.
+- Informacja o inspektorze ochrony danych na `/privacy` ma znacznik `[DO UZUPEŁNIENIA PRZEZ ZESPÓŁ]` (decyzja S9). `npm run check:placeholders` zgłasza go w CI jako `::warning::`, bez blokowania wdrożenia; dane trzeba wpisać w `messages-pl.ts` przed Z07.
 - Teksty obu stron są w `messages-pl.ts` (sekcje z `id`), wspólny widok to `InfoPage` (`src/views/info.tsx`).
 - Przykładowe teksty (WF-C-15, Could) są na liście cięć i jeszcze ich nie ma.
 
