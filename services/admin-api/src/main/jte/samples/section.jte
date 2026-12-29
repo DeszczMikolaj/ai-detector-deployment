@@ -9,7 +9,7 @@
 @param SamplesView samples
 <section id="samples" class="grid content-start gap-6" aria-labelledby="samples-filter-title"
          hx-target="#samples" hx-swap="outerHTML"
-         hx-get="/admin/samples" hx-trigger="samples-changed from:body" hx-include="#samples-filter"
+         hx-get="/admin/samples${samples.page() != null && samples.page().page() > 0 ? "?page=" + samples.page().page() : ""}" hx-trigger="samples-changed from:body" hx-include="#samples-filter"
          hx-disinherit="hx-include">
     <form id="samples-filter" class="panel grid gap-4 sm:grid-cols-2 xl:grid-cols-4" method="get" action="/admin/samples"
           hx-get="/admin/samples" hx-push-url="true" role="search" aria-labelledby="samples-filter-title">
@@ -64,8 +64,8 @@
     </p>
     @if(samples.bulk() != null && !samples.bulk().failed().isEmpty())
     <ul class="text-sm">
-        @for(var f : samples.bulk().failed())
-        <li><a href="/admin/samples/${f.id()}">#${f.id()}</a>: ${layout.t("samples.bulk.failure." + f.code())}</li>
+        @for(var x : samples.bulk().failed())
+        <li><a href="/admin/samples/${x.id()}">#${x.id()}</a>: ${layout.t("samples.bulk.failure." + x.code())}</li>
         @endfor
     </ul>
     @endif
@@ -83,6 +83,7 @@
         <p class="text-help">${layout.t("samples.none")}</p>
         @else
         !{var p = samples.page();}
+        !{var f = samples.bulkForm();}
         <form id="samples-bulk" class="grid grid-cols-1 gap-4" method="post" action="/admin/samples/bulk" hx-post="/admin/samples/bulk"
               hx-disabled-elt="find button[type=submit]">
             @if(layout.csrf().isPresent())
@@ -112,6 +113,7 @@
                     <td>
                         @if(s.status() == SampleStatus.PENDING)
                         <input type="checkbox" name="ids" value="${s.id()}" id="sample-select-${s.id()}"
+                               checked="${f.selected(s.id())}"
                                aria-label="${layout.t("samples.select", s.id())}">
                         @endif
                     </td>
@@ -150,21 +152,32 @@
                     <label class="field__label" for="samples-bulk-action">${layout.t("samples.bulk.action")}</label>
                     <select class="field__input" id="samples-bulk-action" name="action" required>
                         <option value="approve">${layout.t("samples.bulk.approve")}</option>
-                        <option value="reject">${layout.t("samples.bulk.reject")}</option>
+                        <option value="reject" selected="${"reject".equals(f.action())}">${layout.t("samples.bulk.reject")}</option>
                     </select>
                 </div>
                 <div class="field">
                     <label class="field__label" for="samples-bulk-reason">${layout.t("samples.bulk.reason")}</label>
-                    <select class="field__input" id="samples-bulk-reason" name="reason">
+                    <select class="field__input" id="samples-bulk-reason" name="reason"
+                            aria-invalid="${f.error("reason") != null ? "true" : null}"
+                            aria-describedby="${f.error("reason") != null ? "samples-bulk-reason-error" : null}">
                         <option value="">${layout.t("samples.reject.choose")}</option>
                         @for(var r : RejectionReason.values())
-                        <option value="${r.name()}">${layout.t("sample.rejection." + r.name())}</option>
+                        <option value="${r.name()}" selected="${r.name().equals(f.reason())}">${layout.t("sample.rejection." + r.name())}</option>
                         @endfor
                     </select>
+                    @if(f.error("reason") != null)
+                    <p class="field__error" id="samples-bulk-reason-error"><span aria-hidden="true">✗ </span>${f.error("reason")}</p>
+                    @endif
                 </div>
                 <div class="field">
                     <label class="field__label" for="samples-bulk-comment">${layout.t("samples.reject.comment")}</label>
-                    <input class="field__input" id="samples-bulk-comment" name="comment" maxlength="500" autocomplete="off">
+                    <input class="field__input" id="samples-bulk-comment" name="comment" maxlength="500" autocomplete="off"
+                           value="${f.comment()}"
+                           aria-invalid="${f.error("comment") != null ? "true" : null}"
+                           aria-describedby="${f.error("comment") != null ? "samples-bulk-comment-error" : null}">
+                    @if(f.error("comment") != null)
+                    <p class="field__error" id="samples-bulk-comment-error"><span aria-hidden="true">✗ </span>${f.error("comment")}</p>
+                    @endif
                 </div>
                 <button class="btn" type="submit">${layout.t("samples.bulk.submit")}</button>
             </fieldset>

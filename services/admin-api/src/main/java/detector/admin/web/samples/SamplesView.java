@@ -12,10 +12,11 @@ import java.util.Map;
  *
  * @param bulk        wynik akcji zbiorczej albo {@code null}
  * @param bulkMessage komunikat o akcji zbiorczej (podsumowanie albo błąd) albo {@code null}
+ * @param bulkForm    formularz akcji zbiorczej; po błędzie z zaznaczeniem i polami z żądania
  */
 public record SamplesView(String status, String type, String domain, String sort, Map<String, String> errors,
                           PageOf<SampleRow> page, String previousHref, String nextHref, BulkResult bulk,
-                          String bulkMessage) {
+                          String bulkMessage, BulkForm bulkForm) {
 
     /** Sortowania dostępne w formularzu: klucz w URL → sortowanie portu (biała lista {@code SamplePort}). */
     public static final Map<String, String> SORTS = Map.of(
@@ -32,7 +33,8 @@ public record SamplesView(String status, String type, String domain, String sort
         return errors.get(field);
     }
 
-    SamplesView withBulk(BulkResult result, String message) {
-        return new SamplesView(status, type, domain, sort, errors, page, previousHref, nextHref, result, message);
+    SamplesView withBulk(BulkResult result, String message, BulkForm form) {
+        return new SamplesView(status, type, domain, sort, errors, page, previousHref, nextHref, result, message,
+                form);
     }
 }

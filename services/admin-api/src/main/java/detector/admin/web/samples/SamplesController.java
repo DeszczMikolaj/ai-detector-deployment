@@ -84,6 +84,7 @@ class SamplesController {
         HttpStatus code = HttpStatus.OK;
         String message;
         BulkResult result = null;
+        BulkForm form = BulkForm.EMPTY;
         try {
             List<Long> parsed = ids(ids);
             BulkAction bulkAction = switch (action == null ? "" : action) {
@@ -95,10 +96,13 @@ class SamplesController {
             message = texts.get("samples.bulk.done." + action, result.succeeded().size(), result.failed().size());
         } catch (ValidationException e) {
             code = HttpStatus.UNPROCESSABLE_CONTENT;
-            message = e.violations().stream().map(v -> message("bulk", v)).reduce((a, b) -> a + " " + b).orElse("");
+            Map<String, String> errors = new LinkedHashMap<>();
+            e.violations().forEach(v -> errors.putIfAbsent(v.field(), message("bulk", v)));
+            message = String.join(" ", errors.values());
+            form = new BulkForm(ids, action, reason, comment, errors);
         }
         // Po akcji kolejka z tym samym filtrem — stan próbek się zmienił, więc lista jest czytana od nowa.
-        SamplesView view = query(status, type, domain, sort, page).withBulk(result, message);
+        SamplesView view = query(status, type, domain, sort, page).withBulk(result, message, form);
         response.setHeader(HttpHeaders.VARY, HX);
         return listView(view, "true".equals(hx), code);
     }
@@ -118,13 +122,20 @@ class SamplesController {
         }
         int pageNumber = pageNumber(page, errors);
         if (!errors.isEmpty()) {
-            return new SamplesView(status, type, domain, sort, errors, null, null, null, null, null);
+            return new SamplesView(status, type, domain, sort, errors, null, null, null, null, null,
+                    BulkForm.EMPTY);
         }
-        var result = port().page(new SampleFilter(statusValue, typeValue, domainValue),
-                new Pageable(pageNumber, Pageable.DEFAULT_SIZE, SamplesView.SORTS.get(sortKey)));
+        var filter = new SampleFilter(statusValue, typeValue, domainValue);
+        String portSort = SamplesView.SORTS.get(sortKey);
+        var result = port().page(filter, new Pageable(pageNumber, Pageable.DEFAULT_SIZE, portSort));
+        if (result.items().isEmpty() && result.totalPages() > 0 && pageNumber >= result.totalPages()) {
+            // Decyzja zdjęła z filtra ostatnią próbkę tej strony: pokaż ostatnią istniejącą.
+            result = port().page(filter, new Pageable(result.totalPages() - 1, Pageable.DEFAULT_SIZE, portSort));
+        }
         return new SamplesView(status, type, domain, sort, Map.of(), result,
                 result.hasPrevious() ? href(status, type, domain, sort, result.page() - 1) : null,
-                result.hasNext() ? href(status, type, domain, sort, result.page() + 1) : null, null, null);
+                result.hasNext() ? href(status, type, domain, sort, result.page() + 1) : null, null, null,
+                BulkForm.EMPTY);
     }
 
     static String href(String status, String type, String domain, String sort, int page) {

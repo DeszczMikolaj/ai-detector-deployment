@@ -154,12 +154,25 @@ class SamplesFlowTest {
 
         var noReason = html(post("/admin/samples/bulk").param("action", "reject").param("ids", "8"), 422);
         assertThat(noReason.text()).contains("Wybierz powód odrzucenia.");
+        assertThat(noReason.select("input[name=ids][checked]").eachAttr("value")).as("zaznaczenie zostaje")
+                .containsExactly("8");
+        assertThat(noReason.select("#samples-bulk-action option[selected]").val()).isEqualTo("reject");
+        var reason = noReason.selectFirst("#samples-bulk-reason");
+        assertThat(reason.attr("aria-invalid")).isEqualTo("true");
+        assertThat(noReason.select("#" + reason.attr("aria-describedby")).text()).contains("Wybierz powód odrzucenia.");
+
+        var noComment = html(post("/admin/samples/bulk").param("action", "reject").param("ids", "8")
+                .param("reason", "OTHER").param("comment", " "), 422);
+        assertThat(noComment.select("#samples-bulk-reason option[selected]").val()).isEqualTo("OTHER");
+        assertThat(noComment.select("#samples-bulk-comment").attr("aria-invalid")).isEqualTo("true");
+        assertThat(noComment.select("input[name=ids][checked]").eachAttr("value")).containsExactly("8");
 
         var done = html(post("/admin/samples/bulk").param("action", "approve").param("ids", "8", "1")
                 .param("status", "PENDING"), 200);
         assertThat(done.select("[role=status]").text()).contains("Zatwierdzone: 1, pominięte: 1.");
         assertThat(done.select("#samples ul li").text()).contains("#1", "nie czeka już na decyzję");
         assertThat(done.select("#samples tbody tr")).as("kolejka czytana od nowa z filtrem").hasSize(1);
+        assertThat(done.select("input[name=ids][checked]")).isEmpty();
     }
 
     @Test
@@ -167,6 +180,24 @@ class SamplesFlowTest {
         assertThat((long) multipart.getFileSizeThreshold()).as("plik mieści się w progu pamięci")
                 .isGreaterThan(multipart.getMaxFileSize());
         assertThat(multipart.getMaxFileSize()).isEqualTo(Upload.MAX_BYTES);
+    }
+
+    @Test
+    void queueKeepsItsPageAfterADecisionAndSkipsAPageThatNoLongerExists() throws Exception {
+        StringBuilder jsonl = new StringBuilder();
+        for (int i = 0; i < 30; i++) {
+            jsonl.append("{\"text\": \"Próbka do stronicowania numer ").append(i).append(".\"}\n");
+        }
+        html(multipart("/admin/samples/import").file(new MockMultipartFile("file", "p.jsonl",
+                "application/x-ndjson", jsonl.toString().getBytes(StandardCharsets.UTF_8))), 200);
+
+        var second = html(get("/admin/samples").queryParam("page", "1"), 200);
+        assertThat(second.select("#samples").attr("hx-get")).isEqualTo("/admin/samples?page=1");
+        assertThat(html(get("/admin/samples"), 200).select("#samples").attr("hx-get")).isEqualTo("/admin/samples");
+
+        var beyond = html(get("/admin/samples").queryParam("page", "7"), 200);
+        assertThat(beyond.select("#samples tbody tr")).isNotEmpty();
+        assertThat(beyond.select("#samples").attr("hx-get")).isEqualTo("/admin/samples?page=1");
     }
 
     @Test
