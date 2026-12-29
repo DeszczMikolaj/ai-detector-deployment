@@ -1,7 +1,6 @@
 // Usage: node scripts/check-placeholders.mjs
 // Reports every placeholder that the team still has to fill in the message catalogue
-// (decisions S3 and S9: data controller contact, data protection officer, transfers outside
-// the EEA on /privacy). In CI each marked line becomes a ::warning:: annotation with the
+// (decisions S3 and S9; today: the data protection officer on /privacy). In CI each marked line becomes a ::warning:: annotation with the
 // page and the total count. Always exits 0: it reminds, it never blocks a deployment.
 import { readFileSync } from "node:fs";
 import { findPlaceholders, formatWarning, summarize } from "./lib/placeholders.mjs";
