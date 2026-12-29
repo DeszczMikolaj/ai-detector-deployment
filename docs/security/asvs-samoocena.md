@@ -19,11 +19,11 @@ Skróty ścieżek: `api/` = `services/admin-api/src/main/java/detector/admin/`, 
 | Nr | Wymaganie (skrót) | Status | Dowód |
 | --- | --- | --- | --- |
 | V3.2.1 | Przeglądarka nie zinterpretuje odpowiedzi w złym kontekście | spełnione | `nosniff` i CSP `default-src 'none'` na każdej odpowiedzi: `api-test/web/http/HttpFiltersTest` (`setsSecurityHeadersAndNoStore`), `shared/test/security-policy.test.ts`. Wgrany plik próbek nie jest nigdzie zwracany (`api/application/port/Upload.java`) |
-| V3.2.2 | Tekst wyświetlany bez interpretacji jako HTML | spełnione | Escapowanie w JTE i JSX: `api-test/web/overview/OverviewControllerTest`, `api-test/web/audit/AuditControllerTest`. htmx bez `eval` i skryptów z odpowiedzi: `api-test/web/WebPagesTest` (`htmxIsHardened`) |
+| V3.2.2 | Tekst wyświetlany bez interpretacji jako HTML | spełnione | Panel administratora (JTE): `api-test/web/overview/OverviewControllerTest`, `api-test/web/audit/AuditControllerTest`. Panel klienta (Hono JSX): tekst wraca do pola formularza z zamienionymi znakami `<` i `&`, `services/web/test/analyze.test.ts`. htmx bez `eval` i skryptów z odpowiedzi: `api-test/web/WebPagesTest` (`htmxIsHardened`) |
 | V3.3.1 | Ciasteczka z `Secure` i prefiksem `__Host-` albo `__Secure-` | częściowo | `Secure` jest: `api-test/security/SecurityIntegrationTest` (`sessionCookieIsHttpOnlySecureAndStrict`). Prefiksu brak ([L1](#luki)). Panel klienta nie ustawia ciasteczek |
 | V3.4.1 | HSTS co najmniej rok na wszystkich odpowiedziach | spełnione | `max-age=31536000` w `shared/src/security-policy.ts`; brama dodaje go do odpowiedzi admin-api: `gw/test/gateway.test.ts` („keeps admin-api security headers and fills in the missing ones”) |
 | V3.4.2 | CORS: stała wartość albo lista dozwolonych źródeł | spełnione | Żaden komponent nie wysyła `Access-Control-Allow-Origin`; API usługi oceny bez CORS: `infra/terraform/envs/dev/inference.tf` |
-| V3.5.1 | Ochrona przed CSRF | spełnione | Token w formularzach i nagłówku htmx: `api-test/security/SecurityIntegrationTest` (`loginWithoutValidCsrfTokenIsRejected`), `SameSite=Strict`. Panel klienta nie ma sesji ani operacji w imieniu użytkownika |
+| V3.5.1 | Ochrona przed CSRF | spełnione | Polecenie zalogowanego administratora bez tokenu → 403: `api-test/security/SessionLifecycleTest`; logowanie bez tokenu: `api-test/security/SecurityIntegrationTest` (`loginWithoutValidCsrfTokenIsRejected`). Dodatkowo `SameSite=Strict`. Panel klienta nie ma sesji ani operacji w imieniu użytkownika |
 | V3.5.2 | Bez obejścia mechanizmu preflight | nie dotyczy | Ochrona nie opiera się na preflight, tylko na tokenie CSRF (V3.5.1) |
 | V3.5.3 | Operacje wrażliwe nie przez GET | spełnione | Zmiany stanu tylko w `@PostMapping`: `api/web/release/ReleasesController.java`; `POST /logout` i `POST /login` w `api/security/SecurityConfiguration.java` |
 
@@ -53,7 +53,7 @@ Skróty ścieżek: `api/` = `services/admin-api/src/main/java/detector/admin/`, 
 | V7.2.2 | Tokeny sesji generowane dynamicznie | spełnione | Nowy identyfikator dla każdej sesji: `SessionLifecycleTest` |
 | V7.2.3 | Token unikalny, z CSPRNG, co najmniej 128 bitów | spełnione | 32 znaki szesnastkowe: `SessionLifecycleTest`. Generator to domyślny `SecureRandom` Tomcata; konfiguracja go nie zmienia (`services/admin-api/src/main/resources/application.yaml`) |
 | V7.2.4 | Nowy token po zalogowaniu, stary unieważniony | spełnione | `SessionLifecycleTest` (`loginReplacesTheSessionIdAndLogoutEndsItOnTheServer`) |
-| V7.4.1 | Po wylogowaniu i wygaśnięciu sesji nie da się użyć | spełnione | Wylogowanie: `SessionLifecycleTest`. Wygaśnięcie: 30 min w `application.yaml`, `SecurityIntegrationTest` (`expiredSessionShowsExpiryMessage`) |
+| V7.4.1 | Po wylogowaniu i wygaśnięciu sesji nie da się użyć | spełnione | Wylogowanie: `SessionLifecycleTest`. Wygaśnięcie po 30 min bezczynności: ustawienie w `application.yaml`, a nieważny identyfikator prowadzi do logowania (`SecurityIntegrationTest`, `expiredSessionShowsExpiryMessage`). Samego upływu 30 minut nie testujemy. Otwarta karta z odświeżaniem przedłuża sesję ([L4](#luki)) |
 | V7.4.2 | Wyłączenie konta kończy jego sesje | częściowo | Wyłączone konto się nie zaloguje: `SecurityIntegrationTest` (`disabledAccountCannotLogInAndLooksLikeAWrongPassword`). Trwająca sesja działa dalej ([L4](#luki)) |
 
 ## V8. Autoryzacja
@@ -72,7 +72,7 @@ Skróty ścieżek: `api/` = `services/admin-api/src/main/java/detector/admin/`, 
 | L1 | V3.3.1 | Ciasteczko nazywa się `JSESSIONID`. Bez prefiksu przeglądarka nie gwarantuje, że ustawił je ten sam host. | Nazwa `__Host-JSESSIONID` w `application.yaml` i `SecurityConfiguration.SESSION_COOKIE`, ścieżka `/`, bez `Domain`. Sprawdzić lokalne demo po HTTP. | M. Deszcz (M08) |
 | L2 | V6.2.2, V6.2.3, V6.4.1 | Hasło ustawia osoba z dostępem do serwera, więc zna je ktoś poza właścicielem konta. | Do oddania: właściciel konta sam wpisuje hasło w sesji `create-user` lub `set-password`. Później: strona zmiany hasła i wymuszenie zmiany po założeniu konta (kolumna w `core.app_user`). | M. Deszcz, R. Rubaszek |
 | L3 | V6.2.4 | Da się ustawić długie, ale popularne hasło. | Lista z repozytorium (co najmniej 3000 haseł o długości ≥ 12) sprawdzana w `AdminAccounts.validate`. | M. Deszcz |
-| L4 | V7.4.2 | Po wyłączeniu konta otwarta sesja działa do wylogowania albo 30 min bezczynności. | Do oddania: po wyłączeniu konta restart kontenera `api` (sesje są w pamięci). Później: sprawdzanie `enabled` przy żądaniu albo rejestr sesji. | M. Deszcz |
+| L4 | V7.4.2 | Po wyłączeniu konta otwarta sesja działa dalej. Przegląd odpytuje serwer co 10 s i za każdym razem przedłuża sesję, więc przy otwartej karcie trwa ona do wylogowania albo restartu, a nie 30 minut. | Do oddania: po wyłączeniu konta restart kontenera `api` (sesje są w pamięci). Później: sprawdzanie `enabled` przy żądaniu albo rejestr sesji oraz maksymalny czas sesji niezależny od aktywności (V7.3.2, poziom 2). | M. Deszcz |
 
 ## Ryzyko przyjęte: brak drugiego składnika logowania
 

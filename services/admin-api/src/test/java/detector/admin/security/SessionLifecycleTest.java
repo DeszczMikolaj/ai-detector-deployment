@@ -20,7 +20,7 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 
 /**
- * Cykl życia sesji przez prawdziwe HTTP (dowód do samooceny ASVS: V7.2.3, V7.2.4, V7.4.1, V6.2.8): MockMvc nie używa
+ * Cykl życia sesji przez prawdziwe HTTP (dowód do samooceny ASVS: V3.5.1, V6.2.8, V7.2.3, V7.2.4, V7.4.1): MockMvc nie używa
  * identyfikatorów sesji Tomcata, więc nie pokaże ich wymiany. Profil {@code fake,demo} ma prawdziwy łańcuch
  * bezpieczeństwa i konto z losowym hasłem w logu startu, bez bazy.
  */
@@ -94,6 +94,10 @@ class SessionLifecycleTest {
         assertThat(panel.statusCode()).isEqualTo(200);
         assertThat(send("GET", "/admin", anonymous, null).statusCode()).as("identyfikator sprzed logowania")
                 .isEqualTo(302);
+
+        assertThat(send("POST", "/admin/releases/code", signedIn, "imageTag=latest").statusCode())
+                .as("polecenie zalogowanego administratora bez tokenu CSRF").isEqualTo(403);
+        assertThat(send("GET", "/admin", signedIn, null).statusCode()).as("sesja działa dalej").isEqualTo(200);
 
         String token = Jsoup.parse(panel.body()).select("meta[name=_csrf]").attr("content");
         assertThat(location(send("POST", "/logout", signedIn, "_csrf=" + encode(token)))).isEqualTo("/login?logout");
