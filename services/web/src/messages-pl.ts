@@ -296,7 +296,7 @@ export const messages = {
         paragraphs: [
           "Tekst: tylko w pamięci, na czas oceny (zwykle poniżej sekundy, dłuższe teksty: kilka sekund, najwyżej 28 sekund). Nie trafia do logów, adresów URL, pamięci podręcznej, ciasteczek ani localStorage.",
           "Adres IP: tylko w liczniku limitu, przez 60 sekund.",
-          "Logi panelu (bez tekstu i bez adresu IP): do 7 dni. Logi usługi oceny: 14 dni. Dane techniczne do monitorowania modelu (skrót, cechy, wynik): ok. 4 miesięcy, a w kopiach zapasowych bazy do 30 dni dłużej.",
+          "Logi panelu (bez tekstu i bez adresu IP): do 7 dni. Logi usługi oceny: 14 dni. Dane techniczne do monitorowania modelu (skrót, cechy, wynik): ok. 4 miesięcy, a w kopiach zapasowych bazy do ok. 4 miesięcy dłużej.",
         ],
       },
       {
