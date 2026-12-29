@@ -180,6 +180,6 @@ Każdy problem zapisz jako zmianę konkretnego tekstu. Wszystkie teksty panelu s
 
 Miejsca, które przy przygotowaniu zestawu wyglądały na trudne. Nie sugeruj ich uczestnikom.
 
-- Słowo „token” pojawia się w formularzu i w komunikacie o za krótkim tekście, a „Jak działa ocena” go nie objaśnia.
+- Słowo „token” pojawia się w formularzu i w komunikacie o za krótkim tekście, a wyjaśnia je dopiero „Jak działa ocena”, w sekcji „Długie teksty”.
 - „Zmienność lokalnej entropii słownictwa” jest najsilniejszym argumentem w przypadkach 4 i 5. Opis pod spodem może nie wystarczyć.
 - Wartości „0. percentyl” i „100. percentyl” w przypadku 5.
