@@ -293,7 +293,7 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          body=$(printf 'Podgląd Workera `web`: %s\n\nWersja dla commita `%s`. Adres podglądu jest publiczny (ADR-0027) i nie ma sekretów Workera, więc ocena odpowiada 503.' "$URL" "$SHA")
+          body=$(printf 'Podgląd Workera `web`: %s\n\nWersja dla commita `%s`. Adres podglądu jest publiczny (ADR-0027). Podgląd dziedziczy sekrety Workera, więc ocena wywołuje prawdziwą usługę (`docs/runbooks/cloudflare.md`, krok 6).' "$URL" "$SHA")
           gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --edit-last --create-if-none --body "$body"
 
   production:

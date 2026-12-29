@@ -58,11 +58,12 @@ describe("/privacy states facts of the running system", () => {
     expect(privacy).toContain("standardowe klauzule umowne");
   });
 
-  // V7 drops whole monthly partitions 90 days after the month ends (up to 121 days) and
-  // database backups live 30 days longer, so "90 days" would be false (review of #117).
+  // V7 drops whole monthly partitions 90 days after the month ends (up to 121 days). Backups
+  // expire after 30 days, but the bucket is versioned and keeps the expired version for 90
+  // more (infra/terraform/envs/dev/artifacts.tf), so shorter periods would be false.
   it("gives the real retention of the technical data", async () => {
     const privacy = await page("/privacy");
-    expect(privacy).toContain("ok. 4 miesięcy, a w kopiach zapasowych bazy do 30 dni dłużej");
+    expect(privacy).toContain("ok. 4 miesięcy, a w kopiach zapasowych bazy do ok. 4 miesięcy dłużej");
     expect(privacy).not.toContain("90 dni");
   });
 
