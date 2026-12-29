@@ -25,6 +25,8 @@ def check_job_params(doc: dict[str, Any]) -> list[str]:
     errors: list[str] = []
     step = doc["step"]
     expected = f"/runs/{doc['run_id']}/steps/{step.lower()}/"
+    if doc["step_attempt"] > 1:  # ponowienie porcji: osobny prefiks, wyniki wcześniejszej próby zostają (P3)
+        expected += f"attempt-{doc['step_attempt']}/"
     if not doc["output_prefix"].endswith(expected):
         errors.append(f"output_prefix musi kończyć się na {expected}")
     chunks = doc.get("chunks", [])
@@ -46,6 +48,13 @@ def check_job_params(doc: dict[str, Any]) -> list[str]:
         ev = doc["evaluate"]
         if ev["champion"] and ev["champion"]["model_version"] == ev["challenger"]["model_version"]:
             errors.append("champion i challenger to ten sam model")
+        train_manifest = ev.get("train_manifest")
+        if train_manifest is not None:
+            uri = train_manifest["uri"]
+            if "/datasets/train/" not in uri or not uri.endswith("/manifest.json"):
+                errors.append("train_manifest musi wskazywać datasets/train/{snapshot}/manifest.json")
+            if uri == doc["inputs"]["manifest"]["uri"]:
+                errors.append("train_manifest to manifest zbioru testowego z inputs")
     return errors
 
 

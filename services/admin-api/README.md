@@ -194,14 +194,18 @@ Porty w `detector.admin.application.port`, adaptery w `detector.admin.aws`:
 
 **Uzgadnianie aliasu (zasada P7).** Po starcie `ChampionAliasReconciler` porównuje alias `champion` z rejestrem modeli. Wynik: komponent `championAlias` w `GET /actuator/health` — `UP` (zgodne), `OUT_OF_SYNC` (rozjazd; HTTP nadal 200 — wymaga decyzji człowieka, nie restartu) albo `UNKNOWN` (AWS wyłączony/niedostępny, pusty rejestr). Rozjazd daje też zdarzenie `event=champion_alias_mismatch` w logu JSON. Aliasu nic tu nie zmienia.
 
-**Procedura wydania (`LambdaReleaseClient`, ADR-0023, ADR-0025)** — jedyna implementacja; `scripts/deploy_inference.py` jest przejściowy (#57).
+**Procedura wydania (`LambdaReleaseClient`, ADR-0023, ADR-0025)** — jedyna implementacja wydań; `scripts/deploy_inference.py --version N` zostaje tylko jako awaryjny rollback (ADR-0029).
 
 | Rodzaj | Obraz | Model | Kroki |
 |---|---|---|---|
 | `promote(PromoteRequest)` | championa | challengera | alias + `RevisionId` → `$LATEST`: obraz championa (jeśli inny) i `MODEL_URI`/`MODEL_SHA256`, pozostałe zmienne bez zmian → `PublishVersion` (`CodeSha256`, `RevisionId`) → rozgrzanie i test dymny na wersji → `UpdateAlias` z `RevisionId` → tag `champion-N` w ECR |
 | `rollback(N)` | wersji N | wersji N | test dymny na wersji N → `UpdateAlias` z `RevisionId` → tag `champion-N` |
+| `releaseCode(tag)` (#57) | `<repozytorium championa>:<tag>` (sprawdzony w ECR) | championa | jak `promote` |
+| `releaseConfig()` (#57) | championa | championa | jak `promote`; nowa wersja niesie konfigurację `$LATEST` zmienioną przez Terraform |
 
 Konflikt `RevisionId` (ktoś zmienił funkcję lub alias w trakcie) → `ReleaseConflictException`; nieudany test dymny → `SmokeTestFailedException`; w obu przypadkach alias bez zmian. Test dymny = te same sprawdzenia co skrypt (3 oceny tekstu kontrolnego, pusty tekst → 400). Wywołanie trwa do kilku minut (zimny start) — uruchamiać poza wątkiem żądania HTTP. Wynik zapisuje w rejestrze wywołujący (pipeline, R02).
+
+**Wydania z panelu (#57, ADR-0029).** Strona **Wydania** (`/admin/releases`): tag obrazu z podsumowania `deploy.yml` → „Wydaj kod”; po zmianie konfiguracji funkcji w Terraform → „Wydaj konfigurację”. `InferenceReleaseService` zakłada wydanie w `ml.inference_release` (V9; unikalny indeks — jedno RUNNING naraz, kolejne → 409) i wykonuje procedurę w jednym wątku `inference-release`; tabela odświeża się przez htmx, dopóki wydanie trwa. Każda zmiana stanu ma wpis w dzienniku audytu (`INFERENCE_RELEASE_STARTED`, `…_SUCCEEDED`, `…_FAILED`). Wydanie RUNNING po restarcie aplikacji jest zamykane jako przerwane (alias zmienia się atomowo, więc stan sprawdza się w aliasie). Trwające wydanie blokuje wieczorne zatrzymanie instancji.
 
 Logi: JSON (ECS), w profilu `local` zwykły tekst. Uprawnienia IAM: `infra/terraform/envs/dev/admin_api.tf`.
 
@@ -228,6 +232,19 @@ Przyjętej migracji nie edytujemy — zmiana to nowa migracja.
 **Niezmienniki pilnuje baza** (etap IV, D7, tab. 23): jedno aktywne uruchomienie, jeden champion, jedna trwająca
 promocja, jeden aktualny zbiór testowy (częściowe indeksy unikalne), długość i skończoność wektora cech, unikalny
 hash tekstu, spójność stanów końcowych. Każde ograniczenie ma test w `src/test/java/detector/admin/persistence/`.
+
+**Realizacje portów admin-ui (P09, `detector.admin.persistence.adminui`, `@Profile("!fake")`).**
+`ModelAdapter` (`ModelPort`): rejestr z okresami championa (z `ml.model_promotion`) i metrykami ostatniego raportu,
+raport z bazy (bramki z `evaluation_report.gates`, metryki i przekroje z `evaluation_metric`, zbiory z
+`dataset_snapshot`); polecenia w kolejności atrapy, wiersz `ml.model_promotion` w stanie `RUNNING` z kluczem
+idempotencji, wpis `core.audit_log` i zdarzenie `PromotionRequested` dla usługi promocji (R08); wiersz `RUNNING` jest
+outboxem, który R08 podejmuje też przy starcie. Powtórka z tym samym kluczem porównuje tylko rodzaj i wersję docelową.
+Krzywe kalibracji, macierze pomyłek i ważność cech czyta `S3EvaluationReports` (`EvaluationReportPort`, S8) z
+niezmiennego raportu `evaluation-report.v1` pod adresem z `evaluation_report.report_s3_uri`: tylko `GetObject` przez
+`ArtifactStorePort`, limit 1 MB, cache po wersji bez unieważniania (raport wersji się nie zmienia). Brak raportu, błąd
+S3 albo plik niezgodny z kontraktem — sekcje puste i zdarzenie `evaluation_report_skipped` w logu (bez treści). `CatalogAdapter` (`CatalogPort`): `ml.llm_catalog` z liczbą próbek z `core.sample_lineage`. Testy:
+abstrakcyjne `…PortContractTest` z P03 na Testcontainers (transakcja otwierana ręcznie — metody klasy bazowej nie
+dostają transakcji testu Springa) i testy mapowania.
 
 **Partycje logu ocen.** `obs.maintain_partitions(p_today, p_retention_days, p_months_ahead)` tworzy bieżący miesiąc
 i dwa kolejne oraz usuwa partycje w całości starsze niż 90 dni (D6). Granice partycji są w UTC. Wywołuje ją
