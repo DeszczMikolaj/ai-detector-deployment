@@ -40,6 +40,7 @@ final class FakeRunPort implements RunPort {
             "Trening", "Ewaluacja", "Decyzja administratora");
     private static final List<JobKind> KINDS = List.of(JobKind.VALIDATE, JobKind.GENERATE, JobKind.EXTRACT,
             JobKind.TRAIN, JobKind.EVALUATE);
+    static final String TEST_SET = "test-2026-11";
     static final int CHUNKS = 4;
     static final int FAILING_CHUNK = 2;
     static final List<PromptTemplateOption> TEMPLATES = List.of(
@@ -63,17 +64,22 @@ final class FakeRunPort implements RunPort {
         }
     }
 
+    /** Te same pięć warunków, etykiety i kolejność co {@code RunAdapter} (etap IV, podrozdz. 7.6). */
     private List<Precondition> preconditions() {
+        long generators = state.catalog.stream().filter(g -> g.active()).count();
         long validated = state.validatedHumanSamples();
         var active = state.activeRun();
         return List.of(
                 new Precondition("SAMPLES", "Co najmniej " + FakeAdminState.REQUIRED_SAMPLES
-                        + " zatwierdzonych próbek ludzkich", validated >= FakeAdminState.REQUIRED_SAMPLES,
+                        + " nowych zweryfikowanych próbek ludzkich", validated >= FakeAdminState.REQUIRED_SAMPLES,
                         validated + " / " + FakeAdminState.REQUIRED_SAMPLES),
                 new Precondition("NO_ACTIVE_RUN", "Brak trwającego uruchomienia", active.isEmpty(),
                         active.map(r -> "uruchomienie #" + r.id).orElse(null)),
-                new Precondition("CHAMPION", "Jest champion do porównania", state.champion().isPresent(),
-                        state.champion().map(m -> "model " + m.version).orElse(null)));
+                new Precondition("TEST_SET", "Zamrożony zbiór testowy w bieżącym schemacie cech", true, TEST_SET),
+                new Precondition("GENERATOR", "Aktywny generator w katalogu", generators > 0,
+                        "aktywnych: " + generators),
+                new Precondition("TEMPLATE", "Aktywny szablon promptu", !TEMPLATES.isEmpty(),
+                        "aktywnych: " + TEMPLATES.size()));
     }
 
     @Override
@@ -83,17 +89,17 @@ final class FakeRunPort implements RunPort {
             if (replayed.isPresent()) {
                 return replayed.get();
             }
+            var generator = state.catalog.stream().filter(g -> g.id() == command.generatorId() && g.active())
+                    .findFirst().orElseThrow(() -> ValidationException.of("generatorId", "NOT_FOUND"));
+            var template = TEMPLATES.stream()
+                    .filter(t -> t.id().equals(command.templateId()) && t.version() == command.templateVersion())
+                    .findFirst().orElseThrow(() -> ValidationException.of("templateId", "NOT_FOUND"));
             state.activeRun().ifPresent(r -> {
                 throw new ConflictException(ConflictException.RUN_ACTIVE, "Trwa uruchomienie #" + r.id);
             });
             if (!preconditions().stream().allMatch(Precondition::met)) {
                 throw new ConflictException(ConflictException.INVALID_STATE, "Warunki startu nie są spełnione");
             }
-            var generator = state.catalog.stream().filter(g -> g.id() == command.generatorId() && g.active())
-                    .findFirst().orElseThrow(() -> ValidationException.of("generatorId", "NOT_FOUND"));
-            var template = TEMPLATES.stream()
-                    .filter(t -> t.id().equals(command.templateId()) && t.version() == command.templateVersion())
-                    .findFirst().orElseThrow(() -> ValidationException.of("templateId", "NOT_FOUND"));
             var run = new FakeRun(state.nextRunId++, command, generator.family() + "-" + generator.version(),
                     template.mode(), state.now());
             run.version = state.bump();

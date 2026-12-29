@@ -1,5 +1,6 @@
 package detector.admin.web.ui;
 
+import detector.admin.application.view.BatchState;
 import detector.admin.application.view.CheckStatus;
 import detector.admin.application.view.ModelStatus;
 import detector.admin.application.view.SampleStatus;
@@ -36,6 +37,15 @@ public final class Badges {
             case FAILED -> "badge--danger";
             case WARNING -> "badge--warn";
             case PENDING -> "badge--neutral";
+        };
+    }
+
+    public static String job(BatchState state) {
+        return switch (state) {
+            case SUCCEEDED -> "badge--ok";
+            case FAILED -> "badge--danger";
+            case STARTING, RUNNING -> "badge--running";
+            case SUBMITTED, PENDING, RUNNABLE -> "badge--neutral";
         };
     }
 

@@ -42,6 +42,7 @@
             <thead>
             <tr>
                 <th scope="col" class="table__num">${layout.t("samples.import.col.record")}</th>
+                <th scope="col">${layout.t("samples.import.col.field")}</th>
                 <th scope="col">${layout.t("samples.import.col.reason")}</th>
                 <th scope="col">${layout.t("samples.import.col.existing")}</th>
             </tr>
@@ -50,6 +51,7 @@
             @for(var i : importView.issues())
             <tr data-issue-code="${i.code()}">
                 <th scope="row" class="table__num">${i.record()}</th>
+                <td>${i.field()}</td>
                 <td><span aria-hidden="true">${i.testSet() ? "⚠ " : "✗ "}</span>${i.message()}</td>
                 <td>@if(i.existingHref() != null)<a href="${i.existingHref()}">${layout.t("samples.import.openExisting")}</a>@else—@endif</td>
             </tr>

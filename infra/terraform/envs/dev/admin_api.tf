@@ -1,5 +1,5 @@
 # Uprawnienia admin-api (etap IV, podrozdz. 6.3; issues #38, #36). Polityka roli instancji panelu (admin_ec2.tf,
-# #45). Kolejka inference-log — M07.
+# #45). Odbiór z kolejki inference-log — R07 (konsument logu ocen).
 
 locals {
   account_id         = data.aws_caller_identity.current.account_id
@@ -75,10 +75,12 @@ data "aws_iam_policy_document" "admin_api" {
   }
 
   # Konsument zdarzeń jobów (event-consumers, #40): odbiór, usunięcie po przetworzeniu, podgląd DLQ.
+  # GetQueueUrl: admin-api zna nazwy kolejek z konfiguracji, a adres ustala przy starcie.
   statement {
     sid = "ConsumeJobEvents"
 
     actions = [
+      "sqs:GetQueueUrl",
       "sqs:ReceiveMessage",
       "sqs:DeleteMessage",
       "sqs:ChangeMessageVisibility",
@@ -86,5 +88,21 @@ data "aws_iam_policy_document" "admin_api" {
     ]
 
     resources = [aws_sqs_queue.job_events.arn, aws_sqs_queue.job_events_dlq.arn]
+  }
+
+  # Konsument logu ocen (event-consumers, R07): zapis do obs.inference_log, usunięcie wiadomości dopiero po zapisie.
+  # Wiadomość, której nie da się zapisać, wraca do kolejki i po 5 odbiorach trafia do DLQ (alarm w inference_log.tf).
+  statement {
+    sid = "ConsumeInferenceLog"
+
+    actions = [
+      "sqs:GetQueueUrl",
+      "sqs:ReceiveMessage",
+      "sqs:DeleteMessage",
+      "sqs:ChangeMessageVisibility",
+      "sqs:GetQueueAttributes",
+    ]
+
+    resources = [aws_sqs_queue.inference_log.arn, aws_sqs_queue.inference_log_dlq.arn]
   }
 }

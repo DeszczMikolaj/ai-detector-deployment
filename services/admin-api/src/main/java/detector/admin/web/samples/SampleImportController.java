@@ -70,12 +70,23 @@ class SampleImportController {
     }
 
     ImportView report(ImportReport report) {
-        var rows = report.issues().stream().map(issue -> new ImportView.IssueRow(issue.record(), issue.code(),
-                texts.find("samples.import.issue." + issue.code())
-                        .orElseGet(() -> texts.get("samples.import.issue.unknown", issue.code())),
+        var rows = report.issues().stream().map(issue -> new ImportView.IssueRow(issue.record(),
+                fieldLabel(issue.field()), issue.code(), message(issue.field(), issue.code()),
                 issue.existingSampleId() == null ? null : SampleLinks.detail(issue.existingSampleId()),
                 "TEST_SET_DUPLICATE".equals(issue.code()))).toList();
         return new ImportView(report, null, rows);
+    }
+
+    private String fieldLabel(String field) {
+        return field == null ? texts.get("samples.import.field.none")
+                : texts.find("samples.import.field." + field).orElse(field);
+    }
+
+    /** Komunikat dla pary pole–kod, potem dla samego kodu; nieznany kod zostaje widoczny. */
+    private String message(String field, String code) {
+        return texts.find("samples.import.issue." + field + "." + code)
+                .or(() -> texts.find("samples.import.issue." + code))
+                .orElseGet(() -> texts.get("samples.import.issue.unknown", code));
     }
 
     static ModelAndView view(ImportView view, boolean htmx, HttpStatus status) {

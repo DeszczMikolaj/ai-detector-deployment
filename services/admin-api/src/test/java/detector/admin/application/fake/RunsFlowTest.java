@@ -50,8 +50,8 @@ class RunsFlowTest {
                 .andExpect(header().string("Location", "/admin/runs/new"));
         var form = html(get("/admin/runs/new"), 200);
         assertThat(form.select("#run-preconditions li").eachAttr("data-precondition"))
-                .containsExactly("SAMPLES", "NO_ACTIVE_RUN", "CHAMPION");
-        assertThat(form.select("#run-preconditions .badge--ok")).hasSize(3);
+                .containsExactly("SAMPLES", "NO_ACTIVE_RUN", "TEST_SET", "GENERATOR", "TEMPLATE");
+        assertThat(form.select("#run-preconditions .badge--ok")).hasSize(5);
         assertThat(form.select("#run-form button[type=submit]").hasAttr("disabled")).isFalse();
         assertThat(form.select("input[name=queue][checked]").val()).isEqualTo("SPOT");
         assertThat(form.select("#run-template option").eachAttr("value")).contains("rewrite:3", "continue:2");
@@ -94,27 +94,74 @@ class RunsFlowTest {
         assertThat(form.select("#run-form button[type=submit]").hasAttr("disabled")).isTrue();
     }
 
-    @Test
-    void demoRunReachesTheDecisionWithoutChunkRetry() throws Exception {
-        String location = mvc.perform(start(UUID.randomUUID().toString())).andReturn().getResponse()
-                .getHeader("HX-Redirect");
-
+    private String pollUntil(String location, String wanted) throws Exception {
         String state = "";
-        for (int i = 0; i < 40 && !"AWAITING_DECISION".equals(state); i++) {
+        for (int i = 0; i < 40 && !wanted.equals(state); i++) {
             state = Jsoup.parseBodyFragment(mvc.perform(get(location + "/fragments/status").queryParam("v", "0")
                             .header("HX-Request", "true")).andExpect(status().isOk()).andReturn().getResponse()
                     .getContentAsString()).select("#run-status").attr("data-status");
         }
+        return state;
+    }
 
-        assertThat(state).as("ponowienia porcji nie ma w UI, więc demo nie może go wymagać")
-                .isEqualTo("AWAITING_DECISION");
+    @Test
+    void failedChunkIsRetriedFromTheJobListAndTheRunReachesTheDecision() throws Exception {
+        String location = mvc.perform(start(UUID.randomUUID().toString())).andReturn().getResponse()
+                .getHeader("HX-Redirect");
+        assertThat(pollUntil(location, "GENERATING")).isEqualTo("GENERATING");
+
+        assertThat(html(get("/admin"), 200).select("a[href=" + location + "/jobs]"))
+                .as("alert o nieudanej porcji prowadzi do listy zadań").isNotEmpty();
+        var jobs = html(get(location + "/jobs"), 200);
+        assertThat(jobs.select("tr[data-state=FAILED]")).hasSize(1);
+        assertThat(jobs.select("tr[data-state=FAILED]").text()).contains("Generacja", "3 / 4", "nieudane",
+                "Host EC2 (Spot) zatrzymany");
+        assertThat(jobs.select("#retry-chunks").attr("href")).isEqualTo(location + "/chunks/retry/confirm");
+        assertThat(jobs.select("dialog#retry-dialog form").attr("action")).isEqualTo(location + "/chunks/retry");
+        assertThat(jobs.select("#run-jobs dialog")).as("okno poza odświeżanym fragmentem").isEmpty();
+        assertThat(html(get(location + "/chunks/retry/confirm"), 200).select("#retry-form")).hasSize(1);
+
+        mvc.perform(post(location + "/chunks/retry").header("HX-Request", "true")).andExpect(status().isOk())
+                .andExpect(header().string("HX-Redirect", location + "/jobs"));
+        var again = Jsoup.parseBodyFragment(mvc.perform(post(location + "/chunks/retry").header("HX-Request", "true"))
+                .andExpect(status().isConflict()).andReturn().getResponse().getContentAsString());
+        assertThat(again.select("#retry-form [role=alert]").text()).contains("nie ma już nieudanych porcji");
+        assertThat(html(post(location + "/chunks/retry"), 409).select("h1").text()).contains("Ponowienie porcji");
+        assertThat(html(get(location + "/jobs"), 200).select("#retry-chunks, tr[data-state=FAILED]")).isEmpty();
+
+        assertThat(pollUntil(location, "AWAITING_DECISION")).isEqualTo("AWAITING_DECISION");
         assertThat(html(get("/admin/models/v3"), 200).select("a[data-dialog-open=promote-dialog]")).hasSize(1);
     }
 
     @Test
-    void jobsLinkFromOverviewAlertsLeadsToTheRunPage() throws Exception {
-        mvc.perform(get("/admin/runs/1/jobs")).andExpect(status().isSeeOther())
-                .andExpect(header().string("Location", "/admin/runs/1"));
+    void jobListPollsWithAContentVersionAndStopsAfterTheRunEnds() throws Exception {
+        String location = mvc.perform(start(UUID.randomUUID().toString())).andReturn().getResponse()
+                .getHeader("HX-Redirect");
+        String fragment = location + "/fragments/jobs";
+        pollUntil(location, "GENERATING");
+
+        var section = html(get(location + "/jobs"), 200).selectFirst("#run-jobs");
+        assertThat(section.attr("hx-trigger")).isEqualTo("every 5s");
+        assertThat(section.attr("hx-get")).startsWith(fragment + "?v=");
+        String version = section.attr("hx-get").replaceAll(".*v=", "");
+        mvc.perform(get(fragment).queryParam("v", version).header("HX-Request", "true"))
+                .andExpect(status().isNoContent()).andExpect(header().string("Vary", "HX-Request"));
+        mvc.perform(get(fragment)).andExpect(status().isSeeOther())
+                .andExpect(header().string("Location", location + "/jobs"));
+
+        assertThat(html(get(location + "/cancel/confirm"), 200).select("#cancel-form")).hasSize(1);
+        mvc.perform(post(location + "/cancel")).andExpect(status().isSeeOther());
+        var last = Jsoup.parseBodyFragment(mvc.perform(get(fragment).queryParam("v", version)
+                .header("HX-Request", "true")).andExpect(status().is(286)).andReturn().getResponse()
+                .getContentAsString()).selectFirst("#run-jobs");
+        assertThat(last.hasAttr("hx-get")).isFalse();
+        assertThat(html(get(location + "/jobs"), 200).select("dialog")).isEmpty();
+
+        var conflict = Jsoup.parseBodyFragment(mvc.perform(post(location + "/cancel").header("HX-Request", "true"))
+                .andExpect(status().isConflict()).andReturn().getResponse().getContentAsString());
+        assertThat(conflict.select("#cancel-form [role=alert]").text()).contains("nie można już anulować");
+        mvc.perform(get("/admin/runs/999/jobs")).andExpect(status().isNotFound());
+        mvc.perform(get("/admin/runs/999/cancel/confirm")).andExpect(status().isNotFound());
     }
 
     @Test

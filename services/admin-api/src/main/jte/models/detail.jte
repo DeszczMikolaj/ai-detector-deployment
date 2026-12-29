@@ -237,6 +237,9 @@
 
 <section class="panel" aria-labelledby="confusion-title">
     <h2 class="section-title" id="confusion-title">${layout.t("report.confusion.title")}</h2>
+    @if(r.confusion().isEmpty())
+    <p class="text-help">${layout.t("report.confusion.none")}</p>
+    @endif
     <div class="grid gap-6 md:grid-cols-2">
         @for(var c : r.confusion())
         <table class="table">
@@ -267,6 +270,9 @@
 
 <section class="panel" aria-labelledby="importance-title" tabindex="0">
     <h2 class="section-title" id="importance-title">${layout.t("report.importance.title")}</h2>
+    @if(r.importance().isEmpty())
+    <p class="text-help">${layout.t("report.importance.none")}</p>
+    @else
     <table class="table">
         <caption class="sr-only">${layout.t("report.importance.title")}</caption>
         <thead>
@@ -286,6 +292,7 @@
         @endfor
         </tbody>
     </table>
+    @endif
 </section>
 
 <section class="panel" aria-labelledby="dataset-title" tabindex="0">

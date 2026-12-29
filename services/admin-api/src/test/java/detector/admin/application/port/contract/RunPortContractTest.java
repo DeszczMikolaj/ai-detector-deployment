@@ -12,6 +12,7 @@ import detector.admin.application.port.NotFoundException;
 import detector.admin.application.port.RunPort;
 import detector.admin.application.port.StartRun;
 import detector.admin.application.view.NewRunForm;
+import detector.admin.application.view.Precondition;
 import detector.admin.application.view.RunStatus;
 import detector.admin.application.view.RunStatusView;
 import java.util.Optional;
@@ -44,6 +45,8 @@ public abstract class RunPortContractTest {
         var form = port.newRunForm();
 
         assertThat(form.canStart()).isTrue();
+        assertThat(form.preconditions()).extracting(Precondition::code)
+                .containsExactly("SAMPLES", "NO_ACTIVE_RUN", "TEST_SET", "GENERATOR", "TEMPLATE");
         assertThat(form.generators()).isNotEmpty();
         assertThat(form.templates()).isNotEmpty();
         assertThat(UUID.fromString(form.idempotencyKey())).isNotNull();
@@ -80,6 +83,11 @@ public abstract class RunPortContractTest {
                 JobQueue.SPOT), UUID.randomUUID()), "generatorId", "NOT_FOUND");
         assertInvalid(() -> port.start(new StartRun(command.generatorId(), "nie-ma-takiego", 1, JobQueue.SPOT),
                 UUID.randomUUID()), "templateId", "NOT_FOUND");
+
+        // Zły generator jest błędem pola także wtedy, gdy start i tak byłby konfliktem.
+        port.start(command, UUID.randomUUID());
+        assertInvalid(() -> port.start(new StartRun(-1, command.templateId(), command.templateVersion(),
+                JobQueue.SPOT), UUID.randomUUID()), "generatorId", "NOT_FOUND");
     }
 
     @Test

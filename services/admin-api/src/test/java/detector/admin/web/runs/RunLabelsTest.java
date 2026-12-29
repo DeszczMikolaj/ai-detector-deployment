@@ -2,6 +2,8 @@ package detector.admin.web.runs;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import detector.admin.application.view.BatchState;
+import detector.admin.application.view.JobKind;
 import detector.admin.application.view.RunStatus;
 import detector.admin.application.view.StepState;
 import detector.admin.web.ui.LayoutContext;
@@ -35,6 +37,13 @@ class RunLabelsTest {
         for (StepState state : StepState.values()) {
             assertThat(messages.getProperty("runs.step." + state.name())).as(state.name()).isNotBlank();
             assertThat(messages.getProperty("runs.step.symbol." + state.name())).as(state.name()).isNotBlank();
+        }
+        for (BatchState state : BatchState.values()) {
+            assertThat(messages.getProperty("runs.jobs.state." + state.name())).as(state.name()).isNotBlank();
+            assertThat(messages.getProperty("runs.jobs.symbol." + state.name())).as(state.name()).isNotBlank();
+        }
+        for (JobKind kind : JobKind.values()) {
+            assertThat(messages.getProperty("runs.jobs.kind." + kind.name())).as(kind.name()).isNotBlank();
         }
     }
 
