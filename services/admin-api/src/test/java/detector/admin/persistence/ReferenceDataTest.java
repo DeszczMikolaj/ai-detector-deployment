@@ -25,7 +25,7 @@ class ReferenceDataTest {
     @Test
     void allMigrationsAppliedAsTheOwnerRole() {
         // Historia migracji czytana przez Flyway (połączenie tai_migrator): tai_app nie ma do niej dostępu.
-        assertThat(flyway.info().applied()).hasSize(8)
+        assertThat(flyway.info().applied()).hasSize(9)
                 .allSatisfy(m -> assertThat(m.getState().isFailed()).isFalse())
                 .extracting(MigrationInfo::getInstalledBy)
                 .containsOnly("tai_owner");

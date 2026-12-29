@@ -3,7 +3,7 @@
 Panel administratora i backend ścieżki administracyjnej: Spring Boot 4.1, Java 21, Maven, szablony JTE (SSR) z htmx,
 PostgreSQL 16 z migracjami Flyway (ADR-0011, ADR-0022, ADR-0024).
 
-Stan: szkielet (M01) + klienci AWS i uzgadnianie aliasu championa (#38) + procedura wydania usługi oceny (#36) + porty i widoki admin-ui (P03) + układ panelu, logowanie i nagłówki bezpieczeństwa (P05) + schemat bazy, role i migracje (R02) + bezpieczeństwo: logowanie, sesja, CSRF, blokada prób (M08). Bez widoków P06–P10.
+Stan: szkielet (M01) + klienci AWS i uzgadnianie aliasu championa (#38) + procedura wydania usługi oceny (#36) + porty i widoki admin-ui (P03) + układ panelu, logowanie, nagłówki bezpieczeństwa, przegląd stanu i profil `demo` bez bazy (P05) + schemat bazy, role i migracje (R02) + bezpieczeństwo: logowanie, sesja, CSRF, blokada prób (M08). Bez widoków P06–P10.
 
 ## Uruchomienie
 
@@ -16,6 +16,7 @@ przypiętą w `.mvn/wrapper/maven-wrapper.properties` (na Windowsie `.\mvnw.cmd`
 | Aplikacja z bazą w kontenerze (bez instalowania Postgresa) | `./mvnw spring-boot:test-run` → http://localhost:8080; konto `admin`, hasło w logu startu |
 | Jak wyżej, z odświeżaniem szablonów bez restartu | `./mvnw spring-boot:test-run -Dspring-boot.run.profiles=local` |
 | Pełny stos jak na EC2 (bez tunelu Cloudflare) | `cp .env.example .env && docker compose up --build` |
+| Panel na atrapach **bez Dockera i bazy** (profil `demo`, D5) | `./mvnw spring-boot:run -Dspring-boot.run.profiles=fake,demo` → http://localhost:8080/admin; konto `admin`, hasło w logu startu |
 | CSS panelu lokalnie (bez Node.js) | `bash scripts/sync-admin-css.sh` → `src/main/resources/static/assets/admin.css` (poza gitem) |
 | Sam obraz (kontekst = katalog główny repo) | z katalogu głównego: `docker build -f services/admin-api/Dockerfile -t admin-api .` |
 
@@ -81,7 +82,7 @@ Bazowy pakiet `detector.admin`. Zależności tylko w kierunku `web → applicati
 
 Porty admin-ui (P03): `SamplePort`, `RunPort`, `ModelPort`, `OverviewPort`, `CatalogPort`, `AuditPort` w `application.port`, rekordy i wyliczenia widoków w `application.view`. Kontrakt (sygnatury, błędy 404/409/422, polling z `sinceVersion`) — [`docs/design/frontend/porty-i-widoki.md`](../../docs/design/frontend/porty-i-widoki.md). Kierunek zależności pilnuje `ArchitectureTest` (ArchUnit): `view` zależy tylko od JDK, `port` bez Spring Web/JPA/AWS SDK, `web` bez encji i adapterów AWS.
 
-**Profil `fake` (atrapy portów admin-ui, P03)** — dane demonstracyjne w pamięci, bez AWS: `./mvnw spring-boot:test-run -Dspring-boot.run.profiles=fake` (baza nadal z Testcontainers; tryb bez bazy — P05). Scenariusz demo: próbka → uruchomienie (w generacji jeden fragment pada — „Ponów nieudane fragmenty”) → challenger z raportem G1–G6 → promocja (`RUNNING` przez 3 ticki, potem `DONE` — bez kroków pośrednich, review #61) → przywrócenie v2; przywrócenie v1 kończy się `FAILED` z komunikatem testu dymnego (champion bez zmian). Uruchomienie przesuwa się o etap, a procedura wydania o tick co `detector.fake.run-tick-every` odczytów stanu (domyślnie 2, zakres 1–10), więc polling pokazuje zarówno 204, jak i postęp. Import próbek w atrapie: JSON Lines w UTF-8 (`{"text": …, "domain": …, "license": …}`). Te same testy kontraktowe (`…PortContractTest`) obsłużą realizacje R03 i P09.
+**Profil `fake` (atrapy portów admin-ui, P03)** — dane demonstracyjne w pamięci, bez AWS: `./mvnw spring-boot:test-run -Dspring-boot.run.profiles=fake` (baza z Testcontainers; bez bazy: profil `demo`, niżej). Scenariusz demo: próbka → uruchomienie (w generacji jeden fragment pada — „Ponów nieudane fragmenty”) → challenger z raportem G1–G6 → promocja (`RUNNING` przez 3 ticki, potem `DONE` — bez kroków pośrednich, review #61) → przywrócenie v2; przywrócenie v1 kończy się `FAILED` z komunikatem testu dymnego (champion bez zmian). Uruchomienie przesuwa się o etap, a procedura wydania o tick co `detector.fake.run-tick-every` odczytów stanu (domyślnie 2, zakres 1–10), więc polling pokazuje zarówno 204, jak i postęp. Import próbek w atrapie: JSON Lines w UTF-8 (`{"text": …, "domain": …, "license": …}`). Te same testy kontraktowe (`…PortContractTest`) obsłużą realizacje R03 i P09.
 
 Szablony: `src/main/jte/`, prekompilowane w buildzie (`jte-maven-plugin`), więc błąd w szablonie przerywa `./mvnw verify`.
 
@@ -106,6 +107,31 @@ Szablony: `src/main/jte/`, prekompilowane w buildzie (`jte-maven-plugin`), więc
   JS ≤ 25 KB gzip). Konfiguracja w `<meta name="htmx-config">`: `selfRequestsOnly`, bez `eval` i skryptów z
   odpowiedzi, `includeIndicatorStyles: false` (htmx nie wstrzykuje `<style>`, którego CSP by nie przepuściła),
   `historyCacheSize: 0` (treść stron nie trafia do `localStorage`).
+- **Przegląd (`/admin`, WF-A-11):** strona i fragment `GET /admin/fragments/overview-status?v=<wersja>` odpytywany co
+  10 s (`hx-swap="outerHTML"`). Odpowiedzi według `Polling`: 204 bez zmian, 200 z nowym fragmentem i nową wersją,
+  286 po stanie końcowym (przegląd go nie ma; użyją go P06/P10). `Vary: HX-Request`, `no-store`; fragment otwarty bez
+  htmx przekierowuje (303) na `/admin`. `/` przekierowuje na `/admin`. Bez realizacji `OverviewPort` (profil domyślny
+  przed R03/P09) widok odpowiada 503.
+- **Błędy (`web.error.ErrorAdvice`):** `ValidationException` → 422, `ConflictException` → 409 (komunikat według kodu),
+  `NotFoundException` i nieznane trasy → 404, brak portu → 503, reszta → 500. Żądanie htmx dostaje toast doklejany do
+  `#toasts` (`HX-Retarget`, `HX-Reswap: beforeend`; `htmx-config.responseHandling` podmienia odpowiedzi 4xx/5xx),
+  pełne żądanie — stronę błędu w układzie panelu. Zawsze z `request_id`; w logu 5xx tylko typ i miejsce wyjątku, bez
+  jego treści (wyjątki bibliotek potrafią cytować dane wejściowe).
+- **Profil `demo` (D5):** tylko z `fake`. `application-demo.yaml` wyłącza autokonfiguracje DataSource, JDBC,
+  Hibernate/JPA, Spring Data JPA i Flyway; `DemoConfiguration` usuwa beany z `detector.admin.persistence` (adaptery na
+  repozytoriach R02) i podaje championa z atrap. Logowanie działa jak na EC2 (ten sam `SecurityConfiguration`, CSRF,
+  sesja, blokada prób); tylko konta i licznik prób są w pamięci (`security.DemoLogin`), a hasło konta `admin` jest
+  losowe przy każdym starcie i wypisane w logu. `demo` bez `fake` zatrzymuje start z komunikatem. Do przeglądu UI
+  i przygotowania Z06, nie do wdrożeń.
+- **Modele (P06 cz. 1, WF-A-09/10):** `GET /admin/models` (rejestr od najnowszego) i `GET /admin/models/{v}` (dane
+  modelu i raport champion vs challenger: bramki G1–G6, metryki, przekroje, kalibracja w tabeli, macierze pomyłek,
+  ważność cech, dane treningowe). Wszystkie liczby i wyniki bramek z raportu — widok niczego nie przelicza. Wersja w
+  ścieżce musi mieć format rejestru (`v2`, `v1.1`), inaczej 404 bez wywołania portu. Wykres kalibracji (SVG) wycięty
+  (lista cięć).
+- **Generatory (`/admin/generators`, A12):** katalog tylko do odczytu; suma SHA-256 skrócona, pełna w `title`.
+- **Audyt (`/admin/audit`, WF-A-12):** filtr w URL (`actor`, `action`, `from`, `to`, `page`), strony po 25 od
+  najnowszych. Formularz GET działa bez JS; z htmx podmienia sekcję `#audit` i zapisuje adres w historii (przy
+  odtwarzaniu historii — pełna strona). Błędny filtr → 422 z komunikatem przy polu.
 - **CSS:** `packages/design-system/src/admin.css` (Tailwind zbiera klasy z `src/main/jte` przez `@source`).
   W obrazie buduje go etap `css` w `Dockerfile` (Tailwind standalone CLI ze sprawdzoną sumą SHA-256, budżet ≤ 25 KB
   gzip); lokalnie `scripts/sync-admin-css.sh`. Bez pliku CSS strony działają, tylko bez stylów. Fonty z
@@ -147,14 +173,18 @@ Porty w `detector.admin.application.port`, adaptery w `detector.admin.aws`:
 
 **Uzgadnianie aliasu (zasada P7).** Po starcie `ChampionAliasReconciler` porównuje alias `champion` z rejestrem modeli. Wynik: komponent `championAlias` w `GET /actuator/health` — `UP` (zgodne), `OUT_OF_SYNC` (rozjazd; HTTP nadal 200 — wymaga decyzji człowieka, nie restartu) albo `UNKNOWN` (AWS wyłączony/niedostępny, pusty rejestr). Rozjazd daje też zdarzenie `event=champion_alias_mismatch` w logu JSON. Aliasu nic tu nie zmienia.
 
-**Procedura wydania (`LambdaReleaseClient`, ADR-0023, ADR-0025)** — jedyna implementacja; `scripts/deploy_inference.py` jest przejściowy (#57).
+**Procedura wydania (`LambdaReleaseClient`, ADR-0023, ADR-0025)** — jedyna implementacja wydań; `scripts/deploy_inference.py --version N` zostaje tylko jako awaryjny rollback (ADR-0029).
 
 | Rodzaj | Obraz | Model | Kroki |
 |---|---|---|---|
 | `promote(PromoteRequest)` | championa | challengera | alias + `RevisionId` → `$LATEST`: obraz championa (jeśli inny) i `MODEL_URI`/`MODEL_SHA256`, pozostałe zmienne bez zmian → `PublishVersion` (`CodeSha256`, `RevisionId`) → rozgrzanie i test dymny na wersji → `UpdateAlias` z `RevisionId` → tag `champion-N` w ECR |
 | `rollback(N)` | wersji N | wersji N | test dymny na wersji N → `UpdateAlias` z `RevisionId` → tag `champion-N` |
+| `releaseCode(tag)` (#57) | `<repozytorium championa>:<tag>` (sprawdzony w ECR) | championa | jak `promote` |
+| `releaseConfig()` (#57) | championa | championa | jak `promote`; nowa wersja niesie konfigurację `$LATEST` zmienioną przez Terraform |
 
 Konflikt `RevisionId` (ktoś zmienił funkcję lub alias w trakcie) → `ReleaseConflictException`; nieudany test dymny → `SmokeTestFailedException`; w obu przypadkach alias bez zmian. Test dymny = te same sprawdzenia co skrypt (3 oceny tekstu kontrolnego, pusty tekst → 400). Wywołanie trwa do kilku minut (zimny start) — uruchamiać poza wątkiem żądania HTTP. Wynik zapisuje w rejestrze wywołujący (pipeline, R02).
+
+**Wydania z panelu (#57, ADR-0029).** Strona **Wydania** (`/admin/releases`): tag obrazu z podsumowania `deploy.yml` → „Wydaj kod”; po zmianie konfiguracji funkcji w Terraform → „Wydaj konfigurację”. `InferenceReleaseService` zakłada wydanie w `ml.inference_release` (V9; unikalny indeks — jedno RUNNING naraz, kolejne → 409) i wykonuje procedurę w jednym wątku `inference-release`; tabela odświeża się przez htmx, dopóki wydanie trwa. Każda zmiana stanu ma wpis w dzienniku audytu (`INFERENCE_RELEASE_STARTED`, `…_SUCCEEDED`, `…_FAILED`). Wydanie RUNNING po restarcie aplikacji jest zamykane jako przerwane (alias zmienia się atomowo, więc stan sprawdza się w aliasie). Trwające wydanie blokuje wieczorne zatrzymanie instancji.
 
 Logi: JSON (ECS), w profilu `local` zwykły tekst. Uprawnienia IAM: `infra/terraform/envs/dev/admin_api.tf`.
 
@@ -181,6 +211,19 @@ Przyjętej migracji nie edytujemy — zmiana to nowa migracja.
 **Niezmienniki pilnuje baza** (etap IV, D7, tab. 23): jedno aktywne uruchomienie, jeden champion, jedna trwająca
 promocja, jeden aktualny zbiór testowy (częściowe indeksy unikalne), długość i skończoność wektora cech, unikalny
 hash tekstu, spójność stanów końcowych. Każde ograniczenie ma test w `src/test/java/detector/admin/persistence/`.
+
+**Realizacje portów admin-ui (P09, `detector.admin.persistence.adminui`, `@Profile("!fake")`).**
+`ModelAdapter` (`ModelPort`): rejestr z okresami championa (z `ml.model_promotion`) i metrykami ostatniego raportu,
+raport z bazy (bramki z `evaluation_report.gates`, metryki i przekroje z `evaluation_metric`, zbiory z
+`dataset_snapshot`); polecenia w kolejności atrapy, wiersz `ml.model_promotion` w stanie `RUNNING` z kluczem
+idempotencji, wpis `core.audit_log` i zdarzenie `PromotionRequested` dla usługi promocji (R08); wiersz `RUNNING` jest
+outboxem, który R08 podejmuje też przy starcie. Powtórka z tym samym kluczem porównuje tylko rodzaj i wersję docelową.
+Krzywe kalibracji, macierze pomyłek i ważność cech czyta `S3EvaluationReports` (`EvaluationReportPort`, S8) z
+niezmiennego raportu `evaluation-report.v1` pod adresem z `evaluation_report.report_s3_uri`: tylko `GetObject` przez
+`ArtifactStorePort`, limit 1 MB, cache po wersji bez unieważniania (raport wersji się nie zmienia). Brak raportu, błąd
+S3 albo plik niezgodny z kontraktem — sekcje puste i zdarzenie `evaluation_report_skipped` w logu (bez treści). `CatalogAdapter` (`CatalogPort`): `ml.llm_catalog` z liczbą próbek z `core.sample_lineage`. Testy:
+abstrakcyjne `…PortContractTest` z P03 na Testcontainers (transakcja otwierana ręcznie — metody klasy bazowej nie
+dostają transakcji testu Springa) i testy mapowania.
 
 **Partycje logu ocen.** `obs.maintain_partitions(p_today, p_retention_days, p_months_ahead)` tworzy bieżący miesiąc
 i dwa kolejne oraz usuwa partycje w całości starsze niż 90 dni (D6). Granice partycji są w UTC. Wywołuje ją

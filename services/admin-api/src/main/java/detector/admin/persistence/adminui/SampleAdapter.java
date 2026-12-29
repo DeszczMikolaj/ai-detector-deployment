@@ -80,7 +80,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class SampleAdapter implements SamplePort {
 
     /** Link do próbki w panelu, jak w atrapach P03 (bez prefiksu {@code /admin}). */
-    static final String HREF = "/samples/";
+    static final String HREF = "/admin/samples/";
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final Map<String, String> SORT_COLUMNS = Map.of("createdAt", "s.created_at", "id", "s.id",
@@ -212,16 +212,16 @@ public class SampleAdapter implements SamplePort {
                 NewSample sample = parse(records.get(i));
                 Optional<Duplicate> dup = tx.execute(s -> existing(NormalizedText.of(sample.text()).sha256()));
                 if (dup.isPresent()) {
-                    issues.add(new ImportReport.ImportIssue(record,
+                    issues.add(new ImportReport.ImportIssue(record, "text",
                             dup.get().testSet() ? "TEST_SET_DUPLICATE" : "EXACT_DUPLICATE", dup.get().id()));
                 } else {
                     created.add(insert(sample, AcquisitionChannel.ADMIN_BULK));
                 }
             } catch (ValidationException e) {
                 var v = e.violations().getFirst();
-                issues.add(new ImportReport.ImportIssue(record, v.code(), linkedId(v.href())));
+                issues.add(new ImportReport.ImportIssue(record, issueField(v), v.code(), linkedId(v.href())));
             } catch (JacksonException e) {
-                issues.add(new ImportReport.ImportIssue(record, "INVALID_RECORD", null));
+                issues.add(new ImportReport.ImportIssue(record, null, "INVALID_RECORD", null));
             }
         }
         tx.executeWithoutResult(s -> audit.write(AuditWriter.SAMPLES_IMPORTED, "file", file.filename(),
@@ -274,6 +274,11 @@ public class SampleAdapter implements SamplePort {
             throw ValidationException.of(name, "INVALID");
         }
         return value.asString();
+    }
+
+    /** Pole rekordu z naruszenia; {@code record} oznacza cały rekord, więc pola nie ma. */
+    private static String issueField(ValidationException.Violation v) {
+        return "record".equals(v.field()) ? null : v.field();
     }
 
     private static Long linkedId(String href) {

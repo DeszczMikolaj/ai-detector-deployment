@@ -69,7 +69,7 @@ class OverviewAdapterTest {
         assertThat(after.version()).isNotEqualTo(before);
         assertThat(overview.overview(after.version())).isEmpty();
         assertThat(after.samples().pendingReview()).isPositive();
-        assertThat(alert(after, "PENDING_SAMPLES").href()).isEqualTo("/samples?status=PENDING");
+        assertThat(alert(after, "PENDING_SAMPLES").href()).isEqualTo("/admin/samples?status=PENDING");
         assertThat(after.recent()).first().satisfies(e -> assertThat(e.action()).isEqualTo("SAMPLE_ADDED"));
     }
 
@@ -97,7 +97,7 @@ class OverviewAdapterTest {
         long model = db.model("v1.1", "champion");
         var view = view();
         assertThat(view.champion()).isEmpty();
-        assertThat(alert(view, "CHAMPION_REPORT_MISSING").href()).isEqualTo("/models/v1.1");
+        assertThat(alert(view, "CHAMPION_REPORT_MISSING").href()).isEqualTo("/admin/models/v1.1");
 
         jdbc.update("""
                 INSERT INTO ml.model_promotion (kind, to_model_id, status, idempotency_key, lambda_version, finished_at)
@@ -143,9 +143,9 @@ class OverviewAdapterTest {
         assertThat(summary.status()).isEqualTo(RunStatus.AWAITING_DECISION);
         assertThat(summary.stepLabel()).isEqualTo("Decyzja administratora");
         assertThat(summary.queue()).isEqualTo("spot");
-        assertThat(alert(view, "AWAITING_DECISION").href()).isEqualTo("/models/v3");
+        assertThat(alert(view, "AWAITING_DECISION").href()).isEqualTo("/admin/models/v3");
         assertThat(alert(view, "FAILED_CHUNKS").severity()).isEqualTo(Severity.ERROR);
-        assertThat(alert(view, "RUNNABLE_TOO_LONG").href()).isEqualTo("/runs/" + run + "/jobs");
+        assertThat(alert(view, "RUNNABLE_TOO_LONG").href()).isEqualTo("/admin/runs/" + run + "/jobs");
     }
 
     @Test

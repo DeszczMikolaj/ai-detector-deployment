@@ -30,4 +30,9 @@ RUN useradd --system --uid 10001 --home-dir /work --create-home generator
 USER generator
 WORKDIR /work
 
+# Commit, z którego zbudowano obraz (git_commit w step-result.v1); podaje go deploy.yml. Na końcu, żeby nowy commit
+# nie unieważniał warstw z zależnościami.
+ARG GIT_COMMIT=""
+ENV GIT_COMMIT=${GIT_COMMIT}
+
 ENTRYPOINT ["python3", "-m", "detector_generator"]
