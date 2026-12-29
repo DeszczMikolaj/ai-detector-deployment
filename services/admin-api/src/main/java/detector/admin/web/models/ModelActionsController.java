@@ -104,7 +104,7 @@ class ModelActionsController {
         settings.requireEnabled();
         requireVersion(target);
         var form = new ActionForm(ActionForm.ROLLBACK, target, null, keyOrNew(idempotencyKey), Map.of(), Map.of(),
-                null, null);
+                null, port().detail(target).model().championTo());
         return command(form, Map.of(), idempotencyKey, hx, response,
                 key -> "/admin/promotions/" + port().rollback(target, key));
     }

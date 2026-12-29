@@ -191,6 +191,17 @@ class ModelAdapterTest {
                 WHERE model_version = ?""", to);
     }
 
+    /** Schemat wymaga modelu źródłowego dla promocji (V6); pierwszy champion wchodzi importem. */
+    @Test
+    void withoutAChampionTheChallengerIsNotPromotable() {
+        var seed = new ModelSeed(jdbc, true);
+        jdbc.update("UPDATE ml.model_registry SET status = 'archived' WHERE id = ?", seed.v2);
+
+        assertThat(adapter.detail("v3").promotable()).isFalse();
+        assertThatThrownBy(() -> adapter.promote("v3", null, "v3", UUID.randomUUID()))
+                .isInstanceOf(ConflictException.class).hasMessageContaining("nie jest promowalny");
+    }
+
     @Test
     void rejectionStoresTheReasonAndRepeatsIdempotently() {
         new ModelSeed(jdbc, true);
