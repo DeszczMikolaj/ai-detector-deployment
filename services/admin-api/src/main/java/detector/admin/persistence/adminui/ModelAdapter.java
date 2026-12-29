@@ -112,7 +112,8 @@ public class ModelAdapter implements ModelPort {
         Registered model = registered(version);
         Optional<EvaluationReport> report = report(model);
         boolean idle = runningPromotion().isEmpty();
-        boolean promotable = idle && model.row().status() == ModelStatus.CHALLENGER
+        // Bez championa nie ma źródła promocji (model_promotion_import_has_no_source); pierwszy champion to import.
+        boolean promotable = idle && model.row().status() == ModelStatus.CHALLENGER && champion().isPresent()
                 && report.map(EvaluationReport::promotable).orElse(false);
         return new ModelDetail(model.row(), report, promotable, idle && rollbackTarget(model));
     }
@@ -143,6 +144,7 @@ public class ModelAdapter implements ModelPort {
         if (replayed.isPresent()) {
             return replayed.get();
         }
+        lock(version);
         Registered model = registered(version);
         if (!version.equals(confirmVersion)) {
             throw ValidationException.of("confirmVersion", "MISMATCH");
@@ -185,12 +187,16 @@ public class ModelAdapter implements ModelPort {
             throw ValidationException.of("reason", "REQUIRED");
         }
         String text = reason.strip();
+        lock(version);
         Registered model = registered(version);
         if (model.row().status() == ModelStatus.REJECTED && text.equals(model.rejectedReason())) {
             return;
         }
         if (model.row().status() != ModelStatus.CHALLENGER) {
             throw new ConflictException(ConflictException.INVALID_STATE, "Model " + version + " nie jest challengerem");
+        }
+        if (beingReleased(model)) {
+            throw new ConflictException(ConflictException.INVALID_STATE, "Trwa procedura wydania modelu " + version);
         }
         jdbc.update("""
                 UPDATE ml.model_registry SET status = 'rejected', rejected_at = now(), rejected_reason = :reason
@@ -280,6 +286,20 @@ public class ModelAdapter implements ModelPort {
 
     private Optional<Registered> champion() {
         return rows(null).stream().filter(m -> m.row().status() == ModelStatus.CHAMPION).findFirst();
+    }
+
+    /**
+     * Blokada wiersza modelu do końca transakcji: promocja i odrzucenie tego samego challengera wykonują się po kolei,
+     * więc druga operacja widzi wynik pierwszej.
+     */
+    private void lock(String version) {
+        jdbc.queryForList("SELECT id FROM ml.model_registry WHERE model_version = :version FOR UPDATE",
+                new MapSqlParameterSource("version", version), Long.class);
+    }
+
+    private boolean beingReleased(Registered model) {
+        return jdbc.queryForObject("SELECT count(*) FROM ml.model_promotion WHERE status = 'RUNNING' AND to_model_id = :id",
+                Map.of("id", model.id()), Long.class) > 0;
     }
 
     private Optional<Long> runningPromotion() {

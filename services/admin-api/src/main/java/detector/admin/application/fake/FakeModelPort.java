@@ -123,6 +123,10 @@ final class FakeModelPort implements ModelPort {
             if (model.status != ModelStatus.CHALLENGER) {
                 throw new ConflictException(ConflictException.INVALID_STATE, "Model " + version + " nie jest challengerem");
             }
+            if (state.activePromotion().filter(p -> p.toVersion.equals(version)).isPresent()) {
+                throw new ConflictException(ConflictException.INVALID_STATE,
+                        "Trwa procedura wydania modelu " + version);
+            }
             model.status = ModelStatus.REJECTED;
             state.bump();
             state.updateRunOf(model, RunStatus.REJECTED);

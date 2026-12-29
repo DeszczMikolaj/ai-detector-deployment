@@ -38,15 +38,19 @@ public record NewSample(String text, String domain, String license, String sourc
         license = blankToNull(license);
         sourceRef = blankToNull(sourceRef);
         note = blankToNull(note);
+        if (text.indexOf('\0') >= 0) {
+            // PostgreSQL nie przechowuje U+0000 w polach tekstowych.
+            violations.add(new ValidationException.Violation("text", "ENCODING", null));
+        }
         if (normalized != null && text.codePointCount(0, text.length()) > MAX_TEXT_CHARS) {
             violations.add(new ValidationException.Violation("text", "TOO_LONG", null));
         }
         if (domain != null && !DOMAIN.matcher(domain).matches()) {
             violations.add(new ValidationException.Violation("domain", "INVALID", null));
         }
-        checkLength(violations, "license", license);
-        checkLength(violations, "sourceRef", sourceRef);
-        checkLength(violations, "note", note);
+        checkText(violations, "license", license);
+        checkText(violations, "sourceRef", sourceRef);
+        checkText(violations, "note", note);
         if (!violations.isEmpty()) {
             throw new ValidationException(violations);
         }
@@ -61,7 +65,10 @@ public record NewSample(String text, String domain, String license, String sourc
         return value == null || value.isBlank() ? null : value.strip();
     }
 
-    private static void checkLength(List<ValidationException.Violation> violations, String field, String value) {
+    private static void checkText(List<ValidationException.Violation> violations, String field, String value) {
+        if (value != null && value.indexOf('\0') >= 0) {
+            violations.add(new ValidationException.Violation(field, "ENCODING", null));
+        }
         if (value != null && value.length() > MAX_FIELD_CHARS) {
             violations.add(new ValidationException.Violation(field, "TOO_LONG", null));
         }
