@@ -128,8 +128,9 @@ Szablony: `src/main/jte/`, prekompilowane w buildzie (`jte-maven-plugin`), więc
   polu, duplikat z linkiem do istniejącej próbki — link budowany z numeru, nie z adresu z portu), decyzje
   (`…/approve`, `…/reject` z powodem z listy R02), akcje zbiorcze (`POST /admin/samples/bulk`, do 100 próbek, raport
   pominiętych). Import JSON Lines (`/admin/samples/import`): ≤ 5 MB (`spring.servlet.multipart`, większy plik → 413
-  z komunikatem na stronie), ≤ 1000 rekordów, raport przyjętych i odrzuconych (`EXACT_DUPLICATE`,
-  `TEST_SET_DUPLICATE`, `INVALID_RECORD`, kody pól). Liczba tokenów przed VALIDATE podpisana jako szacunek.
+  z komunikatem na stronie), ≤ 1000 rekordów, raport przyjętych i odrzuconych z polem rekordu, powodem i linkiem do
+  istniejącej próbki (`EXACT_DUPLICATE`, `TEST_SET_DUPLICATE`, `INVALID_RECORD`, kody pól). Za krótki rekord nie jest
+  błędem importu (U-05): próbka czeka na decyzję z niezaliczoną kontrolą długości. Liczba tokenów przed VALIDATE podpisana jako szacunek.
 - **Modele (P06 cz. 1, WF-A-09/10):** `GET /admin/models` (rejestr od najnowszego) i `GET /admin/models/{v}` (dane
   modelu i raport champion vs challenger: bramki G1–G6, metryki, przekroje, kalibracja w tabeli, macierze pomyłek,
   ważność cech, dane treningowe). Wszystkie liczby i wyniki bramek z raportu — widok niczego nie przelicza. Wersja w
