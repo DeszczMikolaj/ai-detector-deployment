@@ -19,7 +19,7 @@ export async function waitForVersion(url, expected, options = {}) {
   const deadline = now() + deadlineMs;
   let attempt = 0;
   let matches = 0;
-  let last = "none";
+  let last;
   do {
     attempt += 1;
     try {
