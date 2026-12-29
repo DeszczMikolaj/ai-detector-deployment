@@ -21,6 +21,7 @@ final class Navigation {
             new Entry("nav.models", "/admin/models"),
             new Entry("nav.runs", "/admin/runs"),
             new Entry("nav.generators", "/admin/generators"),
+            new Entry("nav.releases", "/admin/releases"),
             new Entry("nav.audit", "/admin/audit"));
 
     private Navigation() {

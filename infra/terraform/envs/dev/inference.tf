@@ -147,7 +147,7 @@ resource "aws_lambda_function" "inference" {
 
 # Alias `champion` — API zawsze woła alias, nigdy wersję bezpośrednio (ADR-0004, ADR-0012).
 # Terraform tworzy alias, ale NIE przełącza go przy kolejnych `apply`. Wersje publikuje i alias przełącza
-# procedura wydania (ADR-0023): przejściowo `scripts/deploy_inference.py`, docelowo admin-api (#36).
+# procedura wydania w admin-api (ADR-0025, panel → Wydania); awaryjny rollback: `scripts/deploy_inference.py` (ADR-0029).
 # Źródłem prawdy o obrazie, modelu i wersji championa jest AWS (alias), nie ten plik.
 resource "aws_lambda_alias" "champion" {
   count            = local.inference_enabled ? 1 : 0

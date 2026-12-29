@@ -5,3 +5,5 @@ https://github.com/explosion/spacy-models/releases/download/pl_core_news_md-3.8.
 xgboost>=3.0,<4
 scikit-learn>=1.5
 pandas>=2.2
+# build_v1_1.py sprawdza metadata.json kontraktem model-metadata.v1 (jak job CI "contracts").
+jsonschema==4.26.0

@@ -18,9 +18,10 @@ public record ImportView(ImportReport report, String fileError, List<IssueRow> i
     /**
      * Odrzucony rekord do tabeli raportu.
      *
+     * @param field        nazwa pola rekordu po polsku albo „cały rekord”, gdy wiersz nie jest obiektem JSON
      * @param existingHref link do istniejącej próbki (duplikat) albo {@code null}
      * @param testSet      duplikat próbki z aktualnego zbioru testowego
      */
-    public record IssueRow(int record, String code, String message, String existingHref, boolean testSet) {
+    public record IssueRow(int record, String field, String code, String message, String existingHref, boolean testSet) {
     }
 }

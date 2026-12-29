@@ -182,7 +182,7 @@ class ViewRecordsTest {
     @Test
     void importReportAccountsForEveryRecord() {
         var report = new ImportReport("probki.jsonl", 3, List.of(10L, 11L),
-                List.of(new ImportReport.ImportIssue(2, "EXACT_DUPLICATE", 4L)));
+                List.of(new ImportReport.ImportIssue(2, "text", "EXACT_DUPLICATE", 4L)));
 
         assertThat(report.issues()).singleElement().extracting(ImportReport.ImportIssue::existingSampleId)
                 .isEqualTo(4L);

@@ -70,7 +70,7 @@ public abstract class SamplePortContractTest {
         long id = port.add(sample("Ten sam tekst dwa razy."));
 
         var violation = assertInvalid(() -> port.add(sample("  Ten sam tekst dwa razy.  ")), "text", "DUPLICATE");
-        assertThat(violation.href()).endsWith("/" + id);
+        assertThat(violation.href()).isEqualTo("/admin/samples/" + id);
     }
 
     @Test
@@ -179,11 +179,28 @@ public abstract class SamplePortContractTest {
         assertThat(report.filename()).isEqualTo("probki.jsonl");
         assertThat(report.records()).isEqualTo(5);
         assertThat(report.createdIds()).hasSize(1);
-        assertThat(report.issues()).extracting(i -> i.record() + ":" + i.code())
-                .containsExactly("2:EXACT_DUPLICATE", "3:REQUIRED", "4:INVALID_RECORD", "5:EXACT_DUPLICATE");
+        assertThat(report.issues()).extracting(i -> i.record() + ":" + i.field() + ":" + i.code())
+                .containsExactly("2:text:EXACT_DUPLICATE", "3:text:REQUIRED", "4:null:INVALID_RECORD",
+                        "5:text:EXACT_DUPLICATE");
         assertThat(report.issues().get(0).existingSampleId()).isEqualTo(existing);
         assertThat(report.issues().get(3).existingSampleId()).isEqualTo(report.createdIds().get(0));
         assertThat(port.detail(report.createdIds().get(0)).row().domain()).isEqualTo("blog");
+    }
+
+    @Test
+    void importNamesTheFieldOfTheRejectedRecord() {
+        var report = port.importFile(upload("""
+                {"text": 42}
+                {"text": "Rekord z nieznaną domeną.", "domain": "kosmos"}
+                {"text": "Rekord ze złym kodem domeny.", "domain": "Zła Domena"}
+                ["tablica"]
+                """));
+
+        assertThat(report.createdIds()).isEmpty();
+        assertThat(report.issues()).extracting(i -> i.record() + ":" + i.field() + ":" + i.code())
+                .containsExactly("1:text:INVALID", "2:domain:UNKNOWN", "3:domain:INVALID", "4:null:INVALID_RECORD");
+        assertInvalid(() -> port.add(new NewSample("Próbka z nieznaną domeną.", "kosmos", null, null, null)),
+                "domain", "UNKNOWN");
     }
 
     @Test
