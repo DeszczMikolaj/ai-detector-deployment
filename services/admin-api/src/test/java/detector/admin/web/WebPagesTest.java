@@ -54,7 +54,8 @@ class WebPagesTest {
         Document doc = page(get("/admin"));
 
         assertThat(doc.select("html").attr("lang")).isEqualTo("pl");
-        assertThat(doc.title()).isEqualTo("Przegląd stanu · Panel administratora TAI-DETEKTOR");
+        assertThat(doc.title()).isEqualTo("Przegląd stanu · Plaudit · panel administratora");
+        assertThat(doc.select("header .micro-label").text()).isEqualTo("Plaudit · panel administratora");
         assertThat(doc.select(".badge--env").text()).isEqualTo("DEV");
         assertThat(doc.select("nav[aria-label] a[aria-current=page]").text()).isEqualTo("Przegląd");
         assertThat(doc.select("a[href=#main]")).hasSize(1);
@@ -126,6 +127,7 @@ class WebPagesTest {
         assertThat(form.select("input#username[name=username][autocomplete=username][required]")).hasSize(1);
         assertThat(form.select("input#password[name=password][type=password][autocomplete=current-password]"))
                 .hasSize(1);
+        assertThat(doc.select("header .micro-label").text()).isEqualTo("Plaudit · panel administratora");
         assertThat(doc.select("nav")).as("bez nawigacji przed zalogowaniem").isEmpty();
         assertThat(doc.select("[role=alert]")).isEmpty();
         assertNoInlineCode(doc);
