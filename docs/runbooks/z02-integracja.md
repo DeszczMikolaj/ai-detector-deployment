@@ -127,7 +127,7 @@ Jeśli znacznik gdziekolwiek wystąpi: wycofaj integrację (niżej), zgłoś mie
 
 ## 4. Testy po wdrożeniu
 
-`web-smoke` uruchamia się sam po każdym udanym przebiegu `web` na `main` i nie wywołuje usługi oceny: sprawdza strony, nagłówki, zasoby, 404 i odrzucenie pustego tekstu.
+`web-smoke` uruchamia się sam po każdym udanym przebiegu `web` na `main` oraz co 6 godzin i nie wywołuje usługi oceny: sprawdza strony, nagłówki, zasoby, 404 i odrzucenie pustego tekstu.
 
 Jedną ocenę prawdziwą usługą wykonuje tylko ręczne uruchomienie: Actions → **web-smoke** → **Run workflow** → zaznacz „Wykonaj jedną ocenę prawdziwą usługą”. Test wysyła wtedy dokładnie jedno żądanie z tekstem kontrolnym, bez ponowień. Powód: limit 10 ocen na minutę i koszt wywołania Lambdy. Taka ocena trafia do `inference-log` jak każda inna.
 

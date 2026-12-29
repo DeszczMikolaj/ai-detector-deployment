@@ -1,12 +1,16 @@
 # Testy dymne wdrożonego Workera `web` (przygotowanie Z02): po udanym przebiegu `web` na main
-# (czyli po wdrożeniu produkcyjnym) i ręcznie, np. dla adresu podglądu PR.
+# (czyli po wdrożeniu produkcyjnym), co 6 godzin jako monitoring dostępności i ręcznie, np. dla
+# adresu podglądu PR.
 #
 # Bez sekretów: testy wysyłają tylko syntetyczny tekst do publicznego adresu. Wynik niczego nie
 # cofa i nie blokuje; czerwony przebieg oznacza, że produkcja działa inaczej, niż zakłada kod.
 #
-# Po wdrożeniu testy nie wywołują usługi oceny. Jedną ocenę syntetycznego tekstu kontrolnego
+# Po wdrożeniu i z harmonogramu testy nie wywołują usługi oceny. Jedną ocenę syntetycznego tekstu kontrolnego
 # (contracts/inference/smoke-text.txt) wykonuje tylko ręczne uruchomienie z remote_eval: limit
 # 10 ocen / 60 s i koszt wywołania Lambdy.
+#
+# Harmonogram sprawdza produkcję kodem z main. Gdy wdrożenie z main czeka na zatwierdzenie, test
+# może zgłosić różnicę, która zniknie po wdrożeniu.
 name: web-smoke
 
 on:
@@ -14,6 +18,9 @@ on:
     workflows: [web]
     types: [completed]
     branches: [main]
+  # Poza pełną godziną: GitHub opóźnia wtedy zaplanowane przebiegi. Czas UTC.
+  schedule:
+    - cron: "17 */6 * * *"
   workflow_dispatch:
     inputs:
       base_url:
@@ -36,10 +43,14 @@ jobs:
   smoke:
     name: Testy wdrożonego Workera (Playwright)
     if: >-
-      github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event != 'pull_request')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    permissions:
+      contents: read
+      # Wynik poprzedniego zaplanowanego przebiegu (krok „Dostępność”).
+      actions: read
     defaults:
       run:
         working-directory: services/web
@@ -72,7 +83,18 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Testy wdrożonego Workera
+        id: smoke
         run: npm run test:remote
+
+      # Jeden błąd bywa chwilowy. Dwa z rzędu (ok. 6 godzin) oznaczają awarię, więc podsumowanie
+      # mówi o tym wprost i odsyła do runbooka.
+      - name: Dostępność (harmonogram)
+        if: always() && github.event_name == 'schedule'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUTCOME: ${{ steps.smoke.outcome }}
+        run: bash scripts/ci/availability-summary.sh
 
       - name: Raport Playwright (tylko przy błędzie)
         if: failure()

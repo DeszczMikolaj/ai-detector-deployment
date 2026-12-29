@@ -101,7 +101,7 @@ E2E_BASE_URL=https://web.plai-detektor.workers.dev npm run test:remote
 - bez zmiennej usługa oceny nie jest wywoływana;
 - `E2E_REMOTE_EVAL=1` wykonuje dokładnie jedną ocenę tekstu kontrolnego (`contracts/inference/smoke-text.txt`) ze znacznikiem WN-10, bez ponowień, i wypisuje znacznik oraz `request_id` do wyszukania w logach.
 
-W CI robi to `.github/workflows/web-smoke.yml`: po każdym udanym przebiegu `web` na `main` bez oceny, a z oceną tylko przy ręcznym uruchomieniu. Procedura integracji: `docs/runbooks/z02-integracja.md`. Rozmiary i czasy: `docs/design/frontend/budzety.md`.
+W CI robi to `.github/workflows/web-smoke.yml`: po każdym udanym przebiegu `web` na `main` i co 6 godzin (monitoring dostępności) bez oceny, a z oceną tylko przy ręcznym uruchomieniu. Procedura integracji: `docs/runbooks/z02-integracja.md`. Rozmiary i czasy: `docs/design/frontend/budzety.md`.
 
 ## Prywatność i logi
 
