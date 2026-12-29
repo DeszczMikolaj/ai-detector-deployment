@@ -1,5 +1,6 @@
 import type { Child } from "hono/jsx";
 import { MAX_TEXT_CHARS, MIN_ESTIMATED_TOKENS, TARGET_TOKENS } from "../evaluation/limits.ts";
+import { EXAMPLES } from "../examples.ts";
 import type { ErrorMessage } from "../messages-pl.ts";
 import { messages } from "../messages-pl.ts";
 
@@ -41,6 +42,7 @@ export function HomePage({ text = "", region }: HomePageProps) {
         data-msg-ready={m.estimate.ready}
         data-msg-pending={m.pending}
         data-msg-cold-start={m.coldStart}
+        data-msg-replace={m.examples.confirmReplace}
       >
         <div class="field">
           <label class="field__label" for="text">
@@ -80,6 +82,23 @@ export function HomePage({ text = "", region }: HomePageProps) {
             announce text that merely becomes visible. progressive.js writes the waiting state
             into this live region, which is always in the document. */}
         <p class="sr-only" id="evaluate-status" role="status" aria-live="polite" data-evaluate-status=""></p>
+        {/* Plain links, so they work without JavaScript; only the number of the example is in
+            the URL. progressive.js fills the field in place and asks before replacing own text. */}
+        <div class="flex flex-col gap-2" role="group" aria-labelledby="examples-label" aria-describedby="examples-hint">
+          <p class="field__label" id="examples-label">
+            {m.examples.label}
+          </p>
+          <p class="field__hint" id="examples-hint">
+            {m.examples.hint}
+          </p>
+          <div class="flex flex-wrap gap-2">
+            {Object.entries(EXAMPLES).map(([id, example]) => (
+              <a class="btn btn--secondary" href={`/?przyklad=${id}`} data-example={id}>
+                {m.examples[example.style]}
+              </a>
+            ))}
+          </div>
+        </div>
       </form>
       <div id="result" role="region" aria-label={m.resultRegion}>
         {region}

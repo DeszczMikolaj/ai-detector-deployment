@@ -9,6 +9,7 @@ export const ANCHORS = {
   windows: "fragmenty",
   coldStart: "zimny-start",
   limits: "ograniczenia",
+  nextSteps: "co-zrobic",
   glossary: "slownik-cech",
 } as const;
 

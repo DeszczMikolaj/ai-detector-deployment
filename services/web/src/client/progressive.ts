@@ -38,6 +38,32 @@ function init(): void {
   textarea.addEventListener("input", update);
   update();
 
+  // "Wstaw przykład": the link loads the page with the example in the field. Here only the
+  // field changes, so a result below stays, and own text is never replaced without asking.
+  let inserted = textarea.value;
+  for (const link of form.querySelectorAll<HTMLAnchorElement>("a[data-example]")) {
+    link.addEventListener("click", (event) => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+      event.preventDefault();
+      const own = textarea.value.trim() !== "" && textarea.value !== inserted;
+      if (own && !window.confirm(form.dataset.msgReplace ?? "")) return;
+      void insertExample(link.href);
+    });
+  }
+  const insertExample = async (href: string) => {
+    try {
+      const page = new DOMParser().parseFromString(await (await fetch(href)).text(), "text/html");
+      const text = page.querySelector<HTMLTextAreaElement>("textarea[name=text]")?.value;
+      if (!text) throw new Error("no example");
+      textarea.value = inserted = text;
+      update();
+      textarea.focus();
+      textarea.setSelectionRange(0, 0);
+    } catch {
+      window.location.assign(href);
+    }
+  };
+
   // Honest waiting: after 3 s say that the model may be starting (no fake progress).
   // The same texts go to a live region, so screen readers announce them too.
   const coldStart = form.querySelector<HTMLElement>("[data-cold-start]");

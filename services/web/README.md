@@ -64,7 +64,7 @@ Budżet CPU: walidacja i render największej fikstury zajmują ≤ 5 ms (darmowy
 - Wynik linkuje do pojęć na `/methodology` (WF-C-13). Linki otwierają nową kartę, bo wynik nie ma adresu URL i po przejściu na inną stronę by zniknął. Kotwice są w `src/views/anchors.ts`; `test/info.test.tsx` sprawdza, że każda istnieje na stronie i że identyfikatory są unikalne.
 - Informacja o inspektorze ochrony danych na `/privacy` ma znacznik `[DO UZUPEŁNIENIA PRZEZ ZESPÓŁ]` (decyzja S9). `npm run check:placeholders` zgłasza go w CI jako `::warning::`, bez blokowania wdrożenia; dane trzeba wpisać w `messages-pl.ts` przed Z07.
 - Teksty obu stron są w `messages-pl.ts` (sekcje z `id`), wspólny widok to `InfoPage` (`src/views/info.tsx`).
-- Przykładowe teksty (WF-C-15, Could) są na liście cięć i jeszcze ich nie ma.
+- Przykładowe teksty (WF-C-15, S14) są w `src/examples.ts`: syntetyczne, po co najmniej 300 tokenów. Link `/?przyklad=1` albo `2` wypełnia pole także bez JS; w adresie jest tylko numer. Z JS `progressive.js` podmienia samo pole i pyta, zanim zastąpi wpisany tekst.
 
 ## Testy E2E (Z04)
 

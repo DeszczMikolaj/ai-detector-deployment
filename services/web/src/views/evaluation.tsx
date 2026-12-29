@@ -23,7 +23,8 @@ export function EvaluationResult({ response, requestId }: { response: EvaluateRe
       <Flags response={response} />
       <ShapList response={response} />
       <p class="prose-read" data-disclaimer>
-        {messages.result.disclaimer} <TermLink to="limits">{messages.result.links.limits}</TermLink>
+        {messages.result.disclaimer} <TermLink to="nextSteps">{messages.result.links.nextSteps}</TermLink>{" "}
+        <TermLink to="limits">{messages.result.links.limits}</TermLink>
       </p>
       <TechDetails response={response} />
       <p class="text-help">

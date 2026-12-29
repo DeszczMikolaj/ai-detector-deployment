@@ -1,0 +1,76 @@
+
+ ⛅️ wrangler 4.173.1 (update available 4.175.0)
+───────────────────────────────────────────────
+[33m▲ [43;33m[[43;30mWARNING[43;33m][0m [1mUSE `cf`, THE CLOUDFLARE CLI[0m
+
+  `cf` 1.0 is now Cloudflare's recommended default CLI.
+  Use it alongside Wrangler for account and platform resource tasks, and find commands in plain language.
+  For Workers, `cf` offers typed configuration and reusable builds.
+  
+  Global install (`npm install -g cf@latest`) or read-only migration preview (`npx cf migrate --dry-run`).
+  Each option requires explicit user approval before running or installing `cf` or changing the project.
+  Read the docs at [4mhttps://developers.cloudflare.com/cf/[0m
+  Set WRANGLER_HIDE_BANNER=true to hide the Wrangler banner.
+
+
+Your Worker has access to the following bindings:
+Binding                                         Resource                  Mode
+env.EVAL_LIMITER (10 requests/60s)              Rate Limit                local
+env.ASSETS                                      Assets                    local
+env.EVALUATE_URL ("(hidden)")                   Environment Variable      local
+env.ORIGIN_VERIFY_SECRET ("(hidden)")           Environment Variable      local
+env.DEMO_MODE ("(hidden)")                      Environment Variable      local
+
+Wrangler detected this dev session is running in an AI agent.
+The Local Explorer API is available at http://127.0.0.1:8793/cdn-cgi/local/explorer/api
+Useful routes:
+  GET http://127.0.0.1:8793/cdn-cgi/local/explorer/api/local/workers - local Workers and bindings
+  POST http://127.0.0.1:8793/cdn-cgi/local/explorer/api/local/scheduled?worker=<name> - invoke a Worker's scheduled handler; cron is required (see the OpenAPI schema for the full request)
+  GET http://127.0.0.1:8793/cdn-cgi/local/explorer/api/storage/kv/namespaces - KV namespaces
+  GET http://127.0.0.1:8793/cdn-cgi/local/explorer/api/d1/database - D1 databases
+  GET http://127.0.0.1:8793/cdn-cgi/local/explorer/api/r2/buckets - R2 buckets
+  GET http://127.0.0.1:8793/cdn-cgi/local/explorer/api/workers/durable_objects/namespaces - Durable Object namespaces
+  GET http://127.0.0.1:8793/cdn-cgi/local/explorer/api/workflows - Workflows
+  POST http://127.0.0.1:8793/cdn-cgi/local/explorer/api/local/observability/query - run a read-only SQL query (SELECT/WITH only) over captured request traces and console logs. Tables: spans, logs (read attributes via json(attributes)). Example:
+    curl -X POST http://127.0.0.1:8793/cdn-cgi/local/explorer/api/local/observability/query -H 'Content-Type: application/json' -d '{"sql":"SELECT service, name, outcome, duration_ms FROM spans WHERE parent_id IS NULL LIMIT 20"}'
+  POST http://127.0.0.1:8793/cdn-cgi/local/explorer/api/local/observability/clear - clear all captured traces and logs
+If the routes above don't cover what you need, fetch the full OpenAPI schema (large - use only as a last resort):
+  GET http://127.0.0.1:8793/cdn-cgi/local/explorer/api - OpenAPI schema
+⎔ Starting local server...
+[wrangler:info] ✨ Parsed 2 valid header rules.
+[wrangler:info] Ready on http://127.0.0.1:8793
+{"ts":"2026-12-16T23:31:02.761Z","level":"info","event":"request","request_id":"01a28131-ede8-7605-ad13-697017b11e87","method":"GET","route":"/healthz","status":200,"duration_ms":1}
+[wrangler:info] GET /healthz 200 OK (1728ms)
+{"ts":"2026-12-16T23:31:02.949Z","level":"info","event":"request","request_id":"01a28131-eea4-76d4-97f2-307de98caf30","method":"GET","route":"/healthz","status":200,"duration_ms":1}
+[wrangler:info] GET /healthz 200 OK (1717ms)
+{"ts":"2026-12-16T23:31:04.423Z","level":"info","event":"request","request_id":"01a28131-f45e-7b90-b843-a11784c52e80","method":"GET","route":"/","status":200,"duration_ms":9}
+[wrangler:info] GET / 200 OK (136ms)
+{"ts":"2026-12-16T23:31:12.732Z","level":"info","event":"request","request_id":"01a28132-14db-7d79-b264-0bf0fb8f4503","method":"GET","route":"/","status":200,"duration_ms":1}
+[wrangler:info] GET / 200 OK (126ms)
+[wrangler:info] GET /assets/web.5bd3b55514.css 200 OK (13ms)
+[wrangler:info] GET /assets/htmx.d6fdc75f20.js 200 OK (24ms)
+[wrangler:info] GET /assets/progressive.7071552b10.js 200 OK (23ms)
+{"ts":"2026-12-16T23:31:12.986Z","level":"info","event":"request","request_id":"01a28132-15d9-75f9-890f-0497e1865324","method":"GET","route":"unmatched","status":404,"duration_ms":1}
+[wrangler:info] GET /favicon.ico 404 Not Found (271ms)
+{"ts":"2026-12-16T23:31:15.595Z","level":"info","event":"evaluation","request_id":"01a28132-1fa5-7d7e-80e4-302f29fd0e6f","char_count":1827,"outcome":"ok","status":200,"duration_ms":16}
+{"ts":"2026-12-16T23:31:15.640Z","level":"info","event":"request","request_id":"01a28132-1fa5-7d7e-80e4-302f29fd0e6f","method":"POST","route":"/analyze","status":200,"duration_ms":147}
+[wrangler:info] POST /analyze 200 OK (315ms)
+{"ts":"2026-12-16T23:31:15.973Z","level":"info","event":"evaluation","request_id":"01a28132-2151-7877-a547-ca54a7c5bcaa","char_count":1445,"outcome":"ok","status":200,"duration_ms":4}
+{"ts":"2026-12-16T23:31:15.976Z","level":"info","event":"request","request_id":"01a28132-2151-7877-a547-ca54a7c5bcaa","method":"POST","route":"/analyze","status":200,"duration_ms":55}
+[wrangler:info] POST /analyze 200 OK (214ms)
+{"ts":"2026-12-16T23:31:16.281Z","level":"info","event":"evaluation","request_id":"01a28132-2294-7e9e-b315-dba12e5aacf3","char_count":1619,"outcome":"text_too_short","status":422,"duration_ms":3}
+{"ts":"2026-12-16T23:31:16.282Z","level":"info","event":"request","request_id":"01a28132-2294-7e9e-b315-dba12e5aacf3","method":"POST","route":"/analyze","status":422,"duration_ms":38}
+[wrangler:info] POST /analyze 422 Unprocessable Entity (193ms)
+{"ts":"2026-12-16T23:31:16.648Z","level":"info","event":"evaluation","request_id":"01a28132-23ef-7b61-a81a-92f0f99695bf","char_count":1906,"outcome":"ok","status":200,"duration_ms":3}
+{"ts":"2026-12-16T23:31:16.651Z","level":"info","event":"request","request_id":"01a28132-23ef-7b61-a81a-92f0f99695bf","method":"POST","route":"/analyze","status":200,"duration_ms":60}
+[wrangler:info] POST /analyze 200 OK (222ms)
+{"ts":"2026-12-16T23:31:17.068Z","level":"info","event":"evaluation","request_id":"01a28132-259f-7beb-b35b-f41ba70b4c01","char_count":2282,"outcome":"ok","status":200,"duration_ms":4}
+{"ts":"2026-12-16T23:31:17.070Z","level":"info","event":"request","request_id":"01a28132-259f-7beb-b35b-f41ba70b4c01","method":"POST","route":"/analyze","status":200,"duration_ms":47}
+[wrangler:info] POST /analyze 200 OK (239ms)
+{"ts":"2026-12-16T23:31:35.281Z","level":"info","event":"request","request_id":"01a28132-6cf0-7d6b-a765-accc69902629","method":"GET","route":"/","status":200,"duration_ms":0}
+[wrangler:info] GET / 200 OK (103ms)
+{"ts":"2026-12-16T23:31:35.409Z","level":"info","event":"request","request_id":"01a28132-6d70-76e9-90bd-49df718b50d8","method":"GET","route":"unmatched","status":404,"duration_ms":1}
+[wrangler:info] GET /favicon.ico 404 Not Found (107ms)
+{"ts":"2026-12-16T23:31:38.190Z","level":"info","event":"evaluation","request_id":"01a28132-7780-71a5-8105-d3f8b532cc6c","char_count":1772,"outcome":"ok","status":200,"duration_ms":5}
+{"ts":"2026-12-16T23:31:38.193Z","level":"info","event":"request","request_id":"01a28132-7780-71a5-8105-d3f8b532cc6c","method":"POST","route":"/analyze","status":200,"duration_ms":209}
+[wrangler:info] POST /analyze 200 OK (368ms)

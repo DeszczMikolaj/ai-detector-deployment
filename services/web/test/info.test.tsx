@@ -84,6 +84,14 @@ describe("GET /methodology", () => {
     expect(markup).not.toContain("<script");
   });
 
+  it("says what to do with a result and which risks are not measured", async () => {
+    const markup = await page("/methodology");
+    expect(markup).toContain("Poproś o szkice, notatki i historię wersji dokumentu.");
+    expect(markup).toContain("nie może być jedyną podstawą decyzji");
+    expect(markup).toContain("nie jest przeznaczone do oceniania prac zaliczeniowych i egzaminów");
+    expect(markup).toContain("nie zmierzyliśmy tego ryzyka");
+  });
+
   it("keeps the section ids of the catalogue and the anchors table in step", () => {
     const sectionIds = messages.methodology.sections.map((s) => s.id);
     for (const [key, id] of Object.entries(ANCHORS)) {
