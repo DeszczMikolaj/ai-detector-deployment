@@ -230,7 +230,7 @@ export const messages = {
         id: "zimny-start",
         title: "Dlaczego pierwsza ocena trwa dłużej",
         paragraphs: [
-          "Po dłuższej przerwie model jest uśpiony, żeby nie generować kosztów. Pierwsza ocena musi go uruchomić i może potrwać do 30 sekund; kolejne trwają zwykle poniżej sekundy.",
+          "Po dłuższej przerwie model jest uśpiony, żeby nie generować kosztów. Pierwsza ocena musi go uruchomić i może potrwać do 30 sekund; kolejne trwają zwykle poniżej sekundy, a dłuższe teksty: kilka sekund.",
           "Jeśli odpowiedź nie przyjdzie w 28 sekund, strona przerywa oczekiwanie i proponuje ponowienie. Tekst zostaje w formularzu.",
         ],
       },
@@ -258,9 +258,9 @@ export const messages = {
         title: "Administrator danych",
         paragraphs: [
           "Administratorem danych jest zespół projektu TAI-DETEKTOR, studenckiego projektu wdrożeniowego systemu oceny stylu tekstów.",
-          // S3 (16.12.2026): the team fills this in before Z07; scripts/check-placeholders.mjs warns in CI.
-          "Kontakt z administratorem: [DO UZUPEŁNIENIA PRZEZ ZESPÓŁ].",
-          // S9 (21.12.2026): no source for this statement yet; the team fills it in.
+          "Kontakt z administratorem: 273169@student.pwr.edu.pl.",
+          // S9 (21.12.2026): no source for this statement yet; the team fills it in before Z07,
+          // scripts/check-placeholders.mjs warns in CI.
           "Inspektor ochrony danych: [DO UZUPEŁNIENIA PRZEZ ZESPÓŁ].",
         ],
       },
@@ -287,17 +287,17 @@ export const messages = {
         paragraphs: [
           "Cloudflare, Inc.: hosting panelu i limit ocen. Cloudflare jako dostawca może przetwarzać adres IP zgodnie ze swoimi zasadami.",
           "Amazon Web Services: usługa oceny w regionie Unii Europejskiej (Sztokholm, eu-north-1).",
-          // S9 (21.12.2026): the legal basis of the transfer needs a source first.
-          "Cloudflare działa w sieci globalnej, także poza Europejskim Obszarem Gospodarczym. Podstawa przekazania danych poza EOG: [DO UZUPEŁNIENIA PRZEZ ZESPÓŁ].",
+          // Transfer mechanisms Cloudflare declares: https://www.cloudflare.com/trust-hub/gdpr/
+          "Cloudflare działa w sieci globalnej, także poza Europejskim Obszarem Gospodarczym. Podstawą przekazania danych do Cloudflare w USA jest decyzja Komisji Europejskiej o ramach ochrony danych UE–USA (Data Privacy Framework), a w pozostałych przypadkach standardowe klauzule umowne.",
         ],
       },
       {
         id: "okres",
         title: "Jak długo przechowujemy dane",
         paragraphs: [
-          "Tekst: tylko w pamięci, na czas oceny (zwykle poniżej sekundy, najwyżej 28 sekund). Nie trafia do logów, adresów URL, pamięci podręcznej, ciasteczek ani localStorage.",
+          "Tekst: tylko w pamięci, na czas oceny (zwykle poniżej sekundy, dłuższe teksty: kilka sekund, najwyżej 28 sekund). Nie trafia do logów, adresów URL, pamięci podręcznej, ciasteczek ani localStorage.",
           "Adres IP: tylko w liczniku limitu, przez 60 sekund.",
-          "Logi panelu (bez tekstu i bez adresu IP): do 7 dni. Logi usługi oceny: 14 dni. Dane techniczne do monitorowania modelu (skrót, cechy, wynik): do 90 dni.",
+          "Logi panelu (bez tekstu i bez adresu IP): do 7 dni. Logi usługi oceny: 14 dni. Dane techniczne do monitorowania modelu (skrót, cechy, wynik): ok. 4 miesięcy, a w kopiach zapasowych bazy do 30 dni dłużej.",
         ],
       },
       {

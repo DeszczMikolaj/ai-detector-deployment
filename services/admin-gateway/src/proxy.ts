@@ -41,6 +41,12 @@ export function buildUpstreamRequest(incoming: Request, ctx: UpstreamContext): R
   if (clientIp) headers.set("X-Forwarded-For", clientIp);
   headers.set("X-Request-Id", ctx.requestId);
 
+  // The scheme of the URL passed to a Workers VPC binding picks the port and TLS on the hop from the
+  // tunnel to admin-api. The VPC service exposes only http_port 8080 (plain HTTP inside the EC2
+  // instance), so the upstream URL is always http:; the Worker-to-tunnel hop stays encrypted, and
+  // X-Forwarded-Proto above still tells Spring the browser used HTTPS.
+  url.protocol = "http:";
+
   return new Request(url, {
     method: incoming.method,
     headers,

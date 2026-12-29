@@ -78,7 +78,7 @@ Każda ocena i każde odrzucenie tekstu klienta (`TEXT_TOO_LONG`, `TEXT_TOO_SHOR
 | Zmienna | Domyślnie | Opis |
 |---|---|---|
 | `MODEL_URI` | — (wymagana) | `s3://<bucket>/models/<wersja>/` albo katalog lokalny |
-| `MODEL_SHA256` | — (wymagana) | SHA-256 `checksums.json` artefaktu (ADR-0023); ustawia procedura wydania (`scripts/deploy_inference.py`, admin-api), Terraform go nie zmienia |
+| `MODEL_SHA256` | — (wymagana) | SHA-256 `checksums.json` artefaktu (ADR-0023); ustawia procedura wydania w admin-api (ADR-0025), Terraform go nie zmienia |
 | `MODEL_WORKDIR` | `/tmp/model` | dokąd pobrać artefakt z S3 |
 | `INFERENCE_LOG_QUEUE_URL` | — (wymagana) | URL kolejki SQS `inference-log` (Terraform: `aws_sqs_queue.inference_log`) |
 | `ORIGIN_VERIFY_PARAM` | — (wymagana) | nazwa parametru SSM z sekretem `X-Origin-Verify` (nie sam sekret); Terraform: `/ai-text-detector/inference/origin-verify` |

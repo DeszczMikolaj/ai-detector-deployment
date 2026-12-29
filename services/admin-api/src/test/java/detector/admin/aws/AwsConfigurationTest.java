@@ -60,6 +60,8 @@ class AwsConfigurationTest {
         assertThatThrownBy(() -> adapter.promote(new InferenceReleasePort.PromoteRequest("s3://b/models/v2/", null)))
                 .isInstanceOf(AwsDisabledException.class);
         assertThatThrownBy(() -> adapter.rollback("6")).isInstanceOf(AwsDisabledException.class);
+        assertThatThrownBy(() -> adapter.releaseCode("abc1234")).isInstanceOf(AwsDisabledException.class);
+        assertThatThrownBy(adapter::releaseConfig).isInstanceOf(AwsDisabledException.class);
         assertThatThrownBy(adapter::stopSelf).isInstanceOf(AwsDisabledException.class);
         assertThatThrownBy(adapter::readChampion)
                 .isInstanceOf(AwsDisabledException.class)
