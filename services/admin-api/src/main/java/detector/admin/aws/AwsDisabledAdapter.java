@@ -51,6 +51,16 @@ public class AwsDisabledAdapter implements BatchJobPort, ArtifactStorePort, Cham
     }
 
     @Override
+    public ReleaseResult releaseCode(String imageTag) {
+        throw new AwsDisabledException();
+    }
+
+    @Override
+    public ReleaseResult releaseConfig() {
+        throw new AwsDisabledException();
+    }
+
+    @Override
     public void stopSelf() {
         throw new AwsDisabledException();
     }

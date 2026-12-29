@@ -103,7 +103,7 @@ public class OverviewAdapter implements OverviewPort {
                 WHERE r.status = 'champion'""", Map.of());
         if (rows.isEmpty()) {
             alerts.add(new AlertItem(Severity.WARNING, "NO_CHAMPION", "Rejestr modeli nie ma championa", null,
-                    "/models"));
+                    "/admin/models"));
             return Optional.empty();
         }
         Map<String, Object> r = rows.getFirst();
@@ -123,7 +123,7 @@ public class OverviewAdapter implements OverviewPort {
         if (promotedAt == null || r.get("test_set") == null || metrics.size() < 3) {
             // Champion bez raportu ewaluacji (np. przed importem raportu v1.1): karta nie ma czego pokazać.
             alerts.add(new AlertItem(Severity.WARNING, "CHAMPION_REPORT_MISSING",
-                    "Champion " + version + " nie ma raportu ewaluacji albo daty promocji", null, "/models/" + version));
+                    "Champion " + version + " nie ma raportu ewaluacji albo daty promocji", null, "/admin/models/" + version));
             return Optional.empty();
         }
         return Optional.of(new ChampionCard(version, toOffset(promotedAt), metrics.get("roc_auc"),
@@ -148,7 +148,7 @@ public class OverviewAdapter implements OverviewPort {
         int pendingReview = ((Number) pending.get("n")).intValue();
         if (pendingReview > 0) {
             alerts.add(new AlertItem(Severity.INFO, "PENDING_SAMPLES", "Próbki czekające na decyzję: " + pendingReview,
-                    toOffset(pending.get("since")), "/samples?status=PENDING"));
+                    toOffset(pending.get("since")), "/admin/samples?status=PENDING"));
         }
         return new SamplesProgress(validatedUnused, settings.integer(Settings.MIN_NEW_SAMPLES), pendingReview);
     }
@@ -172,7 +172,7 @@ public class OverviewAdapter implements OverviewPort {
         String step = (String) r.get("current_step");
         if (status == RunStatus.AWAITING_DECISION && r.get("challenger") != null) {
             alerts.add(new AlertItem(Severity.INFO, "AWAITING_DECISION", "Challenger " + r.get("challenger")
-                    + " czeka na decyzję", null, "/models/" + r.get("challenger")));
+                    + " czeka na decyzję", null, "/admin/models/" + r.get("challenger")));
         }
         Map<String, Object> jobs = jdbc.queryForMap("""
                 SELECT count(*) FILTER (WHERE state = 'FAILED') AS failed,
@@ -185,11 +185,11 @@ public class OverviewAdapter implements OverviewPort {
         long stuck = ((Number) jobs.get("stuck")).longValue();
         if (failed > 0) {
             alerts.add(new AlertItem(Severity.ERROR, "FAILED_CHUNKS", "Nieudane zadania uruchomienia: " + failed, null,
-                    "/runs/" + runId + "/jobs"));
+                    "/admin/runs/" + runId + "/jobs"));
         }
         if (stuck > 0) {
             alerts.add(new AlertItem(Severity.WARNING, "RUNNABLE_TOO_LONG", "Zadania czekające na zasoby zbyt długo: "
-                    + stuck, toOffset(jobs.get("stuck_since")), "/runs/" + runId + "/jobs"));
+                    + stuck, toOffset(jobs.get("stuck_since")), "/admin/runs/" + runId + "/jobs"));
         }
         return Optional.of(new ActiveRunSummary(runId, status, step == null ? "W kolejce" : STEP_LABELS.get(step),
                 (Integer) r.get("progress_done"), (Integer) r.get("progress_total"), (String) r.get("queue"),
@@ -208,7 +208,7 @@ public class OverviewAdapter implements OverviewPort {
             return Optional.empty();
         }
         return Optional.of(new AlertItem(Severity.ERROR, "ALIAS_MISMATCH", sync.detail(),
-                sync.checkedAt() == null ? null : sync.checkedAt().atOffset(ZoneOffset.UTC), "/models"));
+                sync.checkedAt() == null ? null : sync.checkedAt().atOffset(ZoneOffset.UTC), "/admin/models"));
     }
 
     private static OffsetDateTime toOffset(Object value) {

@@ -21,6 +21,9 @@ public class AuditWriter {
     public static final String SAMPLE_REJECTED = "SAMPLE_REJECTED";
     public static final String SAMPLES_BULK_APPROVED = "SAMPLES_BULK_APPROVED";
     public static final String SAMPLES_BULK_REJECTED = "SAMPLES_BULK_REJECTED";
+    public static final String MODEL_PROMOTION_STARTED = "MODEL_PROMOTION_STARTED";
+    public static final String MODEL_ROLLBACK_STARTED = "MODEL_ROLLBACK_STARTED";
+    public static final String MODEL_REJECTED = "MODEL_REJECTED";
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
 
