@@ -27,6 +27,14 @@ export const messages = {
     textLabel: "Tekst do oceny",
     textHint: "Do 20 000 znaków. Tekst nie jest zapisywany ani logowany.",
     privacyLink: "Jak chronimy tekst",
+    // WF-C-15 (S14): the labels name the style only, because the model may rate either text either way.
+    examples: {
+      label: "Przykładowe teksty",
+      hint: "Napisane na potrzeby tej strony. Model może ocenić każdy z nich inaczej, niż się spodziewasz.",
+      casual: "Wstaw przykład: styl swobodny",
+      formal: "Wstaw przykład: styl formalny",
+      confirmReplace: "Zastąpić wpisany tekst przykładem?",
+    },
     submit: "Oceń styl tekstu",
     pending: "Trwa ocena tekstu.",
     coldStart: "Model się uruchamia. Pierwsza ocena po przerwie może potrwać do 30 sekund.",
@@ -63,6 +71,7 @@ export const messages = {
       ood: "Co znaczy „tekst nietypowy”",
       windows: "Jak oceniane są długie teksty",
       limits: "Ograniczenia oceny",
+      nextSteps: "Co zrobić z wynikiem",
       coldStart: "Dlaczego pierwsza ocena trwa dłużej",
     },
     // U-19: without calibration the number is a model score, not a probability.
@@ -240,6 +249,18 @@ export const messages = {
           "Model ocenia tylko teksty po polsku, od około 300 tokenów (ok. 250 słów) do 20 000 znaków.",
           "Wynik opisuje styl, a nie autora. Tekst napisany przez człowieka może mieć styl typowy dla AI i odwrotnie, zwłaszcza gdy jest krótki, szablonowy albo poprawiony narzędziem do redakcji.",
           "Dlatego wyniku nie należy używać jako jedynej podstawy decyzji o czyimś autorstwie.",
+          // Research on other detectors, mostly for English: Liang et al. 2023 (non-native
+          // writers), Weber-Wulff et al. 2023 (translated texts). Not measured for this model.
+          "Badania nad innymi detektorami, głównie dla języka angielskiego, pokazują więcej błędnych ocen tekstów przetłumaczonych i tekstów osób, które dopiero uczą się języka. Dla tego modelu i języka polskiego nie zmierzyliśmy tego ryzyka, więc przy takich tekstach zachowaj szczególną ostrożność.",
+        ],
+      },
+      {
+        id: "co-zrobic",
+        title: "Co zrobić z wynikiem",
+        paragraphs: [
+          "Potraktuj wynik jako powód do rozmowy, a nie jako odpowiedź. Zapytaj autora, jak powstał tekst i z jakich narzędzi korzystał.",
+          "Poproś o szkice, notatki i historię wersji dokumentu. Pokazują, jak tekst powstawał, a tego ocena stylu nie widzi.",
+          "Wynik nie może być jedyną podstawą decyzji, która kogoś dotyczy. Narzędzie nie jest przeznaczone do oceniania prac zaliczeniowych i egzaminów.",
         ],
       },
     ],

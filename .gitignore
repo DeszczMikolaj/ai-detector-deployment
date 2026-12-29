@@ -42,6 +42,7 @@ services/web/coverage/
 services/web/dist/
 services/web/.build/
 services/web/.e2e/
+services/web/.demo/
 packages/worker-shared/coverage/
 services/admin-gateway/public/
 services/admin-gateway/src/generated/

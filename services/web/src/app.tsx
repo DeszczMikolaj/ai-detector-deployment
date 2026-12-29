@@ -5,6 +5,7 @@ import { evaluate } from "./evaluation/client.ts";
 import { codePointLength, MAX_TEXT_CHARS } from "./evaluation/limits.ts";
 import { present } from "./evaluation/present.ts";
 import type { AppEnv } from "./env.ts";
+import { exampleText } from "./examples.ts";
 import { logEvent } from "@tai-detektor/worker-shared/log";
 import { messages } from "./messages-pl.ts";
 import { accessLog } from "./middleware/access-log.ts";
@@ -30,7 +31,15 @@ export function createApp(options: AppOptions = {}) {
   // including errors and 404 rendered below.
   app.use("*", requestId, accessLog, securityHeaders);
 
-  app.get("/", (c) => renderPage(c, { title: messages.home.title, current: "home", scripts: true, children: <HomePage /> }));
+  // ?przyklad=1|2 fills the form with a sample text (WF-C-15); other values are ignored.
+  app.get("/", (c) =>
+    renderPage(c, {
+      title: messages.home.title,
+      current: "home",
+      scripts: true,
+      children: <HomePage text={exampleText(c.req.query("przyklad"))} />,
+    }),
+  );
 
   app.get("/methodology", (c) =>
     renderPage(c, {

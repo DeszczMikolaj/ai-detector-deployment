@@ -2,6 +2,9 @@ import { env, exports } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { findCspViolations } from "../../../packages/design-system/scripts/lib/csp.mjs";
 import { createApp } from "../src/app.tsx";
+import { estimateTokens } from "../src/client/estimate.ts";
+import { TARGET_TOKENS } from "../src/evaluation/limits.ts";
+import { EXAMPLES } from "../src/examples.ts";
 import { assets } from "../src/generated/asset-manifest.ts";
 import { MAX_BODY_BYTES } from "../src/middleware/body-limit.ts";
 import { SECURITY_HEADERS } from "@tai-detektor/worker-shared/security-policy";
@@ -62,6 +65,28 @@ describe("pages", () => {
     expect(html).toContain('href="#main"');
     expect(html).toContain(`href="${path}" aria-current="page"`);
     expect(findCspViolations(html)).toEqual([]);
+  });
+
+  it.each(Object.entries(EXAMPLES))("fills the form with example %s, long enough to be evaluated", async (id, { text }) => {
+    const html = await (await request(`/?przyklad=${id}`)).text();
+    expect(html).toContain(text.slice(0, 60));
+    expect(html).toContain(text.slice(-60));
+    expect(estimateTokens(text)).toBeGreaterThanOrEqual(TARGET_TOKENS + 10);
+    expect(html).toContain(`href="/?przyklad=${id}"`);
+    expect(findCspViolations(html)).toEqual([]);
+  });
+
+  it("ignores an unknown example and never echoes the query", async () => {
+    const plain = await (await request("/")).text();
+    for (const query of ["3", "toString", "%3Cscript%3E", ""]) {
+      expect(await (await request(`/?przyklad=${query}`)).text(), query).toBe(plain);
+    }
+  });
+
+  it("does not tell who wrote the examples", async () => {
+    const html = await (await request("/")).text();
+    const labels = [...html.matchAll(/data-example="\d">([^<]*)</g)].map((m) => m[1]);
+    expect(labels).toEqual(["Wstaw przykład: styl swobodny", "Wstaw przykład: styl formalny"]);
   });
 
   it("loads htmx and progressive.js only on the evaluation page, with a CSP-safe htmx config", async () => {
@@ -193,11 +218,17 @@ describe("POST /analyze", () => {
 
   it("allows 10 evaluations per minute per IP, then answers 429", async () => {
     const ip = freshIp();
-    for (let i = 0; i < 10; i++) {
-      expect((await analyze("text=a", { "CF-Connecting-IP": ip })).status).toBe(503);
+    // The limiter counts in fixed windows, so a slow run may cross into the next one and
+    // need up to 21 requests for the first 429. Fewer than 10 allowed is always a bug.
+    let allowed = 0;
+    let limited = await analyze("text=a", { "CF-Connecting-IP": ip });
+    while (limited.status !== 429 && allowed <= 20) {
+      expect(limited.status).toBe(503);
+      allowed += 1;
+      limited = await analyze("text=a", { "CF-Connecting-IP": ip });
     }
-    const limited = await analyze("text=a", { "CF-Connecting-IP": ip });
     expect(limited.status).toBe(429);
+    expect(allowed).toBeGreaterThanOrEqual(10);
     expect(limited.headers.get("Retry-After")).toBe("60");
     expectHardened(limited);
     expect((await analyze("text=a")).status).toBe(503);
