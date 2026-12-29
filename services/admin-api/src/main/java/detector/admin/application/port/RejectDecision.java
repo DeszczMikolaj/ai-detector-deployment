@@ -17,6 +17,9 @@ public record RejectDecision(RejectionReason reason, String comment) {
         if (reason == RejectionReason.OTHER && comment == null) {
             throw ValidationException.of("comment", "REQUIRED");
         }
+        if (comment != null && comment.indexOf('\0') >= 0) {
+            throw ValidationException.of("comment", "ENCODING");
+        }
         if (comment != null && comment.length() > NewSample.MAX_FIELD_CHARS) {
             throw ValidationException.of("comment", "TOO_LONG");
         }
