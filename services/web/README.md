@@ -11,8 +11,7 @@ Kod używa wyłącznie adresów względnych. Przejście na własną domenę nie 
 | `GET /` | formularz oceny |
 | `GET /methodology` | „Jak działa ocena” |
 | `GET /privacy` | „Prywatność” |
-| `GET /healthz` | `{"status":"ok"}`; nie woła usługi oceny. Nagłówek `X-App-Version`: commit wdrożonej wersji (12 znaków SHA) |
-| `GET /assets/<nazwa>.<hash>.css\|js` | nieznany hash → 302 do bieżącego pliku (`no-store`, log `asset_skew`): strona i plik mogą pochodzić z dwóch wersji tuż po wdrożeniu (S13) |
+| `GET /healthz` | `{"status":"ok"}`; nie woła usługi oceny |
 | `POST /analyze` | ocena tekstu (P11): limit ciała 256 KiB → 413, limit 10 ocen / 60 s / IP → 429, pusty tekst → 422, ponad 20 000 punktów kodowych → 413, potem `POST /evaluate` (kontrakt C1). Z htmx (`HX-Request: true`) zwraca fragment wyniku albo `ErrorBox`, bez JS pełną stronę z tekstem w polu; status zgodny z tabelą niżej |
 | `GET /assets/*` | CSS z hashem w nazwie, `Cache-Control: public, max-age=31536000, immutable` |
 | inne | 404 z `request_id` |
@@ -53,6 +52,8 @@ Widok wyniku (`src/views/result/`) składa się z części z tab. 13 etapu IV:
 - `TechDetails`: zwinięte szczegóły modelu, progów, sum SHAP i czasu oceny.
 
 Kategorię zawsze bierzemy z `document.category`. Worker nie porównuje wyniku z progami; pilnuje tego test w `test/result.test.tsx`. Formatowanie liczb i zdania wyjaśnienia są w `src/evaluation/presenter.ts`, a słownik 38 cech w `src/lib/feature-dictionary.v2.ts`. Test sprawdza, że jego klucze są dokładnie takie jak lista w `contracts/features/feature-schema.v2.json`. Nowy schemat cech wymaga nowego pliku słownika.
+
+Wersje (S13): `/healthz` zwraca w `X-App-Version` commit wdrożonej wersji (12 znaków SHA). Tuż po wdrożeniu strona i plik mogą pochodzić z dwóch wersji, więc `GET /assets/<nazwa>.<hash>.css|js` z nieznanym hashem dostaje 302 do bieżącego pliku (`no-store`, log `asset_skew`).
 
 Budżet CPU: walidacja i render największej fikstury zajmują ≤ 5 ms (darmowy plan Workers ma limit 10 ms CPU na żądanie). Test w `result.test.tsx` mierzy średnią z 200 powtórzeń, bo zegar workerd ma rozdzielczość 1 ms. Formatery `Intl.NumberFormat` są tworzone raz na moduł; `Number#toLocaleString` przy każdej liczbie wydłużał render z 0,6 do 7 ms.
 
