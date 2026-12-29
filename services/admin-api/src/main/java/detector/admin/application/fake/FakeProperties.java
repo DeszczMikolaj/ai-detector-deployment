@@ -9,9 +9,9 @@ import org.springframework.boot.context.properties.bind.DefaultValue;
  *
  * @param runTickEvery co które wywołanie {@code status()} (i {@code promotion()}) przesuwa uruchomienie lub procedurę
  *                     wydania o krok, 1–10; domyślnie 2 — w demo widać zarówno 204 (bez zmian), jak i postęp
- * @param failingChunk czy jedna porcja generacji pada i uruchomienie czeka na ponowienie (domyślnie tak — scenariusz
- *                     kontraktu {@code retryFailedChunks}); profil {@code demo} wyłącza, bo ponowienia nie ma w UI
- *                     (lista cięć) i pokaz utknąłby na generacji
+ * @param failingChunk czy jedna porcja generacji pada i uruchomienie czeka na ponowienie z listy zadań (domyślnie tak,
+ *                     WF-P-08); przy wyłączonej fladze {@code admin.runs.chunk-retry-enabled} ustaw {@code false},
+ *                     inaczej uruchomienie zostanie na generacji
  */
 @ConfigurationProperties("detector.fake")
 public record FakeProperties(@DefaultValue("2") int runTickEvery, @DefaultValue("true") boolean failingChunk) {

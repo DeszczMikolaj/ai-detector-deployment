@@ -135,7 +135,14 @@ Szablony: `src/main/jte/`, prekompilowane w buildzie (`jte-maven-plugin`), więc
   (`id:wersja`), kolejka spot/on-demand (on-demand wymaga potwierdzenia kosztu), klucz idempotencji w ukrytym polu;
   `POST /admin/runs` → PRG na `/admin/runs/{id}`, 409 przy trwającym uruchomieniu. Strona uruchomienia: etapy z
   bieżącym oznaczonym `aria-current="step"`, fragment co 3 s z wersją stanu (204/200/286), anulowanie z
-  potwierdzeniem. Lista jobów Batch i ponowienie porcji — wycięte (lista cięć 1 i 3).
+  potwierdzeniem. Bez JavaScriptu: `/admin/runs/{id}/cancel/confirm`.
+- **Zadania AWS Batch (P10 cz. 2, WF-P-11, WF-P-08):** `GET /admin/runs/{id}/jobs` — etap, porcja, stan, kolejka,
+  próba, start i czas, powód błędu, ostrzeżenie „Zbyt długo czeka” przy `runnableTooLong`. Fragment
+  `…/fragments/jobs?v=` co 5 s; port nie daje wersji listy, więc `v` to skrót treści (204/200, 286 po stanie końcowym).
+  Ponowienie nieudanych porcji (`POST /admin/runs/{id}/chunks/retry`, okno albo strona `…/confirm`, 409 w formularzu)
+  działa tylko z flagą `admin.runs.chunk-retry-enabled` (domyślnie `false`; bez niej 404 i brak przycisku). Profile
+  `fake` i `demo` ją włączają, na bazie włącza ją R05, część B. W atrapach jedna porcja generacji zawsze pada
+  (`detector.fake.failing-chunk`), więc pokaz przechodzi przez ponowienie.
 - **Modele (P06 cz. 1, WF-A-09/10):** `GET /admin/models` (rejestr od najnowszego) i `GET /admin/models/{v}` (dane
   modelu i raport champion vs challenger: bramki G1–G6, metryki, przekroje, kalibracja w tabeli, macierze pomyłek,
   ważność cech, dane treningowe). Wszystkie liczby i wyniki bramek z raportu — widok niczego nie przelicza. Wersja w

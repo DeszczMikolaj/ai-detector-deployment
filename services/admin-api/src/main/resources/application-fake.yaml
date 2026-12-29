@@ -2,3 +2,6 @@
 admin:
   models:
     actions-enabled: true
+  # Ponowienie porcji działa na atrapach; na bazie włącza je R05, część B (S14).
+  runs:
+    chunk-retry-enabled: true

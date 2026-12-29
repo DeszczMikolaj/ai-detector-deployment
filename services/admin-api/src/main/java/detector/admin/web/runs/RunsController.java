@@ -33,7 +33,8 @@ import org.springframework.web.servlet.view.RedirectView;
  * Uruchomienia douczania (A6, P10 cz. 1): formularz {@code /admin/runs/new} z warunkami startu z portu, kolejką
  * spot/on-demand (on-demand wymaga potwierdzenia wyższego kosztu) i kluczem idempotencji; strona
  * {@code /admin/runs/{id}} z etapami odpytywanymi co 3 s z wersją stanu (204 bez zmian, 200, 286 po stanie
- * końcowym) i anulowaniem. Lista jobów Batch (co 5 s) i ponowienie porcji są na liście cięć (pozycje 1 i 3).
+ * końcowym) i anulowaniem. Lista zadań Batch i ponowienie porcji:
+ * {@link RunJobsController}.
  */
 @Controller
 class RunsController {
@@ -103,16 +104,8 @@ class RunsController {
     @GetMapping(RUN)
     String run(@PathVariable long id, Model model) {
         model.addAttribute("run", port().status(id, 0).orElseThrow());
+        model.addAttribute("cancel", RunCommandForm.cancel(id));
         return "runs/run";
-    }
-
-    /**
-     * Adres z alertów przeglądu ({@code FAILED_CHUNKS}, {@code RUNNABLE_TOO_LONG}). Lista jobów jest wycięta (lista
-     * cięć, poz. 1), więc link prowadzi na stronę uruchomienia zamiast do 404.
-     */
-    @GetMapping("/admin/runs/{id}/jobs")
-    RedirectView jobs(@PathVariable long id) {
-        return statusWithoutHtmx(id);
     }
 
     @HxRequest
@@ -132,12 +125,25 @@ class RunsController {
         return redirect;
     }
 
-    /** Anulowanie; uruchomienie po stanie końcowym → 409 z {@code ErrorAdvice} (toast albo strona błędu). */
+    /** Potwierdzenie anulowania bez JavaScriptu; z JavaScriptem ten sam formularz jest w oknie dialogowym. */
+    @GetMapping("/admin/runs/{id}/cancel/confirm")
+    ModelAndView confirmCancel(@PathVariable long id) {
+        port().status(id, 0);
+        return new ModelAndView("runs/confirm", Map.of("form", RunCommandForm.cancel(id)));
+    }
+
+    /** Anulowanie; uruchomienie po stanie końcowym → 409 z komunikatem w formularzu. */
     @PostMapping("/admin/runs/{id}/cancel")
     ModelAndView cancel(@PathVariable long id, @RequestHeader(name = HX, required = false) String hx,
                         HttpServletResponse response) {
-        port().cancel(id);
-        return Redirects.seeOther("/admin/runs/" + id, "true".equals(hx), response);
+        boolean htmx = "true".equals(hx);
+        try {
+            port().cancel(id);
+        } catch (ConflictException e) {
+            return RunJobsController.conflict(RunCommandForm.cancel(id).withError(texts.get("runs.cancel.conflict")),
+                    htmx);
+        }
+        return Redirects.seeOther("/admin/runs/" + id, htmx, response);
     }
 
     /**
