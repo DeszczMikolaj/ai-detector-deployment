@@ -2,6 +2,7 @@ package detector.admin.application.instance;
 
 import detector.admin.application.port.InstanceControlPort;
 import detector.admin.application.port.PipelineActivityPort;
+import detector.admin.application.port.ReleaseLogPort;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -15,9 +16,11 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @EnableScheduling
 public class NightlyStopConfiguration {
 
+    /** Trwające wydanie usługi oceny (#57) też blokuje zatrzymanie, obok uruchomień i promocji. */
     @Bean
-    NightlyStopService nightlyStopService(PipelineActivityPort activity, InstanceControlPort instance,
-                                          NightlyStopProperties properties) {
-        return new NightlyStopService(activity, instance, properties);
+    NightlyStopService nightlyStopService(PipelineActivityPort activity, ReleaseLogPort releases,
+                                          InstanceControlPort instance, NightlyStopProperties properties) {
+        PipelineActivityPort withReleases = () -> releases.running().or(activity::activeOperation);
+        return new NightlyStopService(withReleases, instance, properties);
     }
 }

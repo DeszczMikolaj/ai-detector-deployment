@@ -39,15 +39,26 @@ function init(): void {
   update();
 
   // Honest waiting: after 3 s say that the model may be starting (no fake progress).
+  // The same texts go to a live region, so screen readers announce them too.
   const coldStart = form.querySelector<HTMLElement>("[data-cold-start]");
+  const live = document.querySelector<HTMLElement>("[data-evaluate-status]");
+  const announce = (text: string) => {
+    if (live) live.textContent = text;
+  };
   let timer: ReturnType<typeof setTimeout> | undefined;
   form.addEventListener("htmx:beforeRequest", () => {
     clearTimeout(timer);
-    timer = setTimeout(() => coldStart?.removeAttribute("hidden"), COLD_START_HINT_MS);
+    announce(form.dataset.msgPending ?? "");
+    timer = setTimeout(() => {
+      coldStart?.removeAttribute("hidden");
+      announce(form.dataset.msgColdStart ?? "");
+    }, COLD_START_HINT_MS);
   });
   form.addEventListener("htmx:afterRequest", () => {
     clearTimeout(timer);
     coldStart?.setAttribute("hidden", "");
+    // The result or error heading receives focus, which screen readers read out.
+    announce("");
     update();
   });
 
