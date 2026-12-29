@@ -39,6 +39,8 @@ export function HomePage({ text = "", region }: HomePageProps) {
         data-msg-short={m.estimate.short}
         data-msg-long={m.estimate.long}
         data-msg-ready={m.estimate.ready}
+        data-msg-pending={m.pending}
+        data-msg-cold-start={m.coldStart}
       >
         <div class="field">
           <label class="field__label" for="text">
@@ -74,6 +76,10 @@ export function HomePage({ text = "", region }: HomePageProps) {
             </p>
           </div>
         </div>
+        {/* The indicator is display: none until a request starts, and screen readers do not
+            announce text that merely becomes visible. progressive.js writes the waiting state
+            into this live region, which is always in the document. */}
+        <p class="sr-only" id="evaluate-status" role="status" aria-live="polite" data-evaluate-status=""></p>
       </form>
       <div id="result" role="region" aria-label={m.resultRegion}>
         {region}

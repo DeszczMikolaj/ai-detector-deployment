@@ -95,7 +95,7 @@ final class FakeSamplePort implements SamplePort {
         synchronized (state) {
             var existing = state.sampleByHash.get(FakeAdminState.sha256(sample.text()));
             if (existing != null) {
-                throw ValidationException.withLink("text", "DUPLICATE", "/samples/" + existing);
+                throw ValidationException.withLink("text", "DUPLICATE", "/admin/samples/" + existing);
             }
             long id = create(sample);
             state.audit("SAMPLE_ADDED", "sample:" + id, null);
@@ -140,14 +140,16 @@ final class FakeSamplePort implements SamplePort {
                     var sample = parse(lines.get(i));
                     var existing = state.sampleByHash.get(FakeAdminState.sha256(sample.text()));
                     if (existing != null) {
-                        issues.add(new ImportReport.ImportIssue(record, "EXACT_DUPLICATE", existing));
+                        issues.add(new ImportReport.ImportIssue(record, "text", "EXACT_DUPLICATE", existing));
                     } else {
                         created.add(create(sample));
                     }
                 } catch (ValidationException e) {
-                    issues.add(new ImportReport.ImportIssue(record, e.violations().getFirst().code(), null));
+                    var v = e.violations().getFirst();
+                    issues.add(new ImportReport.ImportIssue(record, "record".equals(v.field()) ? null : v.field(),
+                            v.code(), null));
                 } catch (JacksonException e) {
-                    issues.add(new ImportReport.ImportIssue(record, "INVALID_RECORD", null));
+                    issues.add(new ImportReport.ImportIssue(record, null, "INVALID_RECORD", null));
                 }
             }
             state.audit("SAMPLES_IMPORTED", "file", "przyjęte " + created.size() + ", odrzucone " + issues.size());
