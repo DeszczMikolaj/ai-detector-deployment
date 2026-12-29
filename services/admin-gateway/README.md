@@ -14,7 +14,7 @@ Cienka brama przed admin-api, bez logiki domenowej. Adres: `admin.plai-detektor.
 | Limit czasu | 10 s **do nagłówków odpowiedzi**; ciało płynie bez limitu (eksport CSV, SSE) |
 | Instancja zatrzymana | wyjątek albo limit czasu → 503 „Panel administratora jest wyłączony, żeby oszczędzać budżet”, link `START_URL`, `Retry-After: 120` |
 | Nagłówki | własne strony (403, 429, 500, 503): pełny zestaw z `security-policy` i `no-store`; odpowiedzi admin-api: nagłówki Spring Security zostają, brama dodaje tylko brakujące |
-| Zdrowie | `GET /_gateway/healthz` → `{"status":"ok"}` bez wołania admin-api |
+| Zdrowie | `GET /_gateway/healthz` → `{"status":"ok"}` bez wołania admin-api; nagłówek `X-App-Version`: commit wdrożonej wersji |
 
 Zasoby statyczne bramy (`admin.css` z hashem) są pod `/_gateway/assets/`, żeby nie przesłaniały ścieżek admin-api.
 

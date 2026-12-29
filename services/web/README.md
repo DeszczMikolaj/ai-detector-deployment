@@ -11,7 +11,8 @@ Kod używa wyłącznie adresów względnych. Przejście na własną domenę nie 
 | `GET /` | formularz oceny |
 | `GET /methodology` | „Jak działa ocena” |
 | `GET /privacy` | „Prywatność” |
-| `GET /healthz` | `{"status":"ok"}`; nie woła usługi oceny |
+| `GET /healthz` | `{"status":"ok"}`; nie woła usługi oceny. Nagłówek `X-App-Version`: commit wdrożonej wersji (12 znaków SHA) |
+| `GET /assets/<nazwa>.<hash>.css\|js` | nieznany hash → 302 do bieżącego pliku (`no-store`, log `asset_skew`): strona i plik mogą pochodzić z dwóch wersji tuż po wdrożeniu (S13) |
 | `POST /analyze` | ocena tekstu (P11): limit ciała 256 KiB → 413, limit 10 ocen / 60 s / IP → 429, pusty tekst → 422, ponad 20 000 punktów kodowych → 413, potem `POST /evaluate` (kontrakt C1). Z htmx (`HX-Request: true`) zwraca fragment wyniku albo `ErrorBox`, bez JS pełną stronę z tekstem w polu; status zgodny z tabelą niżej |
 | `GET /assets/*` | CSS z hashem w nazwie, `Cache-Control: public, max-age=31536000, immutable` |
 | inne | 404 z `request_id` |

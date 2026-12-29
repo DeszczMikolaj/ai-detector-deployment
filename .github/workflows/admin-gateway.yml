@@ -169,6 +169,12 @@ jobs:
         if: steps.gate.outputs.enabled == 'true'
         run: npm ci
 
+      # Pierwsze 12 znaków SHA jako tag wersji: Worker zwraca go w X-App-Version.
+      - name: Tag wersji
+        id: version
+        if: steps.gate.outputs.enabled == 'true'
+        run: echo "tag=${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+
       - name: Wdrożenie
         if: steps.gate.outputs.enabled == 'true'
         uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
@@ -178,7 +184,15 @@ jobs:
           workingDirectory: services/admin-gateway
           wranglerVersion: "4.173.1"
           packageManager: npm
-          command: deploy --message "main ${{ github.sha }}"
+          command: deploy --tag ${{ steps.version.outputs.tag }} --message "main ${{ github.sha }}"
+
+      # Cloudflare przełącza lokalizacje stopniowo: bez czekania test mógłby trafić na starą wersję.
+      - name: Czekanie na wdrożoną wersję (najwyżej 60 s)
+        if: steps.gate.outputs.enabled == 'true'
+        working-directory: .
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: node packages/worker-shared/scripts/wait-for-version.mjs "$PRODUCTION_URL/_gateway/healthz" "$TAG" admin
 
       # Brama odpowiada niezależnie od stanu EC2: zdrowie bez admin-api, a na "/" albo
       # strona admin-api, albo własna 503 - w obu przypadkach z CSP i X-Request-Id.

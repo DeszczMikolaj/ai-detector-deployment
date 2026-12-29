@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { logEvent } from "@tai-detektor/worker-shared/log";
+import { APP_VERSION_HEADER, appVersion } from "@tai-detektor/worker-shared/version";
 import { ACCESS_JWT_HEADER, verifyAccessJwt } from "./access-jwt.ts";
 import { gatewayConfig } from "./config.ts";
 import type { AppEnv } from "./env.ts";
@@ -27,7 +28,12 @@ export function createApp(options: GatewayOptions = {}) {
   app.use("*", observability);
 
   // Liveness of the gateway itself; never calls admin-api, so it works while EC2 is stopped.
-  app.get("/_gateway/healthz", (c) => c.json({ status: "ok" }));
+  // X-App-Version lets the smoke test wait until the deployed version answers.
+  app.get("/_gateway/healthz", (c) => {
+    const version = appVersion(c.env.CF_VERSION_METADATA);
+    if (version !== null) c.header(APP_VERSION_HEADER, version);
+    return c.json({ status: "ok" });
+  });
 
   // Spring Security's login processing URL (M08), in every spelling that could mean it.
   app.post("*", loginRateLimit);

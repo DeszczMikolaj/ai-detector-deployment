@@ -6,6 +6,8 @@ import { codePointLength, MAX_TEXT_CHARS } from "./evaluation/limits.ts";
 import { present } from "./evaluation/present.ts";
 import type { AppEnv } from "./env.ts";
 import { logEvent } from "@tai-detektor/worker-shared/log";
+import { APP_VERSION_HEADER, appVersion } from "@tai-detektor/worker-shared/version";
+import { assets } from "./generated/asset-manifest.ts";
 import { messages } from "./messages-pl.ts";
 import { accessLog } from "./middleware/access-log.ts";
 import { evaluationBodyLimit } from "./middleware/body-limit.ts";
@@ -48,7 +50,24 @@ export function createApp(options: AppOptions = {}) {
   );
 
   // Liveness only: never calls the evaluation service (etap IV, tab. 10).
-  app.get("/healthz", (c) => c.json({ status: "ok" }));
+  // X-App-Version lets the smoke test wait until the deployed version answers.
+  app.get("/healthz", (c) => {
+    const version = appVersion(c.env.CF_VERSION_METADATA);
+    if (version !== null) c.header(APP_VERSION_HEADER, version);
+    return c.json({ status: "ok" });
+  });
+
+  // Version skew (S13): right after a deployment the page and its CSS or JS may come from
+  // different versions. Existing files are served before the Worker runs, so only a hash
+  // unknown to this version gets here; it is sent to the current file (no-store) instead
+  // of a 404, which would leave the page without styles.
+  app.get("/assets/:file{[a-z0-9-]+\\.[0-9a-f]{10}\\.(?:css|js)}", (c) => {
+    const logical = c.req.param("file").replace(/\.[0-9a-f]{10}\./, ".");
+    const current = (assets as Record<string, string>)[logical];
+    if (current === undefined || current === c.req.path) return c.notFound();
+    logEvent("asset_skew", { request_id: c.get("requestId"), asset: logical });
+    return c.redirect(current, 302);
+  });
 
   // Evaluation (etap IV, UC-K1). Guards first: byte cap before parsing, then the IP limit.
   app.post("/analyze", evaluationBodyLimit, evaluationRateLimit, async (c) => {
