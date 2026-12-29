@@ -18,6 +18,7 @@ export const messages = {
       privacy: "Prywatność",
     },
     footer: "Wynik to ocena stylu tekstu, nie dowód autorstwa.",
+    demoFooter: "Tryb demonstracyjny — wyniki przykładowe",
     requestIdLabel: "Identyfikator zgłoszenia",
     newTab: "(otwiera się w nowej karcie)",
   },

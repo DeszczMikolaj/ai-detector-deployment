@@ -19,7 +19,22 @@ function run(cmd, args) {
   return result.stdout.trim();
 }
 
-const tailwind = run("bash", ["scripts/tailwind.sh"]).split("\n").pop();
+/**
+ * bash for scripts/tailwind.sh. On Windows a plain "bash" in PowerShell is often the WSL
+ * launcher (System32\bash.exe), which cannot run this script against the Windows files,
+ * so the bash of Git for Windows is used when it can be found.
+ */
+function findBash() {
+  if (process.platform !== "win32") return "bash";
+  const execPath = spawnSync("git", ["--exec-path"], { encoding: "utf8" }).stdout?.trim();
+  const candidates = [
+    execPath && join(execPath, "..", "..", "..", "bin", "bash.exe"),
+    process.env.ProgramFiles && join(process.env.ProgramFiles, "Git", "bin", "bash.exe"),
+  ].filter(Boolean);
+  return candidates.find((p) => existsSync(p)) ?? "bash";
+}
+
+const tailwind = run(findBash(), ["scripts/tailwind.sh"]).split("\n").pop();
 
 rmSync(dist, { recursive: true, force: true });
 mkdirSync(dist, { recursive: true });

@@ -6,6 +6,8 @@ export interface Bindings {
   ORIGIN_VERIFY_SECRET?: string;
   /** HTTPS URL of POST /evaluate behind API Gateway. */
   EVALUATE_URL?: string;
+  /** "true" only in `npm run demo` (wrangler dev --var); never in wrangler.jsonc or CI. */
+  DEMO_MODE?: string;
 }
 
 export interface Variables {

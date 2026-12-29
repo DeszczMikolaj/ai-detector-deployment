@@ -10,6 +10,5 @@ export const WORKER_LOG = `${OUTPUT_DIR}worker.log`;
 export const WEB_PORT = 8791;
 export const MOCK_PORT = 8792;
 export const BASE_URL = `http://127.0.0.1:${String(WEB_PORT)}`;
-export const MOCK_URL = `http://127.0.0.1:${String(MOCK_PORT)}/evaluate`;
 /** Obvious dummy (no real secret exists for local runs). */
 export const ORIGIN_VERIFY = "example-e2e-origin-verify";
