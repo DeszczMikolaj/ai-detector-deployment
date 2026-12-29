@@ -13,15 +13,24 @@ import { renderGatewayPage } from "./views/render.tsx";
 export const STOPPED_RETRY_AFTER_SECONDS = 120;
 /** Deadline for admin-api's response headers; a stopped instance fails much sooner. */
 export const DEFAULT_UPSTREAM_TIMEOUT_MS = 10_000;
+/**
+ * Deadline for requests that change data. An import of 1000 samples answers only when it is
+ * done; giving up earlier would show "the panel is off" for a change that was committed.
+ */
+export const DEFAULT_WRITE_TIMEOUT_MS = 60_000;
+
+const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 export interface GatewayOptions {
   upstreamTimeoutMs?: number;
+  writeTimeoutMs?: number;
   /** Key source for the optional Access JWT check (tests pass a local key set). */
   accessKeys?: Parameters<typeof verifyAccessJwt>[2];
 }
 
 export function createApp(options: GatewayOptions = {}) {
-  const timeoutMs = options.upstreamTimeoutMs ?? DEFAULT_UPSTREAM_TIMEOUT_MS;
+  const readTimeoutMs = options.upstreamTimeoutMs ?? DEFAULT_UPSTREAM_TIMEOUT_MS;
+  const writeTimeoutMs = options.writeTimeoutMs ?? DEFAULT_WRITE_TIMEOUT_MS;
   const app = new Hono<AppEnv>();
 
   app.use("*", observability);
@@ -52,7 +61,7 @@ export function createApp(options: GatewayOptions = {}) {
       upstream = await fetchWithHeaderDeadline(
         c.env.ADMIN_API,
         (signal) => buildUpstreamRequest(c.req.raw, { verifySecret: config.verifySecret, requestId: c.get("requestId"), signal }),
-        timeoutMs,
+        READ_METHODS.has(c.req.method) ? readTimeoutMs : writeTimeoutMs,
       );
     } catch (error) {
       logEvent("upstream_unavailable", {
