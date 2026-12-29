@@ -15,9 +15,10 @@ export const STOPPED_RETRY_AFTER_SECONDS = 120;
 export const DEFAULT_UPSTREAM_TIMEOUT_MS = 10_000;
 /**
  * Deadline for requests that change data. An import of 1000 samples answers only when it is
- * done; giving up earlier would show "the panel is off" for a change that was committed.
+ * done (39-52 s measured on a laptop, 29.12.2026); giving up earlier would show "the panel is
+ * off" for a change that was committed. Just below 120 s, Cloudflare's usual origin timeout.
  */
-export const DEFAULT_WRITE_TIMEOUT_MS = 60_000;
+export const DEFAULT_WRITE_TIMEOUT_MS = 110_000;
 
 const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
