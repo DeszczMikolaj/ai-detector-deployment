@@ -146,7 +146,19 @@ Sekrety Workerów ustawia człowiek **w panelu Cloudflare**, nie przez `wrangler
 6. **Najpierw sprawdź**, czy **Tunnels** i **VPC Services** w Workers → VPC dają się utworzyć bez aktywacji Zero Trust (metody płatności). Jeśli nie — zatrzymaj się i uruchom plan B z ADR-0027 (domena z GitHub Student Developer Pack).
 7. Test: EC2 uruchomione → `https://admin.plai-detektor.workers.dev/actuator/health` zwraca `UP` (albo 403 bez sekretu bramy przy wywołaniu z pominięciem bramy); EC2 zatrzymane → strona 503 z linkiem do `admin-start.yml`.
 
-## 10. Kontrola końcowa
+## 10. Logi Workerów bez adresu IP (S12)
+
+Oba Workery zapisują tylko własne logi JSON (`request`, `evaluation`, błędy). Automatyczny log wywołania jest wyłączony w `wrangler.jsonc` (`observability.logs.invocation_logs: false`), bo zawiera nagłówki żądania i może zachować adres IP klienta (`cf-connecting-ip`). Test w `packages/worker-shared/test/wrangler-logs.test.ts` nie przepuszcza innej wartości. Nie włączaj logów wywołań ani śladów (*Traces*) w panelu Cloudflare.
+
+**Sprawdzenie po wdrożeniu** (osobno dla `web` i `admin`):
+1. Otwórz stronę Workera, żeby powstał nowy wpis.
+2. Workers & Pages → Worker → **Observability** → zakres „ostatnie 15 minut” → otwórz dowolne zdarzenie.
+3. Zdarzenie ma pola `event`, `request_id`, `route`, `status`. Nie ma pola `cf-connecting-ip` ani bloku z nagłówkami żądania.
+4. Wyszukaj `cf-connecting-ip` w tym samym zakresie: 0 wyników.
+
+Wpisy sprzed wdrożenia mogą zawierać adres IP. Cloudflare usuwa je sam, najpóźniej po 7 dniach.
+
+## 11. Kontrola końcowa
 
 - [x] Konto, subdomena `plai-detektor.workers.dev`, członkowie z rolami per osoba
 - [ ] 2FA (klucz + TOTP) u wszystkich członków konta
@@ -155,9 +167,10 @@ Sekrety Workerów ustawia człowiek **w panelu Cloudflare**, nie przez `wrangler
 - [ ] Zalecane: środowiska `preview` i `production` (z zatwierdzaniem, tylko `main`) i sekrety przeniesione do środowisk
 - [ ] Po P07: `web` działa na `https://web.plai-detektor.workers.dev`, sekrety Workera ustawione
 - [ ] Po bramie i M06: `admin` działa, sekret bramy w obu miejscach, tunel działa, strona 503 przy zatrzymanym EC2
+- [ ] Logi obu Workerów bez `cf-connecting-ip` (krok 10)
 - [ ] Brak sekretów w repo (gitleaks / ręczny przegląd)
 
-## 11. Własna domena z GitHub Student Developer Pack (opcjonalnie; plan B ADR-0027)
+## 12. Własna domena z GitHub Student Developer Pack (opcjonalnie; plan B ADR-0027)
 
 Kiedy: przed prezentacją (czytelny adres) albo od razu, jeśli tunel / Workers VPC nie zadziała bez Zero Trust. Kod się nie zmienia — zmienia się tylko konfiguracja tras Workerów.
 
