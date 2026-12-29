@@ -4,6 +4,8 @@
 # Poprawki bezpieczeństwa mają osobny limit i działają mimo to, jeśli właściciel włączy
 # „Dependabot security updates” w ustawieniach repozytorium. Po 12.01 zmień 0 na 5.
 #
+# Katalog /e2e/admin dopisz do npm w PR Z06, który go tworzy.
+#
 # spaCy, model języka i XGBoost wpływają na wartości cech i ocen (ADR-0002, ADR-0015). Ich
 # aktualizacja wymaga porównania cech i nowego artefaktu modelu, nie tylko zielonego CI.
 version: 2
@@ -14,7 +16,6 @@ updates:
       - "/packages/worker-shared"
       - "/services/web"
       - "/services/admin-gateway"
-      - "/e2e/admin"
     schedule:
       interval: weekly
       day: monday
