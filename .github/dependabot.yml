@@ -1,0 +1,120 @@
+# Aktualizacje zależności. Raz w tygodniu, jeden zbiorczy PR na ekosystem.
+#
+# open-pull-requests-limit: 0 wyłącza zwykłe aktualizacje wersji do 12.01.2027 (decyzja S16).
+# Poprawki bezpieczeństwa mają osobny limit i działają mimo to, jeśli właściciel włączy
+# „Dependabot security updates” w ustawieniach repozytorium. Po 12.01 zmień 0 na 5.
+#
+# spaCy, model języka i XGBoost wpływają na wartości cech i ocen (ADR-0002, ADR-0015). Ich
+# aktualizacja wymaga porównania cech i nowego artefaktu modelu, nie tylko zielonego CI.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories:
+      - "/packages/design-system"
+      - "/packages/worker-shared"
+      - "/services/web"
+      - "/services/admin-gateway"
+      - "/e2e/admin"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Warsaw
+    open-pull-requests-limit: 0
+    groups:
+      npm:
+        patterns: ["*"]
+    commit-message:
+      prefix: chore
+      include: scope
+
+  - package-ecosystem: maven
+    directories:
+      - "/services/admin-api"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Warsaw
+    open-pull-requests-limit: 0
+    groups:
+      maven:
+        patterns: ["*"]
+    commit-message:
+      prefix: chore
+      include: scope
+
+  - package-ecosystem: pip
+    directories:
+      - "/contracts"
+      - "/packages/design-system/scripts"
+      - "/packages/features"
+      - "/pipelines/retraining"
+      - "/services/generator"
+      - "/services/inference"
+      - "/services/worker"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Warsaw
+    open-pull-requests-limit: 0
+    groups:
+      pip:
+        patterns: ["*"]
+    commit-message:
+      prefix: chore
+      include: scope
+
+  - package-ecosystem: docker
+    directories:
+      - "/services/admin-api"
+      - "/services/generator"
+      - "/services/inference"
+      - "/services/worker"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Warsaw
+    open-pull-requests-limit: 0
+    groups:
+      docker:
+        patterns: ["*"]
+    commit-message:
+      prefix: chore
+      include: scope
+
+  - package-ecosystem: terraform
+    directories:
+      - "/infra/terraform/bootstrap"
+      - "/infra/terraform/ci"
+      - "/infra/terraform/envs/dev"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Warsaw
+    open-pull-requests-limit: 0
+    groups:
+      terraform:
+        patterns: ["*"]
+    commit-message:
+      prefix: chore
+      include: scope
+
+  - package-ecosystem: github-actions
+    directories:
+      - "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Warsaw
+    open-pull-requests-limit: 0
+    groups:
+      github-actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: chore
+      include: scope
