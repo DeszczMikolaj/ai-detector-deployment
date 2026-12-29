@@ -118,6 +118,11 @@ Po wdrożeniu CI czeka najwyżej 60 s, aż trzy odpowiedzi z rzędu podadzą now
 ```bash
 cd services/web && npx wrangler rollback --name web
 ```
+Bez identyfikatora polecenie wraca do poprzedniego **wdrożenia**. Zmiana sekretu też jest wdrożeniem, więc jeśli nastąpiła po błędnej wersji, poprzednie wdrożenie ma ten sam błędny kod. Wtedy wybierz wersję z listy i podaj jej identyfikator:
+```bash
+npx wrangler deployments list --name web
+npx wrangler rollback <identyfikator wersji> --name web
+```
 Potem sprawdź `X-App-Version` i cofnij zmianę w `main` (`git revert` przez PR), bo następne wdrożenie z CI przywróciłoby błędną wersję.
 
 Wycofanie też zmienia hashe plików CSS i JS. Strona otwarta w wersji wycofanej poprosi o plik, którego poprzednia wersja nie zna. Trasa `/assets/<nazwa>.<hash>` w Workerze `web` odsyła wtedy do bieżącego pliku (302, `no-store`) i zapisuje w logu `asset_skew`. Kilka takich wpisów tuż po wdrożeniu jest normalne; stały napływ oznacza błąd.

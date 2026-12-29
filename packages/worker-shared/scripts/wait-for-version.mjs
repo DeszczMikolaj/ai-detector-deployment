@@ -6,18 +6,22 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
-/** Every 2 s, at most 60 s; three matches in a row, because one may come from a single location. */
+/** Every 2 s until the deadline (60 s by default); three matches in a row, because one may come from a single location. */
 export async function waitForVersion(url, expected, options = {}) {
   const {
     fetch = globalThis.fetch,
     sleep = (ms) => delay(ms),
-    attempts = 30,
+    now = Date.now,
+    deadlineMs = 60_000,
     intervalMs = 2000,
     consecutive = 3,
   } = options;
+  const deadline = now() + deadlineMs;
+  let attempt = 0;
   let matches = 0;
   let last = "none";
-  for (let attempt = 1; attempt <= attempts; attempt++) {
+  do {
+    attempt += 1;
     try {
       const res = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(intervalMs * 2) });
       last = res.ok ? (res.headers.get("X-App-Version") ?? "none") : `HTTP ${String(res.status)}`;
@@ -26,9 +30,9 @@ export async function waitForVersion(url, expected, options = {}) {
     }
     matches = last === expected ? matches + 1 : 0;
     if (matches >= consecutive) return { ok: true, attempts: attempt, last };
-    if (attempt < attempts) await sleep(intervalMs);
-  }
-  return { ok: false, attempts, last };
+    await sleep(intervalMs);
+  } while (now() < deadline);
+  return { ok: false, attempts: attempt, last };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

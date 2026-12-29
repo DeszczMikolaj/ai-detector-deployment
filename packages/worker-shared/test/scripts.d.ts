@@ -2,7 +2,8 @@ declare module "*/scripts/wait-for-version.mjs" {
   export interface WaitOptions {
     fetch?: (url: string, init?: RequestInit) => Promise<Response>;
     sleep?: (ms: number) => Promise<unknown>;
-    attempts?: number;
+    now?: () => number;
+    deadlineMs?: number;
     intervalMs?: number;
     consecutive?: number;
   }
