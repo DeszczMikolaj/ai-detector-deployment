@@ -10,13 +10,9 @@
 name: web
 
 on:
+  # Bez filtra ścieżek: wymagany test musi się pojawić w każdym PR, bo inaczej PR czekałby bez
+  # końca. O tym, czy budować, decyduje job `changes`.
   pull_request:
-    paths:
-      - "services/web/**"
-      - "contracts/inference/**"
-      - "packages/design-system/**"
-      - "packages/worker-shared/**"
-      - ".github/workflows/web.yml"
   push:
     branches: [main]
     paths:
@@ -39,8 +35,43 @@ env:
   PRODUCTION_URL: https://web.plai-detektor.workers.dev
 
 jobs:
+  # PR bez zmian w tych ścieżkach pomija build; reguły gałęzi liczą pominięty job jako zaliczony.
+  # Ścieżki muszą być takie same jak w `push.paths`.
+  changes:
+    name: "web: zmienione pliki"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      relevant: ${{ steps.diff.outputs.relevant }}
+    steps:
+      # Commit scalający PR i jego rodzice: HEAD^1 to gałąź bazowa.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Porównanie z bazą
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          relevant=true
+          if [ "$EVENT" = pull_request ] && git diff --quiet HEAD^1 HEAD -- \
+            services/web \
+            contracts/inference \
+            packages/design-system \
+            packages/worker-shared \
+            .github/workflows/web.yml; then
+            relevant=false
+          fi
+          echo "relevant=$relevant" | tee -a "$GITHUB_OUTPUT"
+
   build:
-    name: Build, testy, budżety
+    name: "web: build i testy"
+    needs: changes
+    # Tylko jawne "false" pomija build. Błąd joba `changes` go uruchamia, bo pominięcie
+    # przepuściłoby PR bez testów.
+    if: ${{ !cancelled() && needs.changes.outputs.relevant != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -120,7 +151,9 @@ jobs:
   # zwracającą fikstury z contracts/inference/fixtures. Bez sekretów i bez sieci w testach
   # (sieć tylko do npm ci i pobrania Chromium). Wyłącznie Chromium — czas CI.
   e2e:
-    name: E2E (Playwright, axe-core, WN-10)
+    name: "web: E2E (Playwright, axe-core, WN-10)"
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.relevant != 'false' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
