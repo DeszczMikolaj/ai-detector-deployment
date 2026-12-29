@@ -113,14 +113,19 @@ export async function startRun(page: Page): Promise<string> {
   return new URL(page.url()).pathname;
 }
 
-/** Drives the fake run to the decision by polling the status fragment, without waiting for the browser timer. */
+/**
+ * Drives the fake run to the decision by polling the status fragment, without waiting for the browser timer. One
+ * chunk of the generation always fails in the fakes, so the run needs a retry to go on.
+ */
 export async function challengerReady(page: Page): Promise<string> {
   const run = await startRun(page);
   await expect
     .poll(
       async () => {
         const response = await page.request.get(`${run}/fragments/status?v=0`, { headers: { "HX-Request": "true" } });
-        return /data-status="([A-Z_]+)"/.exec(await response.text())?.[1];
+        const status = /data-status="([A-Z_]+)"/.exec(await response.text())?.[1];
+        if (status === "GENERATING") await postFromElsewhere(page, `${run}/chunks/retry`);
+        return status;
       },
       { intervals: [50] },
     )

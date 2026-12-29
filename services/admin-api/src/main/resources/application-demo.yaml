@@ -12,6 +12,10 @@ spring:
       - org.springframework.boot.hibernate.autoconfigure.HibernateJpaAutoConfiguration
       - org.springframework.boot.flyway.autoconfigure.FlywayAutoConfiguration
       - org.springframework.boot.data.jpa.autoconfigure.DataJpaRepositoriesAutoConfiguration
+detector:
+  ui:
+    # Nagłówek każdej strony mówi, że to dane demonstracyjne, a nie środowisko dev (runbook demo-panelu.md).
+    environment-label: DEMO
 logging:
   structured:
     format:

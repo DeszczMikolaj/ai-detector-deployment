@@ -19,6 +19,8 @@ const PAGES = [
   ["/admin/samples/import", "import"],
   ["/admin/runs/new", "new run"],
   ["/admin/runs/1", "finished run"],
+  ["/admin/runs/1/jobs", "jobs of a finished run"],
+  ["/admin/releases", "releases of the evaluation service"],
   ["/admin/audit", "audit log"],
 ] as const;
 
@@ -27,7 +29,8 @@ test("every page passes axe and has one h1 and a title", async ({ page }) => {
     const response = await page.goto(path);
     expect(response?.status(), path).toBe(200);
     await expect(page.locator("h1"), path).toHaveCount(1);
-    await expect(page, path).toHaveTitle(/Panel administratora TAI-DETEKTOR$/);
+    await expect(page.locator(".badge--env"), "demonstration data are labelled").toHaveText("DEMO");
+    await expect(page, path).toHaveTitle(/ · Plaudit · panel administratora$/);
     await expectAccessible(page, name);
   }
 });
@@ -84,7 +87,7 @@ test("layout: self-hosted fonts load, nothing widens the page at 320 px or stick
   await challengerReady(page);
   for (const width of [1280, 768, 320]) {
     await page.setViewportSize({ width, height: 800 });
-    for (const [path] of [...PAGES, ["/admin/models/v3"], ["/admin/runs/2"]] as const) {
+    for (const [path] of [...PAGES, ["/admin/models/v3"], ["/admin/runs/2"], ["/admin/runs/2/jobs"], ["/admin/runs/2/cancel/confirm"], ["/admin/runs/2/chunks/retry/confirm"]] as const) {
       await page.goto(path);
       const layout = await page.evaluate(async () => {
         await document.fonts.ready;

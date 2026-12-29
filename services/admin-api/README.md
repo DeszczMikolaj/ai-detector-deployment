@@ -147,8 +147,8 @@ Szablony: `src/main/jte/`, prekompilowane w buildzie (`jte-maven-plugin`), więc
 - **Modele (P06 cz. 1, WF-A-09/10):** `GET /admin/models` (rejestr od najnowszego) i `GET /admin/models/{v}` (dane
   modelu i raport champion vs challenger: bramki G1–G6, metryki, przekroje, kalibracja w tabeli, macierze pomyłek,
   ważność cech, dane treningowe). Wszystkie liczby i wyniki bramek z raportu — widok niczego nie przelicza. Wersja w
-  ścieżce musi mieć format rejestru (`v2`, `v1.1`), inaczej 404 bez wywołania portu. Wykres kalibracji (SVG) wycięty
-  (lista cięć).
+  ścieżce musi mieć format rejestru (`v2`, `v1.1`), inaczej 404 bez wywołania portu. Wykres kalibracji (SVG) obok
+  tabeli przedziałów; sekcja, której nie ma w raporcie (np. import v1.1), ma komunikat.
 - **Flaga akcji na modelach (S6):** `admin.models.actions-enabled` (`ModelActionsSettings`), domyślnie `false`. Przy
   `false` strona modelu nie ma przycisków ani okien dialogowych, a strony potwierdzenia i polecenia
   (`/admin/models/**/promote|reject|rollback…`) odpowiadają 404. Profil `fake` (także `demo`) ustawia `true` w

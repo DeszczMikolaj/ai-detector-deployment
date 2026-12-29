@@ -26,12 +26,13 @@ Po zmianie szablonu, CSS albo kodu Javy trzeba zbudować jar od nowa — testy n
 
 | Plik | Scenariusze |
 | --- | --- |
-| `tests/runs.spec.ts` | UC-A5: uruchomienie → etapy → decyzja → 286; on-demand z potwierdzeniem, konflikt 409, anulowanie |
+| `tests/runs.spec.ts` | UC-A5: uruchomienie → etapy → ponowienie nieudanej porcji → decyzja → 286; lista zadań z pollingiem i konfliktem w oknie; on-demand z potwierdzeniem, konflikt 409, anulowanie (też bez JS) |
+| `tests/releases.spec.ts` | widok „Wydania” (#113): zły tag obrazu → 422 przy polu, bez wydania |
 | `tests/models.spec.ts` | UC-A8: promocja z wpisaniem wersji → postęp → 286, konflikt championa; UC-A9: przywrócenie z ostrzeżeniem i FAILED („Champion bez zmian”); odrzucenie z powodem |
 | `tests/samples.spec.ts` | dodanie, duplikat 422 z linkiem, decyzje, akcja zbiorcza, import JSON Lines, plik > 5 MB |
 | `tests/panel.spec.ts` | axe na każdej stronie i stronach błędów, polling przeglądu, filtr audytu, układ przy 1280/768/320 px, klawiatura |
 | `tests/login.spec.ts` | logowanie, powrót na żądaną stronę, blokada po 5 próbach, wygasła sesja, zły CSRF, wylogowanie (też bez JS) |
-| `tests/flags.spec.ts` | akcje na modelach przy `admin.models.actions-enabled=false` (S6): brak przycisków, 404 na adresach akcji |
+| `tests/flags.spec.ts` | akcje na modelach (`admin.models.actions-enabled=false`, S6) i ponowienie porcji (`admin.runs.chunk-retry-enabled=false`, S14): brak przycisków, 404 na adresach akcji |
 | `tests/privacy.spec.ts` | znacznik WN-10 dla próbek, nagłówki bezpieczeństwa i `no-store`, testy kontrolne strażników |
 
 Formularze krytyczne (uruchomienie, promocja, przywrócenie, odrzucenie, próbki) mają też warianty bez JavaScriptu.
