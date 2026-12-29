@@ -50,8 +50,8 @@ class RunsFlowTest {
                 .andExpect(header().string("Location", "/admin/runs/new"));
         var form = html(get("/admin/runs/new"), 200);
         assertThat(form.select("#run-preconditions li").eachAttr("data-precondition"))
-                .containsExactly("SAMPLES", "NO_ACTIVE_RUN", "CHAMPION");
-        assertThat(form.select("#run-preconditions .badge--ok")).hasSize(3);
+                .containsExactly("SAMPLES", "NO_ACTIVE_RUN", "TEST_SET", "GENERATOR", "TEMPLATE");
+        assertThat(form.select("#run-preconditions .badge--ok")).hasSize(5);
         assertThat(form.select("#run-form button[type=submit]").hasAttr("disabled")).isFalse();
         assertThat(form.select("input[name=queue][checked]").val()).isEqualTo("SPOT");
         assertThat(form.select("#run-template option").eachAttr("value")).contains("rewrite:3", "continue:2");
