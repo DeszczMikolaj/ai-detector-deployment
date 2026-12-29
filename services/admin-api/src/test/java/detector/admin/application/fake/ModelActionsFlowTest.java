@@ -154,6 +154,12 @@ class ModelActionsFlowTest {
                 .andExpect(status().isSeeOther()).andReturn().getResponse().getHeader("Location");
         long id = Long.parseLong(location.substring(location.lastIndexOf('/') + 1));
 
+        var refused = Jsoup.parseBodyFragment(mvc.perform(post("/admin/models/rollback").header("HX-Request", "true")
+                        .param("target", "v1").param("idempotencyKey", java.util.UUID.randomUUID().toString()))
+                .andExpect(status().isConflict()).andReturn().getResponse().getContentAsString());
+        assertThat(refused.text()).as("data okresu championa zostaje po błędzie")
+                .contains("Model v1 był championem do").doesNotContain("nie ma zapisanej daty");
+
         Document last = null;
         for (int i = 0; i < 20; i++) {
             var response = mvc.perform(get("/admin/promotions/" + id + "/fragments/status")
