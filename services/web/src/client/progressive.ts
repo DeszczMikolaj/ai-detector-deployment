@@ -40,7 +40,8 @@ function init(): void {
 
   // "Wstaw przykład": the link loads the page with the example in the field. Here only the
   // field changes, so a result below stays, and own text is never replaced without asking.
-  let inserted = textarea.value;
+  // Empty at first: text already in the field may be the user's own, sent before this ran.
+  let inserted = "";
   for (const link of form.querySelectorAll<HTMLAnchorElement>("a[data-example]")) {
     link.addEventListener("click", (event) => {
       if (event.ctrlKey || event.metaKey || event.shiftKey) return;

@@ -37,6 +37,24 @@ test.describe("with JavaScript", () => {
     await expect(page.getByLabel(FIELD)).toHaveValue(/^W zeszłym tygodniu/);
   });
 
+  test("asks before it replaces text that came back from the server", async ({ page }) => {
+    // The page after a plain form post, for example when it was sent before the script ran.
+    const answer = await page.request.post("/analyze", { form: { text: "Mój własny tekst" } });
+    const html = await answer.text();
+    await page.route("**/", (route) => route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: html }));
+    await page.goto("/");
+    await page.unroute("**/");
+    await expect(page.getByLabel(FIELD)).toHaveValue("Mój własny tekst");
+    let asked = false;
+    page.once("dialog", (dialog) => {
+      asked = true;
+      void dialog.dismiss();
+    });
+    await page.getByRole("link", { name: CASUAL }).click();
+    await expect.poll(() => asked).toBe(true);
+    await expect(page.getByLabel(FIELD)).toHaveValue("Mój własny tekst");
+  });
+
   test("fits a 320 px screen without horizontal scrolling", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
     await page.goto("/");
