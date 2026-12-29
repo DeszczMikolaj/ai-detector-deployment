@@ -23,7 +23,7 @@ Zanim coś zmienisz, zapisz godzinę i identyfikator zgłoszenia (`X-Request-Id`
 ```bash
 npx wrangler rollback --name web
 ```
-Dla bramy: `--name admin`. Wycofanie działa od razu i cofa kod, zasoby i konfigurację Workera.
+Dla bramy: `--name admin`. Wycofanie działa od razu i cofa kod, zasoby i konfigurację Workera. Jeśli po błędnej wersji ktoś zmienił sekret, polecenie bez identyfikatora wróci do tego samego kodu: weź identyfikator starszej wersji z `npx wrangler deployments list --name web` i podaj go po słowie `rollback`.
 
 **Sprawdź skutek.** Strona się otwiera, ma style, a `X-App-Version` z `/healthz` pokazuje starszy commit.
 
@@ -89,6 +89,10 @@ Na prezentację: uruchom instancję 15 minut wcześniej i miej otwarty panel na 
 **Sprawdź.** Observability → `event = request`, `route = /analyze`, liczba na godzinę. Adresów IP nie zapisujemy, więc nie zobaczysz, kto wysyła żądania.
 
 **Zatrzymaj oceny od razu** (Piotr): Workers & Pages → `web` → Settings → Variables and Secrets → usuń `EVALUATE_URL`. Strony działają dalej, a ocena odpowiada kontrolowanym 503 i nie wywołuje płatnej usługi. Adres zapisz wcześniej w menedżerze haseł. Przywrócenie: dodaj sekret z powrotem.
+
+**Zamknij też podglądy PR:** `web` → Settings → Domains & Routes → wyłącz **Preview URLs**. Są publiczne, mają własną kopię sekretów i nadal wywoływałyby usługę. Następne wdrożenie z CI włączy je z powrotem (`preview_urls: true`).
+
+**Twarde zatrzymanie usługi** (Mikołaj): limit żądań w bramie API na 0 albo nowa wartość `ORIGIN_VERIFY_SECRET` tylko po stronie Lambdy.
 
 **Łagodniej:** niższy limit w `services/web/wrangler.jsonc` (`EVAL_LIMITER`) albo w bramie API (Terraform, Mikołaj), przez PR.
 
