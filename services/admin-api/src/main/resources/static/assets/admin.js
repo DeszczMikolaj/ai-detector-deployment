@@ -42,6 +42,16 @@
     }
   });
 
+  // An error toast (403, 404, 500) is outside a modal dialog, so it would be inert behind it. Close the dialog the
+  // failed command came from; polling in the background does not touch a dialog that is open.
+  document.addEventListener("htmx:afterSwap", function (event) {
+    var config = event.detail.requestConfig;
+    var dialog = config && config.elt && config.elt.closest("dialog");
+    if (dialog && event.detail.target && event.detail.target.id === "toasts") {
+      dialog.close();
+    }
+  });
+
   document.addEventListener("click", function (event) {
     var opener = event.target.closest("[data-dialog-open]");
     if (opener) {
