@@ -70,6 +70,19 @@ test("a bulk action reports skipped samples", async ({ page }) => {
   await expectAccessible(page, "after a bulk action");
 });
 
+test("a refused bulk action keeps the selection and points at the missing reason", async ({ page }) => {
+  await page.goto("/admin/samples?status=PENDING");
+  const sample = page.locator('#samples-bulk input[name="ids"]').first();
+  await sample.check();
+  await page.getByLabel("Akcja", { exact: true }).selectOption("reject");
+  const refused = await responseTo(page, "/admin/samples/bulk", () => page.getByRole("button", { name: "Wykonaj" }).click());
+  expect(refused.status()).toBe(422);
+  await expect(sample).toBeChecked();
+  await expect(page.getByLabel("Akcja", { exact: true })).toHaveValue("reject");
+  await expect(page.locator("#samples-bulk-reason")).toBeFocused();
+  await expectAccessible(page, "queue after a refused bulk action");
+});
+
 test("the JSON Lines import reports every rejected record", async ({ page }) => {
   await page.goto("/admin/samples/import");
   await expectAccessible(page, "import form");

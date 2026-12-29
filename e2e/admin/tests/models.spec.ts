@@ -99,6 +99,23 @@ test("UC-A9: rollback warns about the warm-up; a failed procedure leaves the cha
   await expect(page.locator("#champion-title + p")).toHaveText("v2");
 });
 
+test("an error outside the form closes the dialog, so its message is readable", async ({ page }) => {
+  await page.goto("/admin/models/v1");
+  await page.getByRole("link", { name: "Przywróć v1…" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  // A wrong CSRF token: the filter answers 403 before the form handler.
+  await page.evaluate(() => {
+    document.querySelector('meta[name="_csrf"]')?.setAttribute("content", "example-wrong-token");
+    document.querySelector('dialog input[name="_csrf"]')?.setAttribute("value", "example-wrong-token");
+  });
+  const refused = await responseTo(page, "/admin/models/rollback", () => dialog.getByRole("button", { name: "Przywróć v1" }).click());
+  expect(refused.status()).toBe(403);
+  await expect(dialog).toBeHidden();
+  await expect(page.locator("#toasts .toast")).toBeVisible();
+  await expectAccessible(page, "error toast after a closed dialog");
+});
+
 test("rejection takes a reason from the list and a description for the last one", async ({ page }) => {
   await challengerReady(page);
   await page.goto("/admin/models/v3");
