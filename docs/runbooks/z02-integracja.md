@@ -23,37 +23,11 @@ Kroki 1 i 2 są zrobione: produkcja ocenia teksty prawdziwą usługą (sprawdzon
 
 ## 1. Adres i sekret
 
-1. Mikołaj podaje adres usługi. To nie jest sekret:
+Zrobione 18.12. Przy zmianie wartości postępuj według `cloudflare.md`, krok 7: Mikołaj podaje adres i sekret przez menedżer haseł, a Piotr wpisuje je w panelu Cloudflare (Workers & Pages → **web** → Settings → Variables and Secrets). Nie używaj do tego wranglera (AGENTS.md).
 
-   ```bash
-   cd infra/terraform/envs/dev && terraform output -raw evaluate_url
-   ```
-
-   Adres musi zaczynać się od `https://` i kończyć na `/evaluate`. Adres bez `https://` Worker odrzuci i dalej będzie odpowiadał 503.
-
-2. Mikołaj odczytuje sekret i przekazuje go Piotrowi przez menedżer haseł, nie czatem:
-
-   ```bash
-   aws ssm get-parameter --name /ai-text-detector/inference/origin-verify --with-decryption --query Parameter.Value --output text | head -n 1
-   ```
-
-   `head -n 1` jest ważne: podczas rotacji parametr ma dwie wartości w osobnych liniach, a Worker wysyła jedną.
-
-3. Piotr ustawia oba sekrety. Wrangler pyta o wartość w prompcie:
-
-   ```bash
-   cd services/web
-   npx wrangler login          # raz na komputer
-   npx wrangler secret put EVALUATE_URL
-   npx wrangler secret put ORIGIN_VERIFY_SECRET
-   npx wrangler secret list    # pokazuje tylko nazwy
-   ```
-
-   `secret put` od razu wdraża nową wersję z sekretem.
-
-**Gdy `secret put` odmawia** z komunikatem „the latest version of your Worker isn't currently deployed”: najnowszą wersją jest podgląd jakiegoś PR (`versions upload`). Nie wdrażaj go. Uruchom ponownie `web` na `main` (Actions → **web** → **Run workflow** → `main`), zatwierdź wdrożenie i powtórz `secret put`, zanim ktoś wypchnie kolejny PR.
-
-**Skutek uboczny:** podglądy PR należą do tego samego Workera, więc od tej chwili też wywołują prawdziwą usługę (`cloudflare.md`, krok 6).
+- Adres zaczyna się od `https://` i kończy na `/evaluate`. Inny Worker odrzuci i będzie odpowiadał 503.
+- Podczas rotacji parametr SSM ma dwie wartości w osobnych liniach, a Worker wysyła jedną. Wpisz tę, której ma używać.
+- Podglądy PR należą do tego samego Workera, więc też wywołują prawdziwą usługę (`cloudflare.md`, krok 6).
 
 ## 2. Pierwsza ocena
 
@@ -148,8 +122,6 @@ Porównaj stronę `/privacy` z rzeczywistością: okresy przechowywania, region 
 
 ## Wycofanie
 
-```bash
-cd services/web && npx wrangler secret delete EVALUATE_URL
-```
+W panelu Cloudflare: Workers & Pages → **web** → Settings → Variables and Secrets → usuń `EVALUATE_URL`, potem Settings → Domains & Routes → wyłącz **Preview URLs** (podglądy mają własną kopię sekretów). Więcej: `awarie.md`, sekcja 5.
 
 Panel od razu wraca do kontrolowanego 503, reszta stron działa.

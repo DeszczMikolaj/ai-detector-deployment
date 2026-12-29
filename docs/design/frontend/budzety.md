@@ -29,6 +29,8 @@ JavaScript ładuje tylko strona z formularzem. CSS i JS mają hash w nazwie i ca
 | `POST /analyze`, największy wynik, pełna strona | 22,7 KB | 22,1 KB | 1,4–1,9 ms | do 37 % |
 | `POST /analyze`, błąd 422, pełna strona | 11,5 KB | 22,1 KB | 0,8–1,2 ms | do 24 % |
 
+Czasy w tabeli to średnie z 200 powtórzeń (22.12). Test w CI liczy najszybszą z 5 serii po 40, żeby obciążenie runnera nie dawało fałszywych błędów.
+
 HTML jest bez kompresji. Strony `/analyze` zawierają odesłany tekst (tu 7,6 KB).
 
 **Fonty** nie wchodzą do OGR-06: 6 plików WOFF2, razem 162 KB, po 21–32 KB. Przeglądarka pobiera tylko używane odmiany, a tekst jest widoczny od razu dzięki `font-display: swap`.

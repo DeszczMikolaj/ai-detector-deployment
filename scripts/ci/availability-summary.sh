@@ -8,10 +8,18 @@ if [ "$OUTCOME" = "success" ]; then
   exit 0
 fi
 
-previous=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/web-smoke.yml/runs?event=schedule&status=completed&per_page=5" \
-  --jq "[.workflow_runs[] | select(.id != $GITHUB_RUN_ID)][0].conclusion // \"none\"") || previous="unknown"
+# Krok testów pominięty: zawiodła instalacja albo pobranie przeglądarki, a panelu nikt nie sprawdził.
+if [ "$OUTCOME" != "failure" ]; then
+  echo "::warning title=Test dostępności się nie odbył::Błąd przygotowania (wynik kroku: $OUTCOME). Stan panelu nieznany."
+  echo "⚠️ Test się nie odbył: błąd przygotowania. Stan panelu nieznany." >> "$GITHUB_STEP_SUMMARY"
+  exit 0
+fi
 
-if [ "$previous" = "failure" ]; then
+# Przerwane przebiegi nic nie mówią o panelu, więc szukamy ostatniego zakończonego.
+previous=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/web-smoke.yml/runs?event=schedule&status=completed&per_page=5" \
+  --jq "[.workflow_runs[] | select(.id != $GITHUB_RUN_ID and .conclusion != \"cancelled\")][0].conclusion // \"none\"") || previous="unknown"
+
+if [ "$previous" = "failure" ] || [ "$previous" = "timed_out" ]; then
   echo "::error title=Panel klienta niedostępny::Test dostępności nie przeszedł drugi raz z rzędu. Runbook: docs/runbooks/awarie.md"
   {
     echo "## 🔴 Drugi błąd z rzędu: panel klienta prawdopodobnie nie działa"

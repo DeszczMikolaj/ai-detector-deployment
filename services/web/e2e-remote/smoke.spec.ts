@@ -93,7 +93,7 @@ test("an empty text is rejected by the Worker itself (422)", async ({ request })
 // One request per run with the real service (EVAL_LIMITER 10/60 s, and every evaluation
 // costs a Lambda call and an inference-log entry): no resubmit, no retry.
 test.describe("with the real evaluation service", () => {
-  test.describe.configure({ retries: 0 });
+  test.describe.configure({ retries: 0, timeout: 90_000 });
 
   test("evaluates the synthetic control text once, with a WN-10 marker (Z02)", async ({ page }, testInfo) => {
     test.skip(!REMOTE_EVAL, "only with E2E_REMOTE_EVAL=1 (web-smoke.yml: workflow_dispatch)");

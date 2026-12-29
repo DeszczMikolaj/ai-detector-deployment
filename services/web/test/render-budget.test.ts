@@ -5,9 +5,11 @@ import { createApp } from "../src/app.tsx";
 
 // CPU budget per page (docs/design/frontend/budzety.md): the whole Worker request, i.e.
 // middleware, validation of the service answer and rendering, for every page. The workerd
-// clock has a resolution of 1 ms, so a batch is timed and the mean is compared.
+// clock has a resolution of 1 ms, so batches are timed. The fastest one counts: other
+// processes only ever add wall time, while a regression slows every batch down.
 const BUDGET_MS = 5;
-const RUNS = 200;
+const BATCHES = 5;
+const RUNS = 40;
 const FIXTURES = import.meta.glob<string>("../../../contracts/inference/fixtures/*.json", { eager: true, query: "?raw", import: "default" });
 const CONFIGURED = { EVALUATE_URL: "https://example-api.invalid/evaluate", ORIGIN_VERIFY_SECRET: "example-origin-verify-secret" };
 const TEXT = "Zdanie testowe do pomiaru. ".repeat(290);
@@ -51,11 +53,14 @@ describe("CPU budget per page", () => {
       return response.text();
     };
     for (let i = 0; i < 20; i += 1) await run();
-    const started = performance.now();
     let html = "";
-    for (let i = 0; i < RUNS; i += 1) html = await run();
-    const mean = (performance.now() - started) / RUNS;
-    console.info(`render-budget | ${label} | ${mean.toFixed(2)} ms | ${String(new TextEncoder().encode(html).length)} B`);
-    expect(mean).toBeLessThanOrEqual(BUDGET_MS);
+    let best = Infinity;
+    for (let batch = 0; batch < BATCHES; batch += 1) {
+      const started = performance.now();
+      for (let i = 0; i < RUNS; i += 1) html = await run();
+      best = Math.min(best, (performance.now() - started) / RUNS);
+    }
+    console.info(`render-budget | ${label} | ${best.toFixed(2)} ms | ${String(new TextEncoder().encode(html).length)} B`);
+    expect(best).toBeLessThanOrEqual(BUDGET_MS);
   });
 });

@@ -17,7 +17,9 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   // A real network is involved here, unlike in the local suite. The evaluation test opts out.
   retries: process.env.CI ? 2 : 0,
-  timeout: 90_000,
+  // Pages answer in about a second. A hanging panel must fail well before the job timeout, so
+  // that the run ends as a failure; the evaluation test sets a longer limit itself.
+  timeout: 30_000,
   expect: { timeout: 10_000 },
   reporter: process.env.CI ? [["list"], ["html", { outputFolder: ".e2e/remote-report", open: "never" }]] : "list",
   use: { baseURL, trace: "retain-on-failure", locale: "pl-PL" },
