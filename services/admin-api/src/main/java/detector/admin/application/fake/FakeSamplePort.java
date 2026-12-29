@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -42,6 +43,8 @@ import tools.jackson.databind.json.JsonMapper;
 final class FakeSamplePort implements SamplePort {
 
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final Set<String> DOMAINS =
+            Set.of("publicystyka", "literatura", "nauka", "blog", "forum", "urzedowy");
     private static final Comparator<FakeSample> BY_ID = Comparator.comparingLong(s -> s.id);
 
     private final FakeAdminState state;
@@ -90,6 +93,13 @@ final class FakeSamplePort implements SamplePort {
         }
     }
 
+    /** Domena spoza słownika {@code core.domain} (migracja V8) — ta sama odpowiedź co adaptera R03. */
+    private static void checkDomain(String domain) {
+        if (domain != null && !DOMAINS.contains(domain)) {
+            throw ValidationException.of("domain", "UNKNOWN");
+        }
+    }
+
     @Override
     public long add(NewSample sample) {
         synchronized (state) {
@@ -97,6 +107,7 @@ final class FakeSamplePort implements SamplePort {
             if (existing != null) {
                 throw ValidationException.withLink("text", "DUPLICATE", "/admin/samples/" + existing);
             }
+            checkDomain(sample.domain());
             long id = create(sample);
             state.audit("SAMPLE_ADDED", "sample:" + id, null);
             return id;
@@ -142,6 +153,7 @@ final class FakeSamplePort implements SamplePort {
                     if (existing != null) {
                         issues.add(new ImportReport.ImportIssue(record, "text", "EXACT_DUPLICATE", existing));
                     } else {
+                        checkDomain(sample.domain());
                         created.add(create(sample));
                     }
                 } catch (ValidationException e) {
@@ -168,7 +180,13 @@ final class FakeSamplePort implements SamplePort {
 
     private static String text(JsonNode node, String field) {
         var value = node.get(field);
-        return value == null || value.isNull() ? null : value.asString();
+        if (value == null || value.isNull()) {
+            return null;
+        }
+        if (!value.isString()) {
+            throw ValidationException.of(field, "INVALID");
+        }
+        return value.asString();
     }
 
     /** Niepuste wiersze pliku; niepoprawny UTF-8 albo błąd odczytu → {@code file:UNREADABLE}. */

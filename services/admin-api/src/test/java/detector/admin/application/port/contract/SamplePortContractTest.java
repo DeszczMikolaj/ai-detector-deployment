@@ -188,6 +188,22 @@ public abstract class SamplePortContractTest {
     }
 
     @Test
+    void importNamesTheFieldOfTheRejectedRecord() {
+        var report = port.importFile(upload("""
+                {"text": 42}
+                {"text": "Rekord z nieznaną domeną.", "domain": "kosmos"}
+                {"text": "Rekord ze złym kodem domeny.", "domain": "Zła Domena"}
+                ["tablica"]
+                """));
+
+        assertThat(report.createdIds()).isEmpty();
+        assertThat(report.issues()).extracting(i -> i.record() + ":" + i.field() + ":" + i.code())
+                .containsExactly("1:text:INVALID", "2:domain:UNKNOWN", "3:domain:INVALID", "4:null:INVALID_RECORD");
+        assertInvalid(() -> port.add(new NewSample("Próbka z nieznaną domeną.", "kosmos", null, null, null)),
+                "domain", "UNKNOWN");
+    }
+
+    @Test
     void importRejectsTooManyRecordsAndUnreadableFiles() {
         String many = "{\"text\": \"x\"}\n".repeat(Upload.MAX_RECORDS + 1);
         assertInvalid(() -> port.importFile(upload(many)), "file", "TOO_MANY_RECORDS");

@@ -38,8 +38,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.servlet.ModelAndView;
 
 /**
- * Kody błędów z realizacji R03 (#88/#89), których atrapy nie generują: {@code text:ENCODING}, {@code domain:UNKNOWN},
- * duplikat z linkiem {@code /samples/{id}} (bez {@code /admin}), {@code TEST_SET_DUPLICATE} w raporcie importu.
+ * Kody błędów z realizacji R03 (#88/#89), w tym takie, których atrapy nie generują: {@code text:ENCODING},
+ * duplikat z linkiem, {@code TEST_SET_DUPLICATE} oraz nazwa pola w raporcie importu.
  */
 @WebMvcTest({SamplesController.class, SampleImportController.class})
 @PanelWebTest
@@ -71,9 +71,12 @@ class SampleErrorCodesTest {
 
                 @Override
                 public ImportReport importFile(Upload file) {
-                    return new ImportReport(file.filename(), 3, List.of(31L), List.of(
-                            new ImportReport.ImportIssue(2, "TEST_SET_DUPLICATE", 7L),
-                            new ImportReport.ImportIssue(3, "ENCODING", null)));
+                    return new ImportReport(file.filename(), 6, List.of(31L), List.of(
+                            new ImportReport.ImportIssue(2, "text", "TEST_SET_DUPLICATE", 7L),
+                            new ImportReport.ImportIssue(3, "text", "ENCODING", null),
+                            new ImportReport.ImportIssue(4, "note", "TOO_LONG", null),
+                            new ImportReport.ImportIssue(5, "text", "TOO_LONG", null),
+                            new ImportReport.ImportIssue(6, "newField", "NEW_CODE", null)));
                 }
 
                 @Override
@@ -104,7 +107,7 @@ class SampleErrorCodesTest {
     @CsvSource(delimiter = '|', value = {
             "text|ENCODING||#sample-text-error|Tekst zawiera uszkodzone znaki",
             "domain|UNKNOWN||#sample-domain-error|Nie ma aktywnej domeny o tym kodzie.",
-            "text|DUPLICATE|/samples/7|#sample-text-error|Taki tekst jest już w bazie próbek.",
+            "text|DUPLICATE|/admin/samples/7|#sample-text-error|Taki tekst jest już w bazie próbek.",
             "text|NEW_CODE||#sample-text-error|Pole text: NEW_CODE"})
     void addErrorsFromR03HaveMessagesAtTheField(String field, String code, String href, String selector,
                                                 String message) throws Exception {
@@ -130,7 +133,10 @@ class SampleErrorCodesTest {
         assertThat(rows.get(0).attr("data-issue-code")).isEqualTo("TEST_SET_DUPLICATE");
         assertThat(rows.get(0).text()).contains("⚠", "Duplikat próbki ze zbioru testowego");
         assertThat(rows.get(0).select("a").attr("href")).isEqualTo("/admin/samples/7");
-        assertThat(rows.get(1).text()).contains("Tekst zawiera uszkodzone znaki");
+        assertThat(rows.get(1).text()).contains("text (treść)", "Tekst zawiera uszkodzone znaki");
+        assertThat(rows.get(2).text()).contains("note (notatka)", "Najwyżej 500 znaków.");
+        assertThat(rows.get(3).text()).contains("text (treść)", "Tekst jest dłuższy niż 20 000 znaków.");
+        assertThat(rows.get(4).text()).as("nieznane pole i kod").contains("newField", "(kod NEW_CODE)");
         assertThat(doc.select("a[href=/admin/samples/31]")).hasSize(1);
     }
 
@@ -153,7 +159,7 @@ class SampleErrorCodesTest {
 
     @Test
     void portLinksBecomePanelLinksOnlyForSamplePaths() {
-        assertThat(SampleLinks.fromPortHref("/samples/12")).isEqualTo("/admin/samples/12");
+        assertThat(SampleLinks.fromPortHref("/samples/12")).as("postać sprzed #114").isNull();
         assertThat(SampleLinks.fromPortHref("/admin/samples/12")).isEqualTo("/admin/samples/12");
         assertThat(SampleLinks.fromPortHref("https://example.org/samples/12")).isNull();
         assertThat(SampleLinks.fromPortHref("/samples/12/../../x")).isNull();
