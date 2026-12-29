@@ -1,5 +1,6 @@
 package detector.admin.web;
 
+import detector.admin.application.release.InferenceReleaseService;
 import detector.admin.security.AdminUserDetailsService;
 import detector.admin.security.LoginAttempts;
 import detector.admin.security.SecurityConfiguration;
@@ -20,7 +21,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 @Retention(RetentionPolicy.RUNTIME)
 @SignedInAdmin
 @Import({Texts.class, SecurityConfiguration.class})
-@MockitoBean(types = {AdminUserDetailsService.class, LoginAttempts.class})
+@MockitoBean(types = {AdminUserDetailsService.class, LoginAttempts.class, InferenceReleaseService.class})
 @ImportAutoConfiguration({JteAutoConfiguration.class, ServletJteAutoConfiguration.class,
         MessageSourceAutoConfiguration.class})
 public @interface PanelWebTest {
