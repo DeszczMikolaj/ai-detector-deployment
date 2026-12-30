@@ -1,6 +1,7 @@
 import type { Category, EvaluateResponse } from "../../evaluation/contract.ts";
 import { formatDecimal, formatProbability, presentScore } from "../../evaluation/presenter.ts";
 import { messages } from "../../messages-pl.ts";
+import { TermLink } from "../TermLink.tsx";
 
 // Server-rendered SVG scale 0-1 (system-projektowy.md, „Wizualizacje danych”): geometry in
 // attributes, colour only through .scale__* classes (CSP without 'unsafe-inline'), role="img"
@@ -112,7 +113,9 @@ export function ProbabilityScale({ response }: { response: EvaluateResponse }) {
           {score.value}
         </text>
       </svg>
-      <figcaption class="text-help">{m.caption}</figcaption>
+      <figcaption class="text-help">
+        {m.caption} <TermLink to="scale">{messages.result.links.scale}</TermLink>
+      </figcaption>
       <details class="chart__data">
         <summary>{m.dataSummary}</summary>
         <table class="table mt-2">

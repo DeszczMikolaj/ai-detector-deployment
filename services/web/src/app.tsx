@@ -13,7 +13,8 @@ import { evaluationRateLimit } from "./middleware/rate-limit.ts";
 import { requestId } from "./middleware/request-id.ts";
 import { securityHeaders } from "./middleware/security-headers.ts";
 import { EvaluationResult } from "./views/evaluation.tsx";
-import { ArticlePage, HomePage } from "./views/pages.tsx";
+import { InfoPage, MethodologyPage } from "./views/info.tsx";
+import { HomePage } from "./views/pages.tsx";
 import { renderError, renderPage } from "./views/render.tsx";
 import { formText, respondEvaluation, respondEvaluationError } from "./views/respond.tsx";
 
@@ -35,7 +36,7 @@ export function createApp(options: AppOptions = {}) {
     renderPage(c, {
       title: messages.methodology.title,
       current: "methodology",
-      children: <ArticlePage {...messages.methodology} />,
+      children: <MethodologyPage />,
     }),
   );
 
@@ -43,7 +44,7 @@ export function createApp(options: AppOptions = {}) {
     renderPage(c, {
       title: messages.privacy.title,
       current: "privacy",
-      children: <ArticlePage {...messages.privacy} />,
+      children: <InfoPage {...messages.privacy} />,
     }),
   );
 
