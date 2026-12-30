@@ -2,9 +2,14 @@
 @import detector.admin.web.ui.Badges
 @import detector.admin.application.view.ModelDetail
 @import detector.admin.application.view.SliceType
+@import detector.admin.web.models.ActionForm
+@import java.util.List
+@import detector.admin.web.ui.Charts
 @import static detector.admin.web.ui.Formats.*
 @param LayoutContext layout
 @param ModelDetail detail
+@param List<ActionForm> actions
+@param String done = null
 !{var m = detail.model();}
 @template.layout.page(layout = layout, title = layout.t("model.title", m.version()), content = @`
 <div>
@@ -12,6 +17,39 @@
     <h1 class="page-title">${layout.t("model.title", m.version())}</h1>
     <p><span class="badge ${Badges.model(m.status())}"><span class="badge__symbol" aria-hidden="true">${layout.t("model.status.symbol." + m.status().name())}</span>${layout.t("model.status." + m.status().name())}</span></p>
 </div>
+
+@if(done != null)
+<p class="toast toast--ok" role="status"><span class="toast__symbol" aria-hidden="true">✓</span>${layout.t("action.done." + done, m.version())}</p>
+@endif
+
+@if(!actions.isEmpty())
+<section class="panel" aria-labelledby="actions-title" id="actions">
+    <div class="panel__header"><span class="panel__label">${layout.t("action.label")}</span></div>
+    <h2 class="section-title" id="actions-title">${layout.t("action.title")}</h2>
+    <div class="flex flex-wrap gap-2">
+        @for(var a : actions)
+        <a class="btn ${a.action().equals(ActionForm.REJECT) ? "btn--danger" : a.action().equals(ActionForm.PROMOTE) ? "" : "btn--secondary"}"
+           href="${a.confirmUrl()}" data-dialog-open="${a.dialogId()}">${layout.t("action." + a.action() + ".open", a.version())}</a>
+        @endfor
+    </div>
+    @for(var a : actions)
+    <dialog class="dialog" id="${a.dialogId()}" aria-labelledby="${a.dialogId()}-title">
+        <div class="dialog__header">
+            <h2 class="dialog__title" id="${a.dialogId()}-title">${layout.t("action." + a.action() + ".title", a.version())}</h2>
+        </div>
+        <div class="dialog__body">
+            @if(a.action().equals(ActionForm.PROMOTE))
+            @template.models.form.promote(layout = layout, form = a, inDialog = true)
+            @elseif(a.action().equals(ActionForm.ROLLBACK))
+            @template.models.form.rollback(layout = layout, form = a, inDialog = true)
+            @else
+            @template.models.form.reject(layout = layout, form = a, inDialog = true)
+            @endif
+        </div>
+    </dialog>
+    @endfor
+</section>
+@endif
 
 <section class="panel" aria-labelledby="model-summary-title">
     <div class="panel__header"><span class="panel__label">${layout.t("model.summary.label")}</span></div>
@@ -154,6 +192,24 @@
     <h2 class="section-title" id="calibration-title">${layout.t("report.calibration.title")}</h2>
     <p>${layout.t("report.calibration.ece")} — ${layout.t("report.col.champion")}: <span class="num">${decimal(r.calibration().eceChampion(), 3)}</span>,
         ${layout.t("report.col.challenger")}: <span class="num">${decimal(r.calibration().eceChallenger(), 3)}</span></p>
+    @if(r.calibration().challenger().isEmpty())
+    <p class="text-help">${layout.t("report.calibration.none")}</p>
+    @else
+    <div class="grid gap-6 md:grid-cols-2 md:items-start">
+    <figure class="m-0">
+        <%-- Obraz danych z tabeli obok (dostępność: tabela jest odpowiednikiem tekstowym). --%>
+        <svg class="w-full max-w-[20rem] border border-line-1 bg-paper-0" viewBox="-2 -2 104 104" aria-hidden="true"
+             focusable="false">
+            <line x1="0" y1="100" x2="100" y2="0" class="stroke-line-3" stroke-width="0.5" stroke-dasharray="2 2"/>
+            @if(!r.calibration().champion().isEmpty())
+            <polyline points="${Charts.calibrationPoints(r.calibration().champion())}" fill="none" class="stroke-ink-3"
+                      stroke-width="1" stroke-dasharray="4 2"/>
+            @endif
+            <polyline points="${Charts.calibrationPoints(r.calibration().challenger())}" fill="none" class="stroke-ink-1"
+                      stroke-width="1.5"/>
+        </svg>
+        <figcaption class="text-help">${layout.t("report.calibration.chart", r.challengerVersion())}</figcaption>
+    </figure>
     <table class="table">
         <caption>${layout.t("report.calibration.caption", r.challengerVersion())}</caption>
         <thead>
@@ -175,10 +231,15 @@
         @endfor
         </tbody>
     </table>
+    </div>
+    @endif
 </section>
 
 <section class="panel" aria-labelledby="confusion-title">
     <h2 class="section-title" id="confusion-title">${layout.t("report.confusion.title")}</h2>
+    @if(r.confusion().isEmpty())
+    <p class="text-help">${layout.t("report.confusion.none")}</p>
+    @endif
     <div class="grid gap-6 md:grid-cols-2">
         @for(var c : r.confusion())
         <table class="table">
@@ -193,13 +254,13 @@
             <tbody>
             <tr>
                 <th scope="row">${layout.t("report.confusion.actualHuman")}</th>
-                <td class="table__num">${integer(c.tn())}</td>
-                <td class="table__num">${integer(c.fp())}</td>
+                <td class="table__num">${integer(c.tn())} <span class="text-help">(${percent(Charts.share(c.tn(), c.fp()), 1)})</span></td>
+                <td class="table__num">${integer(c.fp())} <span class="text-help">(${percent(Charts.share(c.fp(), c.tn()), 1)})</span></td>
             </tr>
             <tr>
                 <th scope="row">${layout.t("report.confusion.actualAi")}</th>
-                <td class="table__num">${integer(c.fn())}</td>
-                <td class="table__num">${integer(c.tp())}</td>
+                <td class="table__num">${integer(c.fn())} <span class="text-help">(${percent(Charts.share(c.fn(), c.tp()), 1)})</span></td>
+                <td class="table__num">${integer(c.tp())} <span class="text-help">(${percent(Charts.share(c.tp(), c.fn()), 1)})</span></td>
             </tr>
             </tbody>
         </table>
@@ -209,6 +270,9 @@
 
 <section class="panel" aria-labelledby="importance-title" tabindex="0">
     <h2 class="section-title" id="importance-title">${layout.t("report.importance.title")}</h2>
+    @if(r.importance().isEmpty())
+    <p class="text-help">${layout.t("report.importance.none")}</p>
+    @else
     <table class="table">
         <caption class="sr-only">${layout.t("report.importance.title")}</caption>
         <thead>
@@ -221,13 +285,14 @@
         <tbody>
         @for(var i : r.importance())
         <tr>
-            <th scope="row">${i.labelPl() != null ? i.labelPl() : i.feature()} <code class="text-help">${i.feature()}</code></th>
-            <td class="table__num">${decimal(i.meanAbsShapChampion(), 3)} <span class="text-help">(#${i.rankChampion()})</span></td>
+            <th scope="row">${i.labelPl() != null ? i.labelPl() : layout.featureLabel(i.feature())} <code class="text-help">${i.feature()}</code></th>
+            <td class="table__num">${decimal(i.meanAbsShapChampion(), 3)}@if(i.rankChampion() > 0) <span class="text-help">(#${i.rankChampion()})</span>@endif</td>
             <td class="table__num">${decimal(i.meanAbsShapChallenger(), 3)} <span class="text-help">(#${i.rankChallenger()})</span></td>
         </tr>
         @endfor
         </tbody>
     </table>
+    @endif
 </section>
 
 <section class="panel" aria-labelledby="dataset-title" tabindex="0">

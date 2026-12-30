@@ -16,7 +16,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
- * Kontrakt {@link ModelPort}. Wymaga rejestru z championem i zarchiwizowanym byłym championem (cel przywrócenia).
+ * Kontrakt {@link ModelPort}. Wymaga rejestru z championem, zarchiwizowanym byłym championem (cel przywrócenia) i
+ * promowalnym challengerem.
  */
 public abstract class ModelPortContractTest {
 
@@ -97,6 +98,18 @@ public abstract class ModelPortContractTest {
         String champion = champion();
 
         assertConflict(() -> port.rollback(champion, UUID.randomUUID()), ConflictException.INVALID_STATE);
+    }
+
+    @Test
+    void challengerCannotBeRejectedWhileItIsBeingPromoted() {
+        String challenger = port.list().stream().map(ModelRow::version).filter(v -> port.detail(v).promotable())
+                .findFirst().orElseThrow();
+        long promotion = port.promote(challenger, champion(), challenger, UUID.randomUUID());
+
+        assertConflict(() -> port.reject(challenger, "gorszy", UUID.randomUUID()), ConflictException.INVALID_STATE);
+
+        assertThat(port.detail(challenger).model().status()).isEqualTo(ModelStatus.CHALLENGER);
+        assertThat(port.promotion(promotion).toVersion()).isEqualTo(challenger);
     }
 
     @Test

@@ -22,4 +22,9 @@ public record LayoutContext(Texts texts, String environmentLabel, Optional<CsrfM
     public String t(String key, Object... args) {
         return texts.get(key, args);
     }
+
+    /** Polska nazwa cechy z katalogu ({@code feature.<kod>}); cecha spoza schematu — jej kod. */
+    public String featureLabel(String code) {
+        return texts.find("feature." + code).orElse(code);
+    }
 }

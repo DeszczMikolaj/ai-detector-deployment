@@ -13,7 +13,8 @@ import org.springframework.mock.web.MockHttpServletRequest;
 class LayoutSupportTest {
 
     @ParameterizedTest
-    @CsvSource({"/,/,true", "/admin,/,false", "/admin,/admin,true", "/admin/models,/admin,true",
+    @CsvSource({"/,/,true", "/admin,/,false", "/admin,/admin,true", "/admin/models,/admin,false",
+            "/admin/promotions/3,/admin/models,false", "/admin/models/v2,/admin/models,true",
             "/administrator,/admin,false", ",/admin,false"})
     void currentNavItemMatchesPathOrSubpath(String path, String href, boolean current) {
         assertThat(Navigation.isCurrent(path, href)).isEqualTo(current);

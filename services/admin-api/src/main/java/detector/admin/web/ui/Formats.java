@@ -1,5 +1,6 @@
 package detector.admin.web.ui;
 
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -68,6 +69,18 @@ public final class Formats {
             return MISSING;
         }
         return hash.length() <= 12 ? hash : hash.substring(0, 12) + "…";
+    }
+
+    /** Czas trwania: {@code 42 s}, {@code 3 min 05 s}, {@code 1 h 02 min}; ujemny jak zero. */
+    public static String duration(Duration value) {
+        long seconds = Math.max(0, value.getSeconds());
+        if (seconds < 60) {
+            return seconds + " s";
+        }
+        if (seconds < 3600) {
+            return String.format(POLISH, "%d min %02d s", seconds / 60, seconds % 60);
+        }
+        return String.format(POLISH, "%d h %02d min", seconds / 3600, seconds % 3600 / 60);
     }
 
     public static String integer(Number value) {

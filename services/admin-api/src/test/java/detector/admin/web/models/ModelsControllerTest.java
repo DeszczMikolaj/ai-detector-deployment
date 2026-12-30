@@ -51,6 +51,21 @@ class ModelsControllerTest {
     }
 
     @Test
+    void reportSectionsHaveAChartNextToTheTableSharesAndFeatureNames() throws Exception {
+        var doc = page("/admin/models/v3");
+
+        var chart = doc.selectFirst("#calibration-title ~ div figure svg");
+        assertThat(chart).isNotNull();
+        assertThat(chart.attr("aria-hidden")).as("tabela obok jest odpowiednikiem tekstowym").isEqualTo("true");
+        assertThat(chart.select("polyline")).hasSize(2);
+        assertThat(chart.select("polyline").last().attr("points")).isEqualTo("20.0,75.0 80.0,25.0");
+        assertThat(doc.select("#calibration-title ~ div table tbody tr")).hasSize(2);
+        assertThat(doc.select("#confusion-title ~ div tbody td").first().text()).isEqualTo("180 (90,0 %)");
+        assertThat(doc.select("#importance-title ~ table tbody th").first().text())
+                .as("etykieta z raportu ma pierwszeństwo").startsWith("Bogactwo słownictwa");
+    }
+
+    @Test
     void detailShowsGatesFromTheReportWithoutRecomputingThem() throws Exception {
         var doc = page("/admin/models/v3");
 
