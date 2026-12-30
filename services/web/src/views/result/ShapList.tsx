@@ -2,6 +2,7 @@ import type { EvaluateResponse } from "../../evaluation/contract.ts";
 import { presentShap } from "../../evaluation/presenter.ts";
 import type { Direction } from "../../evaluation/presenter.ts";
 import { messages } from "../../messages-pl.ts";
+import { TermLink } from "../TermLink.tsx";
 
 // Five features by |SHAP| (WF-C-06), one sentence each per Confluence FE-08:
 // "Niska zmienność długości zdań → przemawia za AI · silnie". The small diverging bar repeats
@@ -26,7 +27,9 @@ export function ShapList({ response }: { response: EvaluateResponse }) {
       <h3 class="font-ui text-base font-semibold" id="shap-title">
         {m.title}
       </h3>
-      <p class="text-help">{m.lead}</p>
+      <p class="text-help">
+        {m.lead} <TermLink to="features">{messages.result.links.features}</TermLink>
+      </p>
       <ol class="flex flex-col" data-shap-list>
         {rows.map((row) => {
           const width = Math.round(row.share * HALF * 10) / 10;

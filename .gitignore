@@ -41,6 +41,7 @@ services/web/.wrangler/
 services/web/coverage/
 services/web/dist/
 services/web/.build/
+services/web/.e2e/
 packages/worker-shared/coverage/
 services/admin-gateway/public/
 services/admin-gateway/src/generated/

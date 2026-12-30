@@ -1,6 +1,7 @@
 import type { EvaluateResponse } from "../../evaluation/contract.ts";
 import { countOf, presentOod } from "../../evaluation/presenter.ts";
 import { messages } from "../../messages-pl.ts";
+import { TermLink } from "../TermLink.tsx";
 
 /**
  * "Tekst nietypowy" (WF-C-09): shown when the service sets document.out_of_distribution.
@@ -28,6 +29,9 @@ export function Flags({ response }: { response: EvaluateResponse }) {
           ))}
         </ul>
       ) : null}
+      <p class="text-help">
+        <TermLink to="ood">{messages.result.links.ood}</TermLink>
+      </p>
     </section>
   );
 }
