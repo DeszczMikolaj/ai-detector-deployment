@@ -192,18 +192,59 @@
             "mode": {
               "enum": [
                 "continuation",
-                "paraphrase"
-              ]
+                "paraphrase",
+                "topic"
+              ],
+              "description": "topic (od 1.3, ADR-0030): samodzielny tekst na temat i w gatunku próbki ludzkiej."
             },
             "text": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "description": "Polecenie dla modelu. W trybie topic zawiera {temat}, {gatunek} i {liczba_slow}."
             },
             "params": {
               "type": "object",
-              "description": "Parametry generacji, np. temperature, top_p, max_new_tokens."
+              "description": "Parametry generacji, np. temperature, top_p, max_new_tokens. Kopia ml.prompt_template.params, więc wersjonuje je wersja szablonu.",
+              "additionalProperties": true,
+              "properties": {
+                "summary_prompt": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Tryb topic: polecenie osobnego, krótkiego wywołania, które z {tekst} zwraca temat i gatunek. Nie może przenosić zdań próbki."
+                },
+                "length_factor": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 3,
+                  "description": "Tryb topic: {liczba_slow} = liczba słów próbki ludzkiej × length_factor (wartość startowa 1.2)."
+                }
+              }
             }
-          }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "mode": {
+                    "const": "topic"
+                  }
+                },
+                "required": [
+                  "mode"
+                ]
+              },
+              "then": {
+                "properties": {
+                  "params": {
+                    "required": [
+                      "summary_prompt",
+                      "length_factor"
+                    ]
+                  }
+                }
+              }
+            }
+          ]
         },
         "qc": {
           "type": "object",
@@ -236,12 +277,22 @@
             "meta_phrases_version": {
               "type": "string",
               "minLength": 1
+            },
+            "min_length_ratio": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Od 1.3: najmniejszy dopuszczalny iloraz liczby słów tekstu AI i próbki ludzkiej (QC_LENGTH_RATIO). Brak pola: bez dolnej granicy."
+            },
+            "max_length_ratio": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Od 1.3: największy dopuszczalny iloraz (QC_LENGTH_RATIO). Brak pola: bez górnej granicy."
             }
           }
         },
         "cache_prefix": {
           "$ref": "#/$defs/s3Prefix",
-          "description": "generated/{generator}/{template}-v{n}/ — bez run_id; klucz tekstu to {cache_prefix}{sample_id}.json."
+          "description": "generated/{generator}/{template}-v{n}/ — bez run_id; plik {cache_prefix}{sample_id}.json ma kształt generated-text.v1."
         }
       }
     },

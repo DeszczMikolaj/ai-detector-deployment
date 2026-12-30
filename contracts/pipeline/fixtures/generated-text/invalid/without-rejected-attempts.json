@@ -1,0 +1,14 @@
+{
+  "schema_version": "1.0",
+  "source_sample_id": 101,
+  "source_text_sha256": "0e24ffc41272f14bd58c79aea451ced5e278e3334a98e78603a3f6a9d28edcc8",
+  "text": "Pierwszy przymrozek przyszedł w tym roku wcześnie, zanim zdążyliśmy zebrać ostatnie jabłka. Rano trawa skrzypiała pod butami, a na szybach szklarni pojawiły się białe wzory. Sąsiad mówił, że takie noce dobrze robią kapuście, więc zostawiliśmy ją na grządce jeszcze na tydzień.",
+  "text_sha256": "a06543a887ec497a48b21be953b31401e084b7dd9ffa57a148d01307a00ce161",
+  "char_count": 276,
+  "seed": 20261315,
+  "attempt": 2,
+  "topic": {
+    "subject": "pierwszy jesienny przymrozek w przydomowym ogrodzie",
+    "genre": "wspomnienie"
+  }
+}
