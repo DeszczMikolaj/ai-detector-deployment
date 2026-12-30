@@ -104,6 +104,8 @@ describe("proxy to admin-api", () => {
     expect(res.headers.get("Cache-Control")).toBe("no-cache, no-store, max-age=0");
     expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
     expect(res.headers.get("X-Frame-Options")).toBe("DENY");
+    expect(res.headers.get("Strict-Transport-Security")).toBe(SECURITY_HEADERS["Strict-Transport-Security"]);
+    expect(SECURITY_HEADERS["Strict-Transport-Security"]).toMatch(/^max-age=31536000\b/);
   });
 
   it("adds no-store when admin-api sent no Cache-Control", async () => {
@@ -135,6 +137,28 @@ describe("proxy to admin-api", () => {
     );
     expect(logs.lines()).toContainEqual(expect.objectContaining({ event: "request", route: "proxy", status: 200 }));
     expect(logs.raw()).not.toMatch(/tajny-tekst|SESSION|203\.0\.113\.5|samples|example-gateway-secret/);
+  });
+});
+
+describe("deadline of requests that change data", () => {
+  const slow = () => upstream(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    return new Response("imported");
+  });
+  const options = { upstreamTimeoutMs: 20, writeTimeoutMs: 5_000 };
+
+  it.each(["POST", "PUT", "PATCH", "DELETE"])("waits longer for %s, so a slow import does not look like a stopped panel", async (method) => {
+    const res = await createApp(options).request(`${ORIGIN}/admin/samples/import`, { method }, testEnv({ ADMIN_API: slow().binding }));
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("imported");
+  });
+
+  it("keeps the short deadline for reads and still ends a hanging write", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const read = await createApp(options).request(`${ORIGIN}/admin`, {}, testEnv({ ADMIN_API: slow().binding }));
+    expect(read.status).toBe(503);
+    const write = await createApp({ writeTimeoutMs: 20 }).request(`${ORIGIN}/admin/x`, { method: "POST" }, testEnv({ ADMIN_API: hangingUpstream().binding }));
+    expect(write.status).toBe(503);
   });
 });
 
