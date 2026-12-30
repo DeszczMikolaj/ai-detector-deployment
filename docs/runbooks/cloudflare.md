@@ -132,6 +132,13 @@ Sekrety Workerów ustawia człowiek **w panelu Cloudflare**, nie przez `wrangler
 
 ## 9. Tunel i usługa Workers VPC (M06 — Mikołaj)
 
+**Ryzyko: Workers VPC jest w fazie beta.** Cloudflare może zmienić API, ograniczyć usługę albo wprowadzić opłaty. Dotyczy to tylko panelu administratora; panel klienta nie używa VPC.
+
+- **Zanim się zdarzy:** przed prezentacją sprawdź panel dzień wcześniej i tego samego dnia rano. Odbierz domenę z GitHub Student Developer Pack (sekcja „Własna domena”, etap A), bo weryfikacja trwa kilka dni.
+- **Doraźnie, dla zespołu:** przekierowanie portu przez SSM do instancji. Żądania z pominięciem bramy dostają 403 bez sekretu `X-Gateway-Verify`, więc to narzędzie do diagnozy, nie do pracy w przeglądarce.
+- **Na prezentacji:** panel na atrapach (profil `fake,demo`), nazwany wprost danymi demonstracyjnymi.
+- **Plan B na stałe:** domena i rekord `admin.<domena>` przez Cloudflare do EC2, według ADR-0027, „Plan B”. Wymaga nowego ADR i zmian w Terraformie (Mikołaj).
+
 1. Workers & Pages → **VPC** → **Tunnels** → **Create** → nazwa `tai-admin-ec2` → **Save** → skopiuj **token instalacji**.
 2. Token od razu do SSM (wartość ze schowka przez stdin, poza historią powłoki):
    ```bash
