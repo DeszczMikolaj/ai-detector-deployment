@@ -10,6 +10,8 @@ Kod używany przez oba Workery: panel klienta (`services/web`) i bramę panelu a
 | `access-log` | `logRequest`, `routeLabel` (wzorzec trasy zamiast URL) |
 | `rate-limit` | `withinRateLimit` — klucz `CF-Connecting-IP` dla wiązania Rate Limiting |
 | `scripts/build-assets.mjs` | CSS z `packages/design-system/dist` pod nazwą z hashem, `public/_headers`, `src/generated/asset-manifest.ts` (`--css`, `--prefix`) |
+| `version` | `appVersion`, nagłówek `X-App-Version`: commit wdrożonej wersji (tag ustawia CI) |
+| `scripts/wait-for-version.mjs` | test dymny po wdrożeniu: czeka, aż odpowiada nowa wersja |
 | `scripts/check-budget.mjs` | budżet CSS i JS ≤ 25 KB gzip (OGR-06) dla katalogu `public` |
 
 ## Jak Workery go dołączają

@@ -13,7 +13,8 @@
     "./log": "./src/log.ts",
     "./rate-limit": "./src/rate-limit.ts",
     "./request-id": "./src/request-id.ts",
-    "./security-policy": "./src/security-policy.ts"
+    "./security-policy": "./src/security-policy.ts",
+    "./version": "./src/version.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

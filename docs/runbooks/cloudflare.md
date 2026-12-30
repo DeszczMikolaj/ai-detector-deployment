@@ -103,6 +103,30 @@ Wzmocnienie (zalecane):
 - przegląd Cloudflare Audit Logs po nietypowych PR;
 - rotacja tokenów po zakończeniu prototypu.
 
+### Wersja na produkcji i wycofanie wdrożenia
+
+Każde wdrożenie z CI dostaje tag: pierwsze 12 znaków SHA commita. Worker zwraca go w nagłówku `X-App-Version`:
+```bash
+curl -sI https://web.plai-detektor.workers.dev/healthz | grep -i x-app-version
+curl -sI https://admin.plai-detektor.workers.dev/_gateway/healthz | grep -i x-app-version
+```
+Brak nagłówka oznacza wersję utworzoną poza CI, np. przez zmianę sekretu w panelu.
+
+Po wdrożeniu CI czeka najwyżej 60 s, aż trzy odpowiedzi z rzędu podadzą nową wersję, i dopiero wtedy sprawdza stronę. Czerwony krok „Czekanie na wdrożoną wersję” oznacza, że produkcja nadal odpowiada inną wersją.
+
+**Wycofanie uruchamia człowiek**, nigdy CI ani agent (`web` albo `admin`):
+```bash
+cd services/web && npx wrangler rollback --name web
+```
+Bez identyfikatora polecenie wraca do poprzedniego **wdrożenia**. Zmiana sekretu też jest wdrożeniem, więc jeśli nastąpiła po błędnej wersji, poprzednie wdrożenie ma ten sam błędny kod. Wtedy wybierz wersję z listy i podaj jej identyfikator:
+```bash
+npx wrangler deployments list --name web
+npx wrangler rollback <identyfikator wersji> --name web
+```
+Potem sprawdź `X-App-Version` i cofnij zmianę w `main` (`git revert` przez PR), bo następne wdrożenie z CI przywróciłoby błędną wersję.
+
+Wycofanie też zmienia hashe plików CSS i JS. Strona otwarta w wersji wycofanej poprosi o plik, którego poprzednia wersja nie zna. Trasa `/assets/<nazwa>.<hash>` w Workerze `web` odsyła wtedy do bieżącego pliku (302, `no-store`) i zapisuje w logu `asset_skew`. Kilka takich wpisów tuż po wdrożeniu jest normalne; stały napływ oznacza błąd.
+
 ## 7. Sekrety Workera `web` (po pierwszym wdrożeniu P07; Piotr + Mikołaj)
 
 Sekrety Workerów ustawia człowiek **w panelu Cloudflare**, nie przez `wrangler secret` z własnego komputera (`AGENTS.md`, README Workerów; ADR-0027 pkt 6 wymienia `wrangler secret put` — sprzeczność odnotowana w #49): Workers & Pages → Worker → **Settings** → **Variables and Secrets** → **Add** → typ **Secret**. Zapis tworzy nowe wdrożenie Workera; kolejne wdrożenia z CI sekrety zachowują. Wartości nie zapisuj do pliku — tylko schowek.

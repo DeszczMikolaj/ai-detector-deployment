@@ -26,6 +26,8 @@
     "binding": "ASSETS",
     "run_worker_first": false
   },
+  // Commit of the deployed version (tag set by CI), returned in X-App-Version by the health check.
+  "version_metadata": { "binding": "CF_VERSION_METADATA" },
   // 10 evaluations / 60 s / client IP (ADR-0022, ADR-0027). Paired with LOGIN_LIMITER
   // of the admin gateway; namespace_id must be unique per Cloudflare account.
   "ratelimits": [

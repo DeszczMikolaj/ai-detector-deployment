@@ -115,6 +115,12 @@ describe("GET /healthz", () => {
     expect(await res.json()).toEqual({ status: "ok" });
     expectHardened(res);
   });
+
+  it("returns the deployed commit in X-App-Version and omits the header without a tag", async () => {
+    const version = (tag: string) => ({ CF_VERSION_METADATA: { id: "test", tag, timestamp: "2026-12-29T00:00:00Z" } });
+    expect((await request("/healthz", {}, version("0123456789ab"))).headers.get("X-App-Version")).toBe("0123456789ab");
+    expect((await request("/healthz", {}, version(""))).headers.has("X-App-Version")).toBe(false);
+  });
 });
 
 describe("errors", () => {
@@ -239,6 +245,37 @@ describe("static assets (Workers Static Assets)", () => {
     expect(res.headers.get("Content-Security-Policy")).toBe(SECURITY_HEADERS["Content-Security-Policy"]);
     expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
     await res.body?.cancel();
+  });
+
+  // S13: the page and its files may come from two versions right after a deployment.
+  it.each(Object.entries(assets))("redirects an unknown hash of %s to the current file without caching", async (name, current) => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const stale = current.replace(/\.[0-9a-f]{10}\./, ".0000000000.");
+    const res = await exports.default.fetch(`https://example.com${stale}`, { redirect: "manual" });
+    expect(res.status).toBe(302);
+    expect(res.headers.get("Location")).toBe(current);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    const events = log.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
+    expect(events).toContainEqual(expect.objectContaining({ event: "asset_skew", asset: name }));
+  });
+
+  it.each([
+    "/assets/unknown.0000000000.css",
+    "/assets/web.css",
+    "/assets/web.0000000000.css.map",
+    "/assets/web.000000000.css",
+    "/assets/fonts/web.0000000000.css",
+    "/assets/constructor.0000000000.js",
+  ])("does not redirect %s", async (path) => {
+    const res = await exports.default.fetch(`https://example.com${path}`, { redirect: "manual" });
+    expect(res.status).toBe(404);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    await res.body?.cancel();
+  });
+
+  it("never redirects a file of the current version to itself", async () => {
+    const res = await request(assets["web.css"]);
+    expect(res.status).toBe(404);
   });
 
   it("leaves unknown paths to the Worker, which answers its own 404", async () => {

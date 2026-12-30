@@ -84,6 +84,8 @@ Wrangler wysyła anonimową telemetrię. Wyłącz ją lokalnie przez `WRANGLER_S
 
 `wrangler.jsonc` zawiera wyłącznie konfigurację jawną: nazwę `web`, `workers_dev`, `preview_urls`, `observability`, `assets` i wiązanie `EVAL_LIMITER` (10 / 60 s).
 
+Wersje (S13): `/healthz` zwraca w `X-App-Version` commit wdrożonej wersji (12 znaków SHA). Tuż po wdrożeniu strona i plik mogą pochodzić z dwóch wersji, więc `GET /assets/<nazwa>.<hash>.css|js` z nieznanym hashem dostaje 302 do bieżącego pliku (`no-store`, log `asset_skew`).
+
 | Sekret Workera | Znaczenie |
 | --- | --- |
 | `ORIGIN_VERIFY_SECRET` | wartość nagłówka `X-Origin-Verify` dla usługi oceny |

@@ -1,6 +1,7 @@
 /** Bindings declared in wrangler.jsonc plus Worker secrets (values never in the repo). */
 export interface Bindings {
   ASSETS: Fetcher;
+  CF_VERSION_METADATA: WorkerVersionMetadata;
   /** Workers VPC service: admin-api behind Cloudflare Tunnel (M06). */
   ADMIN_API: Fetcher;
   LOGIN_LIMITER: RateLimit;

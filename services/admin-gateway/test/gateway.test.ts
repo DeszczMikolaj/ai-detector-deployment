@@ -228,6 +228,13 @@ describe("own endpoints and errors", () => {
     expect(up.requests).toHaveLength(0);
   });
 
+  it("returns the deployed commit in X-App-Version and omits the header without a tag", async () => {
+    const health = async (tag: string) =>
+      createApp().request(`${ORIGIN}/_gateway/healthz`, {}, testEnv({ CF_VERSION_METADATA: { id: "test", tag, timestamp: "2026-12-29T00:00:00Z" } }));
+    expect((await health("0123456789ab")).headers.get("X-App-Version")).toBe("0123456789ab");
+    expect((await health("")).headers.has("X-App-Version")).toBe(false);
+  });
+
   it("echoes a canonical client X-Request-Id and replaces an invalid one", async () => {
     const id = "3b241101-e2bb-4255-8caf-4136c566a962";
     const app = createApp();
