@@ -15,6 +15,7 @@ import { securityHeaders } from "./middleware/security-headers.ts";
 import { EvaluationResult } from "./views/evaluation.tsx";
 import { ArticlePage, HomePage } from "./views/pages.tsx";
 import { renderError, renderPage } from "./views/render.tsx";
+import { SECURITY_TXT } from "./security-txt.ts";
 import { formText, respondEvaluation, respondEvaluationError } from "./views/respond.tsx";
 
 export interface AppOptions {
@@ -99,6 +100,8 @@ export function createApp(options: AppOptions = {}) {
     if (shown.retryAfterSeconds !== undefined) c.header("Retry-After", String(shown.retryAfterSeconds));
     return respondEvaluationError(c, shown.status, shown.error ?? messages.errors.badGateway, text);
   });
+
+  app.get("/.well-known/security.txt", (c) => c.body(SECURITY_TXT, 200, { "Content-Type": "text/plain; charset=utf-8" }));
 
   app.notFound((c) => renderError(c, 404, messages.errors.notFound));
 
