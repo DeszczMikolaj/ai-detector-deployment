@@ -34,25 +34,28 @@
     "generator": {
       "id": 3,
       "family": "bielik",
-      "version": "11b-v2.3-instruct",
+      "version": "11b-v3.0-instruct",
       "quantization": "Q4_K_M",
       "runtime": "llama.cpp",
       "weights": {
-        "uri": "s3://ai-text-detector-artifacts-example/llm/bielik-11b-v2.3-instruct/Q4_K_M/model.gguf",
+        "uri": "s3://ai-text-detector-artifacts-example/llm/bielik-11b-v3.0-instruct/Q4_K_M/model.gguf",
         "sha256": "1cb1b7e0f8b96cee3445e317b8064d8805bf35c7dc7de82cddcb9f78d4c95e0e",
         "size_bytes": 6720000000
       }
     },
     "template": {
       "id": 7,
-      "name": "kontynuacja-akapitu",
-      "version": 2,
-      "mode": "continuation",
-      "text": "Kontynuuj poniższy tekst w tym samym stylu i rejestrze:\n\n{tekst_poczatku}",
+      "name": "temat-gatunek-dlugosc",
+      "version": 1,
+      "mode": "topic",
+      "text": "Napisz tekst po polsku. Temat: {temat}. Gatunek: {gatunek}. Długość: około {liczba_slow} słów. Pisz ciągłym tekstem, bez tytułu, list i formatowania Markdown. Nie zostawiaj pól do uzupełnienia w nawiasach.",
       "params": {
-        "temperature": 0.8,
-        "top_p": 0.95,
-        "max_new_tokens": 900
+        "temperature": 0.7,
+        "top_p": 0.8,
+        "top_k": 20,
+        "max_new_tokens": 2800,
+        "length_factor": 1.2,
+        "summary_prompt": "Przeczytaj tekst i podaj jego temat (jedno zdanie, własnymi słowami) oraz gatunek. Nie cytuj tekstu.\n\n{tekst}"
       }
     },
     "qc": {
@@ -60,8 +63,10 @@
       "max_attempts": 3,
       "repeat_ngram_words": 8,
       "repeat_min_count": 3,
-      "meta_phrases_version": "2026-11-1"
+      "meta_phrases_version": "2026-11-1",
+      "min_length_ratio": 0.7,
+      "max_length_ratio": 1.5
     },
-    "cache_prefix": "s3://ai-text-detector-artifacts-example/generated/bielik-11b-v2.3-instruct-Q4_K_M/kontynuacja-akapitu-v2/"
+    "cache_prefix": "s3://ai-text-detector-artifacts-example/generated/bielik-11b-v3.0-instruct-Q4_K_M/temat-gatunek-dlugosc-v1/"
   }
 }

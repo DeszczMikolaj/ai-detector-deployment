@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:tai-detektor:contracts:pipeline:generated-text:v1",
+  "title": "Tekst AI w pamięci podręcznej (generated-text.v1)",
+  "description": "Plik {cache_prefix}{sample_id}.json: jeden zaakceptowany tekst AI dla jednej próbki ludzkiej. Zapisywany raz (If-None-Match: *) i niezmienny. Niesie też próby i ziarno, żeby worker, który trafi na gotowy klucz, podał w step-result te same dane co przy generacji. Producent: worker GENERATE. Konsument: admin-api (ingest) i worker GENERATE.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "source_sample_id",
+    "source_text_sha256",
+    "text",
+    "text_sha256",
+    "char_count",
+    "seed",
+    "attempt",
+    "rejected_attempts"
+  ],
+  "properties": {
+    "schema_version": {
+      "$ref": "#/$defs/schemaVersion"
+    },
+    "source_sample_id": {
+      "$ref": "#/$defs/sampleId",
+      "description": "Próbka ludzka, z której powstał tekst."
+    },
+    "source_text_sha256": {
+      "$ref": "#/$defs/sha256",
+      "description": "text_sha256 próbki ludzkiej; niezgodny z próbką wejściową oznacza HASH_MISMATCH."
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Tekst AI znormalizowany według contracts/text/normalization.v1.md, po usunięciu składni Markdown i tytułu."
+    },
+    "text_sha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "char_count": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "seed": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "attempt": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Numer przyjętej próby."
+    },
+    "rejected_attempts": {
+      "type": "array",
+      "description": "Odrzucone próby z powodem kontroli jakości; pusta lista, gdy przyjęto pierwszą.",
+      "items": {
+        "type": "object",
+        "required": [
+          "attempt",
+          "seed",
+          "reason"
+        ],
+        "properties": {
+          "attempt": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "seed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reason": {
+            "$ref": "#/$defs/errorCode"
+          }
+        }
+      }
+    },
+    "topic": {
+      "type": "object",
+      "description": "Tryb topic: wynik wywołania summary_prompt.",
+      "required": [
+        "subject",
+        "genre"
+      ],
+      "properties": {
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Temat wstawiony w {temat}."
+        },
+        "genre": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Gatunek wstawiony w {gatunek}."
+        }
+      }
+    }
+  },
+  "$defs": {
+    "errorCode": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]*$",
+      "description": "Kod błędu z listy w contracts/pipeline/README.md. Zbiór jest otwarty: nowy kod to zmiana addytywna 1.x."
+    },
+    "sampleId": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "core.sample.id"
+    },
+    "schemaVersion": {
+      "type": "string",
+      "pattern": "^1\\.(0|[1-9][0-9]*)$",
+      "description": "Pełna wersja kontraktu 1.x; wersja główna jest w nazwie pliku."
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256, 64 znaki szesnastkowe małymi literami."
+    }
+  }
+}

@@ -23,7 +23,7 @@ FIXTURES = PIPELINE / "fixtures"
 SCHEMA_PY = ROOT / "packages" / "features" / "src" / "detector_features" / "schema.py"
 
 CONTRACTS = ["job-params", "step-result", "job-event", "dataset-manifest", "evaluation-report", "sample-record",
-             "inference-log", "model-metadata"]
+             "inference-log", "model-metadata", "generated-text"]
 
 
 def _load(path: Path) -> Any:
@@ -85,6 +85,7 @@ INVARIANTS = {
     "sample-record": inv.check_sample_record,
     "inference-log": lambda d: inv.check_inference_log(d, FEATURE_NAMES),
     "model-metadata": lambda d: inv.check_model_metadata(d, FEATURE_NAMES),
+    "generated-text": inv.check_generated_text,
 }
 
 
@@ -266,6 +267,34 @@ def test_train_manifest_is_the_challengers_snapshot() -> None:
     assert _fixture("job-params", "evaluate.json")["evaluate"]["train_manifest"]["sha256"] == sha
     assert _fixture("model-metadata", "pipeline-train.json")["data"]["manifest_sha256"] == sha
     assert _fixture("evaluation-report", "comparison.json")["dataset"]["train_manifest_sha256"] == sha
+
+
+def test_invariant_topic_template_placeholders_and_length_range() -> None:
+    doc = _fixture("job-params", "generate.json")
+    generate = doc["generate"]
+    generate["template"]["text"] = generate["template"]["text"].replace("{gatunek}", "opowiadanie")
+    generate["template"]["params"]["summary_prompt"] = "Podaj temat i gatunek."
+    generate["qc"]["min_length_ratio"] = generate["qc"]["max_length_ratio"]
+    errors = inv.check_job_params(doc)
+    assert [any(part in e for e in errors) for part in ("{gatunek}", "{tekst}", "min_length_ratio")] == [True] * 3
+
+
+def test_generate_without_1_3_fields_is_still_valid() -> None:
+    """Tryb topic i zakres długości są addytywne (1.3): starsze parametry GENERATE nadal przechodzą schemat."""
+    doc = _fixture("job-params", "generate.json")
+    doc["schema_version"] = "1.0"
+    doc["generate"]["template"].update(mode="continuation", text="Kontynuuj: {tekst_poczatku}", params={})
+    del doc["generate"]["qc"]["min_length_ratio"], doc["generate"]["qc"]["max_length_ratio"]
+    assert not _errors("job-params", doc)
+    assert not inv.check_job_params(doc)
+
+
+def test_invariant_generated_text_hash_and_attempts() -> None:
+    doc = _fixture("generated-text", "topic.json")
+    doc["text"] += " "
+    doc["rejected_attempts"] = []
+    errors = inv.check_generated_text(doc)
+    assert any("text_sha256" in e for e in errors) and any("rejected_attempts" in e for e in errors)
 
 
 def test_invariant_sample_record_hash() -> None:

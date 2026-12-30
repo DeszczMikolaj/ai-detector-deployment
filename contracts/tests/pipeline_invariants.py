@@ -40,6 +40,16 @@ def check_job_params(doc: dict[str, Any]) -> list[str]:
         seen.update(c["sample_ids"])
     if step == "VALIDATE" and doc["validate"]["token_min"] > doc["validate"]["token_max"]:
         errors.append("token_min > token_max")
+    if step == "GENERATE":
+        template, qc = doc["generate"]["template"], doc["generate"]["qc"]
+        if template["mode"] == "topic":
+            missing = [p for p in ("{temat}", "{gatunek}", "{liczba_slow}") if p not in template["text"]]
+            if missing:
+                errors.append(f"szablon topic bez pól {missing}")
+            if "{tekst}" not in template["params"]["summary_prompt"]:
+                errors.append("summary_prompt bez pola {tekst}")
+        if qc.get("min_length_ratio", 0) >= qc.get("max_length_ratio", math.inf):
+            errors.append("min_length_ratio ≥ max_length_ratio")
     if step == "TRAIN":
         train = doc["train"]
         if not train["model_prefix"].endswith(f"/models/{train['model_version']}/"):
@@ -197,6 +207,18 @@ def check_sample_record(doc: dict[str, Any]) -> list[str]:
         errors.append("char_count ≠ liczba punktów kodowych tekstu")
     if doc["label"] == "human" and doc["group_key"] != doc["text_sha256"]:
         errors.append("kluczem grupy próbki ludzkiej jest jej text_sha256 (ADR-0026)")
+    return errors
+
+
+def check_generated_text(doc: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    text = doc["text"]
+    if hashlib.sha256(text.encode("utf-8")).hexdigest() != doc["text_sha256"]:
+        errors.append("text_sha256 nie jest skrótem pola text")
+    if len(text) != doc["char_count"]:
+        errors.append("char_count ≠ liczba punktów kodowych tekstu")
+    if [r["attempt"] for r in doc["rejected_attempts"]] != list(range(1, doc["attempt"])):
+        errors.append("rejected_attempts muszą obejmować wszystkie próby przed przyjętą")
     return errors
 
 

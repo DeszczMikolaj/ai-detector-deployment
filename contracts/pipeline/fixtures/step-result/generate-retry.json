@@ -20,7 +20,7 @@
       "status": "ok",
       "attempts": 2,
       "generated": {
-        "uri": "s3://ai-text-detector-artifacts-example/generated/bielik-11b-v2.3-instruct-Q4_K_M/kontynuacja-akapitu-v2/105.json",
+        "uri": "s3://ai-text-detector-artifacts-example/generated/bielik-11b-v3.0-instruct-Q4_K_M/temat-gatunek-dlugosc-v1/105.json",
         "sha256": "057026a0bc9fe4d7770f5df0583394d97248239bdb85bcb8d85cd1cd16e48aa4",
         "text_sha256": "64977c38e4814c04f04a0ce210fc5d66e43665c9dc976fccd026a6735ba4f66c",
         "char_count": 63,

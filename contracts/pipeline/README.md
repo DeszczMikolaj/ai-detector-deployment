@@ -12,6 +12,7 @@ Reguła normalizacji tekstu, `text_sha256` i kubełka podziału jest osobnym kon
 |---|---|---|---|
 | job-params.v1 | admin-api (pipeline-io) → worker etapu | `runs/{run_id}/steps/{step}/params.json`; job dostaje tylko parametry Batch `params_uri` i `run_id` (patrz „Uruchomienie etapu w AWS Batch”) | [`job-params.v1.schema.json`](job-params.v1.schema.json) |
 | sample-record.v1 | admin-api (pipeline-io) → workery VALIDATE, GENERATE, EXTRACT | wiersz pliku JSON Lines z `inputs.samples`, np. `runs/{run_id}/input/human.jsonl` | [`sample-record.v1.schema.json`](sample-record.v1.schema.json) |
+| generated-text.v1 | worker GENERATE → admin-api (ingest) i worker GENERATE przy ponowieniu | `{cache_prefix}{sample_id}.json`, czyli `generated/{generator}/{szablon}-v{n}/{sample_id}.json` | [`generated-text.v1.schema.json`](generated-text.v1.schema.json) |
 | step-result.v1 | worker → admin-api (pipeline-io, ingest) | `{output_prefix}result-{chunk_index}.json`, czyli `runs/{run_id}/steps/{step}/result-{chunk_index}.json` (ponowienie porcji: patrz niżej) | [`step-result.v1.schema.json`](step-result.v1.schema.json) |
 | job-event.v1 | worker → SQS `job-events` → admin-api (event-consumers) | wiadomość SQS | [`job-event.v1.schema.json`](job-event.v1.schema.json) |
 | dataset-manifest.v1 | admin-api (pipeline-io) → workery TRAIN i EVALUATE | `datasets/{train\|test}/{snapshot}/manifest.json` i `features.csv` obok; EVALUATE czyta też manifest treningowy challengera (`evaluate.train_manifest`, od `job-params` 1.2) | [`dataset-manifest.v1.schema.json`](dataset-manifest.v1.schema.json) |
@@ -41,6 +42,8 @@ Reguła normalizacji tekstu, `text_sha256` i kubełka podziału jest osobnym kon
 - **Ponowienie wysyłki nie dubluje wiersza:** producent wysyła ponownie tę samą wiadomość, z tym samym `request_id` i `created_at`, a konsument pomija duplikat z SQS dzięki kluczowi głównemu `(created_at, request_id)` w `obs.inference_log`.
 - **Progi, kalibracja i reguła OOD w `metadata.json`** (ADR-0028). Kalibracja Platta: `p = 1 / (1 + exp(a · margines + b))`, gdzie margines to surowy wynik boostera; bez kalibracji `p = 1 / (1 + exp(−margines))`. Progi `human_max < ai_min` dotyczą skalibrowanego `p`, czyli `ai_probability` z odpowiedzi API. Flaga OOD zapala się od `ood_min_features` cech poza p1–p99 `feature_profile.json`. Wynik etapu TRAIN (od `step-result` 1.1) niesie te same wartości co `metadata.json`, a parametry reguł (`max_fnr`, `max_ood_flag_rate`, od `job-params` 1.1) przychodzą z ustawień; brak pola oznacza wartość startową 0,05. Schemat obejmuje artefakty od v1.1; `metadata.json` modelu v1 ma starszy kształt.
 - **Manifest treningowy w EVALUATE** (od `job-params` 1.2). Sekcja `dataset` raportu ewaluacji opisuje zbiór treningowy challengera, czyli liczności klas i udziały generatorów, a parametry EVALUATE wskazywały dotąd tylko zbiór testowy. Pole `evaluate.train_manifest` podaje manifest snapshotu, z którego powstał challenger, wraz z SHA-256. Worker sprawdza, że skrót jest równy `data.manifest_sha256` z `metadata.json` challengera, więc raport nie opisze innego zbioru niż ten, na którym model trenowano. Pole jest w schemacie opcjonalne, bo wersje 1.x są addytywne, ale admin-api od 1.2 zawsze je podaje, a worker EVALUATE go wymaga.
+- **Szablon `topic` w GENERATE** (od `job-params` 1.3, ADR-0030). Worker najpierw wywołuje model z `params.summary_prompt` (pole `{tekst}` = próbka ludzka) i dostaje temat i gatunek, a potem z `template.text` generuje samodzielny tekst (`{temat}`, `{gatunek}`, `{liczba_slow}` = liczba słów próbki × `params.length_factor`). Oba polecenia są w szablonie, więc wersjonuje je `template.version`. `template.params` jest obiektem otwartym także w fiksturach, bo zestaw parametrów losowania zależy od runtime'u.
+- **Usuwanie Markdown i tytułu nie jest odrzuceniem próby.** Worker czyści tekst przed kontrolą jakości, a skrót i liczniki dotyczą tekstu po czyszczeniu.
 - **Klucz grupy** w manifeście to `text_sha256` próbki ludzkiej grupy (ADR-0026); służy do podziału i do bootstrapu grupowego (ADR-0021).
 
 ## Uruchomienie etapu w AWS Batch
@@ -62,6 +65,10 @@ Zbiór kodów jest otwarty (wzorzec `^[A-Z][A-Z0-9_]*$`), więc nowy kod nie ła
 | `HASH_MISMATCH` | VALIDATE, GENERATE, EXTRACT | pozycja wyniku | tekst z `sample-record` nie daje zapisanego `text_sha256` |
 | `INTERNAL` | każdy | wszędzie | nieobsłużony wyjątek workera |
 | `QC_EMPTY`, `QC_TOO_SHORT`, `QC_TRUNCATED`, `QC_REPETITION`, `QC_META_PHRASE`, `QC_LANGUAGE` | GENERATE | `rejected_attempts[].reason` | odrzucona próba według kontroli jakości (WF-P-05) |
+| `QC_FOREIGN_SCRIPT` | GENERATE | `rejected_attempts[].reason` | znaki spoza alfabetu łacińskiego (np. cyrylica, chińskie), których wykrywanie języka nie łapie |
+| `QC_PLACEHOLDER` | GENERATE | `rejected_attempts[].reason` | pole do uzupełnienia w nawiasach kwadratowych, np. `[data]` |
+| `QC_DUPLICATE_SENTENCE` | GENERATE | `rejected_attempts[].reason` | dosłownie powtórzone zdanie |
+| `QC_LENGTH_RATIO` | GENERATE | `rejected_attempts[].reason` | liczba słów względem próbki ludzkiej poza `min_length_ratio`–`max_length_ratio` |
 | `QC_ATTEMPTS_EXHAUSTED` | GENERATE | pozycja wyniku | wszystkie próby odrzucone przez kontrolę jakości |
 | `GENERATION_ERROR` | GENERATE | pozycja wyniku | błąd modelu językowego, a nie kontroli jakości |
 | `WEIGHTS_INTEGRITY` | GENERATE | `job-event`, `failure` | wagi z lustra niezgodne z SHA-256 katalogu (ADR-0014) |
@@ -78,7 +85,8 @@ Zbiór kodów jest otwarty (wzorzec `^[A-Z][A-Z0-9_]*$`), więc nowy kod nie ła
 
 | Kontrakt | Reguły |
 |---|---|
-| job-params | `output_prefix` kończy się na `/runs/{run_id}/steps/{step}/`, a przy `step_attempt` ≥ 2 na `/runs/{run_id}/steps/{step}/attempt-{step_attempt}/`; porcje numerowane od 0 i rozłączne; `model_prefix` = `…/models/{model_version}/`; champion ≠ challenger; `evaluate.train_manifest` wskazuje `datasets/train/{snapshot}/manifest.json`, a nie manifest zbioru testowego |
+| job-params | `output_prefix` kończy się na `/runs/{run_id}/steps/{step}/`, a przy `step_attempt` ≥ 2 na `/runs/{run_id}/steps/{step}/attempt-{step_attempt}/`; porcje numerowane od 0 i rozłączne; `model_prefix` = `…/models/{model_version}/`; champion ≠ challenger; `evaluate.train_manifest` wskazuje `datasets/train/{snapshot}/manifest.json`, a nie manifest zbioru testowego; szablon `topic` ma pola `{temat}`, `{gatunek}`, `{liczba_slow}`, a `summary_prompt` pole `{tekst}`; `min_length_ratio` < `max_length_ratio` |
+| generated-text | `text_sha256` jest skrótem pola `text`; `char_count` = liczba punktów kodowych; `rejected_attempts` obejmuje wszystkie próby przed przyjętą |
 | step-result | `counts` zgodne z `items`; wektor cech ma tyle wartości, ile `FEATURE_NAMES`, i tylko liczby skończone; `failure` wyklucza wynik etapu; `model_sha256` = SHA-256 `model.ubj`; w TRAIN `human_max < ai_min` |
 | dataset-manifest | `feature_names` = `FEATURE_NAMES` pakietu cech; `split_bucket` wynika z `group_key` (ADR-0026); w snapshocie treningowym brak rezerwy testowej, a `split` wynika z kubełka; grupa w jednej części; liczniki zgodne z członkami |
 | evaluation-report | `promotable` = zaliczone wszystkie bramki blokujące; G6 zawsze blokująca; `delta` = challenger − champion; bez championa brak G1 i G3 i pól porównania; macierze pomyłek dokładnie dla ocenianych modeli |

@@ -4,7 +4,7 @@ Format: decyzja → uzasadnienie → konsekwencje / trade-offy. Przyjętych ADR 
 
 | Nr | Tytuł | Status |
 |----|-------|--------|
-| [0001](0001-generator-lokalne-llm.md) | Generator próbek AI — lokalne LLM-y | przyjęta (konsekwencja „wymaga GPU” zastąpiona przez 0010) |
+| [0001](0001-generator-lokalne-llm.md) | Generator próbek AI — lokalne LLM-y | przyjęta (konsekwencja „wymaga GPU” zastąpiona przez 0010; wybór modelu i szablonu — 0030) |
 | [0002](0002-detektor-xgboost-cpu.md) | Detektor — XGBoost na cechach stylometrycznych, CPU-only | przyjęta (model spaCy `lg` zastąpiony `md` przez 0015) |
 | [0003](0003-efemeryczny-pipeline.md) | Ciężki pipeline na efemerycznych zasobach | przyjęta co do zasady (doprecyzowana przez 0010) |
 | [0004](0004-inference-lambda.md) | Inference — Lambda (container image) za API Gateway | przyjęta („model w obrazie” zastąpiony przez 0012) |
@@ -33,6 +33,7 @@ Format: decyzja → uzasadnienie → konsekwencje / trade-offy. Przyjętych ADR 
 | [0027](0027-hosting-cloudflare-workers-free.md) | Hosting paneli na darmowym planie Cloudflare Workers (`workers.dev`); wejście do panelu administratora przez Workers VPC i Cloudflare Tunnel | proponowana (częściowo zastępuje 0022: hosty i wejście; 0024: pkt 2 i 5) |
 | [0028](0028-progi-kategorii-kalibracja-i-regula-ood.md) | Progi kategorii, kalibracja Platta i reguła OOD wyznaczane na zbiorze walidacyjnym | przyjęta (częściowo zastępuje 0007: reguła flagi OOD) |
 | [0029](0029-wydania-z-panelu-i-awaryjny-rollback.md) | Wydania kodu i konfiguracji z panelu; skrypt tylko jako awaryjny rollback | proponowana (rozstrzyga 0025, pkt 4) |
+| [0030](0030-generator-bielik-i-szablon-tematu.md) | Generator Bielik-11B-v3, szablon „temat + gatunek + długość” i porcje GENERATE | proponowana (zmienia tab. 25 etapu IV) |
 
 Lustro do przeglądania: Confluence, przestrzeń TAI-DETEKTOR → Architektura → Decyzje architektoniczne (ADR). **Źródłem prawdy jest to repozytorium.**
 
