@@ -57,7 +57,7 @@ Budżet CPU: walidacja i render największej fikstury zajmują ≤ 5 ms (darmowy
 
 ## Prywatność i logi
 
-- Logi to jedna linia JSON na żądanie: `request_id`, metoda, **wzorzec trasy**, kod odpowiedzi i czas. Nigdy URL, query string, treść ciała ani adres IP (ADR-0006).
+- Logi to jedna linia JSON na żądanie: `request_id`, metoda, **wzorzec trasy**, kod odpowiedzi i czas. Nigdy URL, query string, treść ciała ani adres IP (ADR-0006). Automatyczny log wywołania Cloudflare zawiera nagłówki z adresem IP, więc jest wyłączony (`invocation_logs: false`, S12).
 - Logi zapisuje wyłącznie `logEvent` z `@tai-detektor/worker-shared/log`; ESLint blokuje `console.*` w pozostałych plikach `src/`.
 - Brak ciasteczek, `localStorage` i skryptów firm trzecich.
 

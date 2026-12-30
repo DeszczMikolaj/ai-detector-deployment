@@ -13,7 +13,14 @@
   "workers_dev": true,
   // Preview URLs would expose the admin panel under extra hostnames.
   "preview_urls": false,
-  "observability": { "enabled": true },
+  // Own JSON logs only (ADR-0006). Cloudflare's automatic invocation log stores request
+  // headers, including the client IP in cf-connecting-ip, so it stays off (S12).
+  "observability": {
+    "logs": {
+      "enabled": true,
+      "invocation_logs": false
+    }
+  },
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
