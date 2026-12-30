@@ -188,6 +188,39 @@ public abstract class SamplePortContractTest {
     }
 
     @Test
+    void importNamesTheFieldOfTheRejectedRecord() {
+        var report = port.importFile(upload("""
+                {"text": 42}
+                {"text": "Rekord z nieznaną domeną.", "domain": "kosmos"}
+                {"text": "Rekord ze złym kodem domeny.", "domain": "Zła Domena"}
+                ["tablica"]
+                """));
+
+        assertThat(report.createdIds()).isEmpty();
+        assertThat(report.issues()).extracting(i -> i.record() + ":" + i.field() + ":" + i.code())
+                .containsExactly("1:text:INVALID", "2:domain:UNKNOWN", "3:domain:INVALID", "4:null:INVALID_RECORD");
+        assertInvalid(() -> port.add(new NewSample("Próbka z nieznaną domeną.", "kosmos", null, null, null)),
+                "domain", "UNKNOWN");
+    }
+
+    /** PostgreSQL nie przechowuje U+0000: taki rekord jest odrzucany, a pozostałe wchodzą do bazy. */
+    @Test
+    void recordWithANulCharacterDoesNotStopTheImport() {
+        var report = port.importFile(upload("""
+                {"text": "Rekord przed uszkodzonym."}
+                {"text": "Tekst ze znakiem \\u0000 w środku."}
+                {"text": "Rekord z uszkodzoną notatką.", "note": "a\\u0000b"}
+                {"text": "Rekord po uszkodzonych."}
+                """));
+
+        assertThat(report.createdIds()).hasSize(2);
+        assertThat(report.issues()).extracting(i -> i.record() + ":" + i.field() + ":" + i.code())
+                .containsExactly("2:text:ENCODING", "3:note:ENCODING");
+        assertInvalid(() -> port.add(new NewSample("Tekst \0 z formularza.", null, null, null, null)),
+                "text", "ENCODING");
+    }
+
+    @Test
     void importRejectsTooManyRecordsAndUnreadableFiles() {
         String many = "{\"text\": \"x\"}\n".repeat(Upload.MAX_RECORDS + 1);
         assertInvalid(() -> port.importFile(upload(many)), "file", "TOO_MANY_RECORDS");

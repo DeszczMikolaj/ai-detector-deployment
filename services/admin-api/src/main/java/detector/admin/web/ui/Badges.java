@@ -1,6 +1,8 @@
 package detector.admin.web.ui;
 
+import detector.admin.application.view.CheckStatus;
 import detector.admin.application.view.ModelStatus;
+import detector.admin.application.view.SampleStatus;
 
 /**
  * Wygląd odznak statusów: klasa CSS z systemu projektowego. Status przychodzi gotowy z portu — to tylko przypisanie
@@ -17,6 +19,23 @@ public final class Badges {
             case CHALLENGER -> "badge--running";
             case ARCHIVED -> "badge--neutral";
             case REJECTED -> "badge--danger";
+        };
+    }
+
+    public static String sample(SampleStatus status) {
+        return switch (status) {
+            case PENDING -> "badge--warn";
+            case VALIDATED -> "badge--ok";
+            case REJECTED -> "badge--danger";
+        };
+    }
+
+    public static String check(CheckStatus status) {
+        return switch (status) {
+            case PASSED -> "badge--ok";
+            case FAILED -> "badge--danger";
+            case WARNING -> "badge--warn";
+            case PENDING -> "badge--neutral";
         };
     }
 

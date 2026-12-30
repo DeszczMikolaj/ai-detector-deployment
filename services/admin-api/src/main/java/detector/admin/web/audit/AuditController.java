@@ -5,9 +5,9 @@ import detector.admin.application.port.AuditPort;
 import detector.admin.application.port.Pageable;
 import detector.admin.application.port.ValidationException;
 import detector.admin.web.error.ViewUnavailableException;
+import detector.admin.web.ui.QueryString;
 import detector.admin.web.ui.Texts;
 import jakarta.servlet.http.HttpServletResponse;
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -22,7 +22,6 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.util.UriUtils;
 
 /**
  * Dziennik audytu (WF-A-12, A3 cz. 1): filtr w URL ({@code actor}, {@code action}, {@code from}, {@code to},
@@ -85,24 +84,10 @@ class AuditController {
         return fragment ? "audit/section" : "audit";
     }
 
-    /** Adres strony z tym samym filtrem; parametry kodowane (filtr to dane administratora, nie tekst klienta). */
+    /** Adres strony z tym samym filtrem; parametry kodowane w całości ({@link QueryString}). */
     static String href(String actor, String action, String from, String to, int page) {
-        List<String> params = new ArrayList<>();
-        add(params, "actor", actor);
-        add(params, "action", action);
-        add(params, "from", from);
-        add(params, "to", to);
-        if (page > 0) {
-            params.add("page=" + page);
-        }
-        return params.isEmpty() ? PATH : PATH + "?" + String.join("&", params);
-    }
-
-    /** Wartość kodowana w całości ({@code UriUtils.encode}): także {@code &}, {@code =} i {@code +}. */
-    private static void add(List<String> params, String name, String value) {
-        if (value != null && !value.isBlank()) {
-            params.add(name + "=" + UriUtils.encode(value.strip(), StandardCharsets.UTF_8));
-        }
+        return QueryString.of(PATH).add("actor", actor).add("action", action).add("from", from).add("to", to)
+                .page(page).toString();
     }
 
     private static String limited(String value, String field, List<ValidationException.Violation> violations) {
